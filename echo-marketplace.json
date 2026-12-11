@@ -1,0 +1,7 @@
+{
+  "name": "codemie",
+  "featured": ["meeting-recorder"],
+  "plugins": [
+    { "id": "meeting-recorder", "source": "./plugins/meeting-recorder", "categories": ["meetings"] }
+  ]
+}
