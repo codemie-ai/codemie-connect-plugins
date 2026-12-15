@@ -10,6 +10,6 @@ the text is kept.
   progress finishes).
 
 Needs CodeMie Connect 3.1.0 or later. It has no `main.js` or `client.js`: Connect does the recording itself, and
-the plugin only turns it on. In Echo it installs and does nothing, since Echo records calls on its own.
+the plugin only turns it on.
 
 Part of the [CodeMie Connect plugins](../../README.md) marketplace.

@@ -1,8 +1,7 @@
 # CodeMie Connect plugins
 
-Plugins for [CodeMie Connect](https://github.com/codemie-ai/codemie-connect). The repository is an Echo-format
-marketplace (`echo-marketplace.json` at its root, one folder per plugin under `plugins/`), so the same packages
-install in CodeMie Connect and in Echo.
+Plugins for [CodeMie Connect](https://github.com/codemie-ai/codemie-connect). The repository is a marketplace:
+`marketplace.json` at its root, and one folder per plugin under `plugins/`, each with its `plugin.json` manifest.
 
 | Plugin | What it does |
 |---|---|
@@ -31,34 +30,20 @@ it is, with no git and no network, so an edit shows after Refresh beside it. Ins
 marketplace's list; the install sheet names "Meeting recording" under "Turns on". Remove the local marketplace
 (and the plugin, if you want the built-in one back) when you're done.
 
-## In Echo
-
-Add the marketplace as any other (`codemie-ai/codemie-connect-plugins`). Echo doesn't read the `connect` block, so a
-plugin that only turns on a Connect feature, such as Meeting Recorder, installs and stays inert: Echo records calls
-on its own.
-
-Every plugin here stays Echo-compatible: an Echo-format manifest (`echo-plugin.json`) and Echo's marketplace layout,
-with Connect-only parts in the `connect` block, which Echo ignores. `scripts/check.sh` with `ECHOCTL` runs Echo's own
-check; run it before publishing a plugin that has a host or client half.
-
 ## Publishing
 
 Connect lists this repository as the built-in `codemie` marketplace at `codemie-ai/codemie-connect-plugins` and
-fetches its default branch when a person presses Fetch. To publish:
+fetches its default branch when a person presses Fetch. To publish a change:
 
-1. The repository owner creates the public GitHub repository `codemie-ai/codemie-connect-plugins` (Apache-2.0, no
-   template) and pushes this history to it. Until then Fetch beside `codemie` fails, and nothing else in Connect does.
-2. A plugin change bumps the plugin's `version` in `echo-plugin.json`; Connect offers the update when the
-   marketplace is fetched again.
-3. Run `scripts/check.sh` (and with `ECHOCTL` when you have Echo) before pushing.
+1. Bump the plugin's `version` in its `plugin.json`; Connect offers the update when the marketplace is fetched again.
+2. Run `scripts/check.sh` before pushing.
 
 Connect clones with `git clone --depth 1` over https only, and refuses a marketplace over 5000 files or 64 MB.
 
 ## Checks
 
 ```sh
-scripts/check.sh                       # syntax, then the manifest tests (node --test tests/*.test.mjs)
-ECHOCTL=/path/to/echoctl scripts/check.sh   # also Echo's own `echoctl plugin check`
+scripts/check.sh   # syntax, then the manifest tests (node --test tests/*.test.mjs)
 ```
 
 Writing a plugin: [.ai-run/guides/plugins/plugin-development.md](.ai-run/guides/plugins/plugin-development.md).

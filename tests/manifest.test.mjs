@@ -1,5 +1,5 @@
-// The rules every plugin here keeps, so both apps read this marketplace: its ids agree, its
-// manifests stay within Echo's limits, and the Connect features it turns on are ones CodeMie
+// The rules every plugin here keeps, so Connect reads this marketplace: its ids agree, its
+// manifests stay within the limits, and the Connect features it turns on are ones CodeMie
 // Connect knows. Run with `node --test tests/*.test.mjs` (scripts/check.sh does).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,17 +8,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const market = JSON.parse(readFileSync(join(ROOT, 'echo-marketplace.json'), 'utf8'));
+const market = JSON.parse(readFileSync(join(ROOT, 'marketplace.json'), 'utf8'));
 const folders = readdirSync(join(ROOT, 'plugins'), { withFileTypes: true })
   .filter(d => d.isDirectory())
   .map(d => d.name)
   .sort();
-const manifest = id => JSON.parse(readFileSync(join(ROOT, 'plugins', id, 'echo-plugin.json'), 'utf8'));
+const manifest = id => JSON.parse(readFileSync(join(ROOT, 'plugins', id, 'plugin.json'), 'utf8'));
 const chars = s => [...String(s ?? '')].length;
 
-/** The `uses` keys Echo's plugin API documents ("`uses` and the permission sheet"). */
-const ECHO_USES = [
-  'ai', 'brain_source', 'channel', 'claude', 'deliver', 'deliver_provider', 'echo', 'events', 'export', 'files',
+/** The `uses` keys a plugin may ask for (the permission sheet's list). */
+const USES = [
+  'ai', 'brain_source', 'channel', 'claude', 'deliver', 'deliver_provider', 'events', 'export', 'files',
   'folders', 'm365', 'me', 'microphone', 'network', 'plugins', 'schedule', 'scripts', 'sessions', 'signin',
   'skills', 'speech', 'work',
 ];
@@ -35,7 +35,7 @@ test('every plugin folder id equals its manifest id and marketplace id', () => {
   for (const id of market.featured) assert.ok(listed.includes(id), `${id} is featured and listed`);
 });
 
-test("manifests keep Echo's rules", () => {
+test("manifests keep the rules", () => {
   for (const id of folders) {
     const m = manifest(id);
     assert.match(m.id, /^[a-z0-9-]{1,40}$/, `${id}: id`);
@@ -48,7 +48,7 @@ test("manifests keep Echo's rules", () => {
       const icon = join(ROOT, 'plugins', id, m.icon);
       assert.ok(existsSync(icon) && statSync(icon).size <= 16 * 1024, `${id}: icon is in the plugin, at most 16 KB`);
     }
-    for (const key of Object.keys(m.uses ?? {})) assert.ok(ECHO_USES.includes(key), `${id}: uses.${key} is a key Echo knows`);
+    for (const key of Object.keys(m.uses ?? {})) assert.ok(USES.includes(key), `${id}: uses.${key} is a key the permission sheet knows`);
   }
 });
 

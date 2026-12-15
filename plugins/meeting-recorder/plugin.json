@@ -2,7 +2,6 @@
   "id": "meeting-recorder",
   "name": "Meeting Recorder",
   "version": "1.0.0",
-  "echo": ">=0.10.7",
   "summary": "Records the Teams calls you choose and turns them into transcripts, notes and tasks in CodeMie Connect. Audio and transcription stay on this computer.",
   "icon": "icon.svg",
   "agent": { "summary": "Turns on meeting recording in CodeMie Connect; it has nothing for Claude to run." },
