@@ -1,0 +1,42 @@
+{
+  "id": "todoist",
+  "name": "Todoist",
+  "version": "1.2.0",
+  "summary": "Shows your Todoist tasks in CodeMie Connect and keeps them in step: what you add, edit, finish or remove in Connect is done in Todoist, and changes made in Todoist show up in Connect.",
+  "icon": "icon.svg",
+  "main": "main.js",
+  "requires": ["tasks_provider"],
+  "provides": ["tasks"],
+  "uses": { "network": { "hosts": ["api.todoist.com"] } },
+  "agent": { "summary": "Connects CodeMie Connect's tasks to the user's Todoist; Connect runs it, and it has nothing for Claude to run." },
+  "settings": [
+    {
+      "key": "token",
+      "label": "API token",
+      "type": "secret",
+      "help": "Your Todoist API token, from Todoist › Settings › Integrations › Developer."
+    },
+    {
+      "key": "project",
+      "label": "Project",
+      "type": "string",
+      "default": "Connect",
+      "help": "The Todoist project new tasks from Connect go to. It is created if Todoist has none by that name."
+    },
+    {
+      "key": "scope",
+      "label": "Show",
+      "type": "string",
+      "default": "all",
+      "help": "\"all\" shows the open tasks of every project; \"project\" limits the list to the Project."
+    },
+    {
+      "key": "label",
+      "label": "Label",
+      "type": "string",
+      "default": "connect",
+      "help": "The Todoist label that marks the tasks Connect created."
+    }
+  ],
+  "connect": { "min": "3.2.0", "features": [] }
+}
