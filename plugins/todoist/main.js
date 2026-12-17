@@ -212,15 +212,20 @@ export function apply(ctx) {
     }
   }
 
-  /** The index of Connect's records, read again when the token or label changed or it is old. */
-  async function records(label) {
+  /**
+   * Connect's records by key, and whether they came from the kept index rather than a read just
+   * now. Read again when `force`d, when the token or label changed, or when the index is old.
+   */
+  async function records(label, force = false) {
     const tag = `${tokenTag(ctx)}|${label}`;
-    if (index && index.tag === tag && Date.now() - index.at < INDEX_MAX_AGE_MS) return index;
+    if (!force && index && index.tag === tag && Date.now() - index.at < INDEX_MAX_AGE_MS) {
+      return { byKey: index.byKey, kept: true };
+    }
     const tasks = await readAll(ctx, '/tasks/filter', { query: `@${label}` });
     const byKey = new Map();
     for (const t of tasks) if (isRecord(t, label)) byKey.set(parseMarkers(t.description).key, t);
     index = { tag, at: Date.now(), byKey };
-    return index;
+    return { byKey, kept: false };
   }
 
   /** Shares one in-flight promise per name in `map`, dropped once it settles. */
@@ -231,10 +236,12 @@ export function apply(ctx) {
     return p;
   }
 
+  const projectCacheKey = () => `${tokenTag(ctx)}|${setting(ctx, 'project')}`;
+
   /** The Project's id: looked up by name, and created once when Todoist has none. */
   function projectId() {
     const name = setting(ctx, 'project');
-    const cacheKey = `${tokenTag(ctx)}|${name}`;
+    const cacheKey = projectCacheKey();
     if (projectIds.has(cacheKey)) return Promise.resolve(projectIds.get(cacheKey));
     return single(projectPending, cacheKey, async () => {
       const project = (await findProject(ctx, name))
@@ -276,7 +283,10 @@ export function apply(ctx) {
   function create({ text, due, key, requestId }) {
     return single(pending, String(key), async () => {
       const label = setting(ctx, 'label');
-      const known = (await records(label)).byKey.get(String(key));
+      const found = await records(label);
+      let known = found.byKey.get(String(key));
+      // A kept record may have been closed or deleted in Todoist since; read again before adopting it.
+      if (known && found.kept) known = (await records(label, true)).byKey.get(String(key));
       if (known) return toItem(known, label);
       const body = {
         content: String(text ?? ''),
@@ -285,7 +295,14 @@ export function apply(ctx) {
         labels: [label],
       };
       if (due) body.due_date = String(due);
-      const task = await request(ctx, 'POST', '/tasks', { body, requestId, scope: 'task' });
+      let task;
+      try {
+        task = await request(ctx, 'POST', '/tasks', { body, requestId, scope: 'task' });
+      } catch (e) {
+        // The kept Project may be gone from Todoist; the next create looks it up again.
+        projectIds.delete(projectCacheKey());
+        throw e;
+      }
       if (index) index.byKey.set(String(key), task);
       return toItem(task, label);
     });

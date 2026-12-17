@@ -6,12 +6,13 @@ import { loadTodoist } from './helpers/fake-ctx.mjs';
 import { fakeTodoist } from './helpers/fake-todoist.mjs';
 
 const TOKEN = 'tok-secret-123';
+const TOKEN_2 = 'tok-secret-456';
 const LEAKY_BODY = 'BODY-SHOULD-NOT-LEAK';
 
 async function setup(settings = {}) {
-  const todoist = fakeTodoist({ token: TOKEN });
-  const { ops, fetches } = await loadTodoist({ settings: { token: TOKEN, ...settings }, todoist });
-  return { todoist, ops, fetches };
+  const todoist = fakeTodoist({ token: [TOKEN, TOKEN_2] });
+  const loaded = await loadTodoist({ settings: { token: TOKEN, ...settings }, todoist });
+  return { todoist, ops: loaded.ops, fetches: loaded.fetches, settings: loaded.settings };
 }
 
 /** The error `promise` rejects with. */
@@ -381,6 +382,120 @@ test('a create after remove of the adopted task posts a new one', async () => {
   const again = await ops.create({ text: 'Adopted', key: 'k1', requestId: 'r3' });
   assert.notEqual(again.id, t.id);
   assert.equal(count(todoist, 'POST', '/tasks'), 1);
+});
+
+/** A create of `key` that adopts a labelled record made in the fake, and that record. */
+async function adopted(todoist, ops, key = 'k1') {
+  const t = todoist.addTask({ content: 'Adopted', labels: ['connect'], description: `key: ${key}` });
+  assert.equal((await ops.create({ text: 'Adopted', key, requestId: 'r1' })).id, t.id);
+  return t;
+}
+
+/** The record for `key` is created anew: a new id, one POST /tasks and no second index read. */
+async function createsAnew(todoist, ops, t, key = 'k1') {
+  const again = await ops.create({ text: 'Adopted', key, requestId: 'r9' });
+  assert.notEqual(again.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+  assert.equal(count(todoist, 'GET', '/tasks/filter'), 1, 'the index was not read again');
+}
+
+const deleteInTodoist = (todoist, t) => todoist.tasks.splice(todoist.tasks.indexOf(t), 1);
+
+test('a create after complete of the adopted task posts a new one', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  await ops.complete({ id: t.id, requestId: 'r2' });
+  await createsAnew(todoist, ops, t);
+});
+
+test('a create after complete answered not_found posts a new one', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  deleteInTodoist(todoist, t);
+  assert.match((await failure(ops.complete({ id: t.id, requestId: 'r2' }))).message, /^not_found: /);
+  await createsAnew(todoist, ops, t);
+});
+
+test('a create after update answered not_found posts a new one', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  deleteInTodoist(todoist, t);
+  assert.match((await failure(ops.update({ id: t.id, text: 'New', requestId: 'r2' }))).message, /^not_found: /);
+  await createsAnew(todoist, ops, t);
+});
+
+test('a create after remove of a task already deleted in Todoist posts a new one', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  deleteInTodoist(todoist, t);
+  await ops.remove({ id: t.id, requestId: 'r2' });
+  await createsAnew(todoist, ops, t);
+});
+
+test('a record closed in Todoist after it was indexed is not adopted', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  t.checked = true;
+  const again = await ops.create({ text: 'Adopted', key: 'k1', requestId: 'r2' });
+  assert.notEqual(again.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+});
+
+test('a record deleted in Todoist after it was indexed is not adopted', async () => {
+  const { todoist, ops } = await setup();
+  const t = await adopted(todoist, ops);
+  deleteInTodoist(todoist, t);
+  const again = await ops.create({ text: 'Adopted', key: 'k1', requestId: 'r2' });
+  assert.notEqual(again.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+});
+
+test('a Project deleted in Todoist after its id was kept is looked up and made again', async () => {
+  const { todoist, ops } = await setup();
+  await ops.create({ text: 'One', key: 'a', requestId: 'r1' });
+  todoist.projects.length = 0;
+  assert.match((await failure(ops.create({ text: 'Two', key: 'b', requestId: 'r2' }))).message, /^not_found: /);
+  const item = await ops.create({ text: 'Three', key: 'c', requestId: 'r3' });
+  const project = todoist.projects.find(p => p.name === 'Connect');
+  assert.ok(project, 'the Project was made again');
+  assert.equal(todoist.tasks.find(t => t.id === item.id).project_id, project.id);
+  assert.equal(count(todoist, 'POST', '/projects'), 2);
+});
+
+// settings changed after apply
+
+test('a changed Project setting files the next create in that Project', async () => {
+  const { todoist, ops, settings } = await setup();
+  const other = todoist.addProject('Other');
+  const first = await ops.create({ text: 'One', key: 'k1', requestId: 'r1' });
+  settings.project = 'Other';
+  const second = await ops.create({ text: 'Two', key: 'k2', requestId: 'r2' });
+  const projectOf = item => todoist.tasks.find(t => t.id === item.id).project_id;
+  assert.equal(projectOf(first), todoist.projects.find(p => p.name === 'Connect').id);
+  assert.equal(projectOf(second), other.id);
+});
+
+test('a changed Label setting reads the index again under the new label', async () => {
+  const { todoist, ops, settings } = await setup();
+  await ops.create({ text: 'One', key: 'k1', requestId: 'r1' });
+  settings.label = 'mine';
+  const t = todoist.addTask({ content: 'Mine', labels: ['mine'], description: 'key: k2' });
+  const item = await ops.create({ text: 'Mine', key: 'k2', requestId: 'r2' });
+  const reads = todoist.requests.filter(r => r.method === 'GET' && r.path === '/tasks/filter');
+  assert.deepEqual(reads.map(r => r.query.query), ['@connect', '@mine']);
+  assert.equal(item.id, t.id);
+  await ops.create({ text: 'Three', key: 'k3', requestId: 'r3' });
+  assert.deepEqual(todoist.requests.filter(r => r.method === 'POST' && r.path === '/tasks').at(-1).body.labels, ['mine']);
+});
+
+test('a changed token reads the index and the Project again', async () => {
+  const { todoist, ops, settings } = await setup();
+  await ops.create({ text: 'One', key: 'k1', requestId: 'r1' });
+  settings.token = TOKEN_2;
+  await ops.create({ text: 'Two', key: 'k2', requestId: 'r2' });
+  assert.equal(count(todoist, 'GET', '/tasks/filter'), 2);
+  assert.equal(count(todoist, 'GET', '/projects'), 2);
+  assert.equal(todoist.requests.at(-1).headers.Authorization, `Bearer ${TOKEN_2}`);
 });
 
 test('403 on POST /tasks gives refused:', async () => {

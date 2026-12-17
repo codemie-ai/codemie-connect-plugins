@@ -18,6 +18,7 @@ const json = (status, value) => ({ status, headers: { 'content-type': 'applicati
 const empty = status => ({ status, headers: {}, body: '' });
 const missing = () => json(404, { error: 'Not found' });
 
+// `token` is the one token Todoist accepts, or a list of them.
 export function fakeTodoist({ token = 'tok' } = {}) {
   const projects = [];
   const tasks = [];
@@ -71,6 +72,7 @@ export function fakeTodoist({ token = 'tok' } = {}) {
       return page(open().filter(t => label !== undefined && t.labels.includes(label)), query);
     }
     if (method === 'POST' && path === '/tasks') {
+      if (!projects.some(p => p.id === body.project_id)) return missing();
       return json(200, addTask({
         content: body.content,
         description: body.description ?? '',
@@ -126,7 +128,7 @@ export function fakeTodoist({ token = 'tok' } = {}) {
       if (f.throws) throw new Error(f.throws);
       return { status: f.status, headers: f.headers ?? {}, body: f.body ?? '' };
     }
-    if (headers.Authorization !== `Bearer ${token}`) return json(401, { error: 'Unauthorized' });
+    if (![].concat(token).some(t => headers.Authorization === `Bearer ${t}`)) return json(401, { error: 'Unauthorized' });
     return route(method, path, query, body ?? {});
   }
 
