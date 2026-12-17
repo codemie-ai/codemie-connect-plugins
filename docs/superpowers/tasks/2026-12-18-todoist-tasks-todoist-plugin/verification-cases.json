@@ -1,0 +1,452 @@
+{
+ "schema": 1,
+ "ticket": "todoist-tasks-todoist-plugin",
+ "generated": "2026-12-18T00:00:00Z",
+ "budget": {
+  "cap": 15,
+  "planned": 13,
+  "candidates": 16
+ },
+ "cases": [
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_001",
+   "title": "Todoist 1.2.0 installs from the built-in marketplace and becomes Connect's task provider",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC1",
+    "AC6",
+    "AC6: Todoist 1.2.0 is listed in the built-in codemie marketplace and can be installed from there",
+    "AC6: marketplace.json lists Todoist 1.2.0 and the repo checks pass"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist (Connect at version 3.2.0, the release connect.min names)"
+   ],
+   "steps": [
+    {
+     "action": "add the plugins repo as a folder marketplace and ask for the todoist offer",
+     "expected": "offer is not refused; version 1.2.0; sheet lists network api.todoist.com"
+    },
+    {
+     "action": "install, agree to the sheet, enable and reload the plugin manager",
+     "expected": "no load problems"
+    },
+    {
+     "action": "ask Connect which plugin is the task provider",
+     "expected": "todoist with list, create, update, complete, remove"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 1-2, AC1, AC6; also records admission at Connect 3.1.0 for information",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_002",
+   "title": "Show all lists every open task across projects with due dates through a Connect read round",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC2",
+    "AC3"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "seed fake Todoist with open tasks in two projects (one with a due date) and one closed task",
+     "expected": "-"
+    },
+    {
+     "action": "run a Connect sync round with the provider list in use",
+     "expected": "Connect's provider list holds every open task of both projects, none closed, each due as YYYY-MM-DD or empty"
+    },
+    {
+     "action": "change a task's content in fake Todoist and run another round",
+     "expected": "the changed text shows with the same id"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 3, AC2, AC3",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_003",
+   "title": "Show project limits the list to the Project",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC2"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "set scope to project and run list",
+     "expected": "only tasks of the Connect project come back"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 3, AC2",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_004",
+   "title": "A Connect task is created once in the Project with the app label, via Connect's sync",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC4"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "create a personal task in Connect while sync is on and run a round",
+     "expected": "fake Todoist gets one POST /tasks with X-Request-Id, in project Connect (created once), label connect, description key line"
+    },
+    {
+     "action": "run another round",
+     "expected": "no second POST /tasks; the Connect task is linked to the Todoist id"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 5, AC4",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_005",
+   "title": "1.1.0 tasks come back as Connect's records and create with their key makes nothing new",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC5"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "seed a task labelled connect with key:, meeting:, owner: lines and a waiting task with an owner prefix",
+     "expected": "-"
+    },
+    {
+     "action": "list",
+     "expected": "item carries key, meetingId, owner {name,address}; marker lines absent from notes; waiting prefix removed from text"
+    },
+    {
+     "action": "create with that key",
+     "expected": "the existing task is answered; no POST /tasks"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 4-5, AC5",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_006",
+   "title": "Connect edits, completes, dismisses and removes reach Todoist",
+   "priority": "P1",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC3"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "edit a provider task's text and due in Connect and run a round",
+     "expected": "Todoist content and due date changed; description and labels untouched"
+    },
+    {
+     "action": "clear its due date in Connect and run a round",
+     "expected": "Todoist task has no due date"
+    },
+    {
+     "action": "mark one task done and dismiss another in Connect and run a round",
+     "expected": "both closed in Todoist"
+    },
+    {
+     "action": "remove one in Connect and run a round",
+     "expected": "it is deleted in Todoist"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 6-7, AC3",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_007",
+   "title": "Missing, rejected token and unreachable Todoist give distinct codes and no write",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC7"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "clear the token and call list and create",
+     "expected": "needs_token: (missing wording); no request reaches the fake"
+    },
+    {
+     "action": "set a wrong token and call list and create",
+     "expected": "needs_token: (rejected wording, different from missing); no POST"
+    },
+    {
+     "action": "make the fake drop the connection, then answer 500",
+     "expected": "offline: each time; no POST"
+    },
+    {
+     "action": "check every message",
+     "expected": "none contains the token"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 8, AC7",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_008",
+   "title": "403 on list or Project lookup is needs_token; 403 on one task write is refused",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC9"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "fake answers 403 to GET /tasks",
+     "expected": "list throws needs_token:"
+    },
+    {
+     "action": "fake answers 403 to GET /projects during a create",
+     "expected": "needs_token:; no POST /tasks"
+    },
+    {
+     "action": "fake answers 403 to a task update",
+     "expected": "refused:"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 8, AC9",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_009",
+   "title": "A keyed task without the app label is not Connect's record",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC10"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "seed a task with key:/owner: lines but no connect label",
+     "expected": "listed with no key, meetingId or owner; notes have the marker lines stripped"
+    },
+    {
+     "action": "create with that key",
+     "expected": "a new task is created in the Project"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 4, AC10",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_010",
+   "title": "Two interleaved creates with one key make one POST and one Project",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC11"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "with no Project, send two creates for one key at once",
+     "expected": "both answer the same id; one POST /projects, one POST /tasks"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 5, AC11",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_011",
+   "title": "list pages to the end, cuts long text and refuses past 5,000 items",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC12"
+   ],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "seed 450 tasks, one with 2,100-char text and 21,000-char description",
+     "expected": "list returns 450 items via pages of 200; text 2,000 and notes 20,000 characters"
+    },
+    {
+     "action": "seed to 5,001 tasks",
+     "expected": "list throws refused: naming the Show setting"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 3, AC12",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_012",
+   "title": "Manifest check rejects an unknown required capability and accepts tasks_provider",
+   "priority": "P2",
+   "layer": "e2e_cli",
+   "source": "ac",
+   "ac_refs": [
+    "AC8"
+   ],
+   "preconditions": [
+    "a temp copy of the plugins repository"
+   ],
+   "steps": [
+    {
+     "action": "run scripts/check.sh on the copy",
+     "expected": "exit 0"
+    },
+    {
+     "action": "change todoist's requires to an unknown capability and run scripts/check.sh",
+     "expected": "non-zero exit naming the capability"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 9, AC8",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_013",
+   "title": "429 answers rate_limited with Retry-After seconds",
+   "priority": "P3",
+   "layer": "e2e_cli",
+   "source": "mr-diff",
+   "ac_refs": [],
+   "preconditions": [
+    "Connect plugin host harness (cargo test in a scratch copy of Connect) with Todoist 1.2.0 installed from this repo's marketplace folder; api.todoist.com redirected to a local fake Todoist",
+    "Todoist token setting holds the fake's test token (by role: fake Todoist account)"
+   ],
+   "steps": [
+    {
+     "action": "fake answers 429 Retry-After 17 to GET /tasks",
+     "expected": "list throws rate_limited:17:"
+    },
+    {
+     "action": "fake answers 429 with no Retry-After",
+     "expected": "rate_limited:60:"
+    }
+   ],
+   "verification": {
+    "approach": "spec Behavior 8 error table",
+    "observable": true
+   },
+   "disposition": {
+    "value": "automate",
+    "reason": "run by verification"
+   }
+  }
+ ]
+}

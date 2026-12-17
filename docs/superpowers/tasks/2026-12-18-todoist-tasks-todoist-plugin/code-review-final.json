@@ -1,0 +1,780 @@
+{
+  "schema": "sdlc-factory/code-review-final@1",
+  "passed": true,
+  "decision": "approve",
+  "gate_decision": {
+    "gate": "code-review.check",
+    "decision": "approve",
+    "source": "deterministic",
+    "rationale": "targeted check: CR-001..CR-004 resolved, confidence high, 0 blocking; 16 minor advisory left fix-later"
+  },
+  "gates": [
+    {
+      "gate": "code-review.final",
+      "decision": "request-changes",
+      "source": "deterministic",
+      "rationale": "20 findings, 4 blocking (CR-001..CR-004), confidence medium; standards not run (repo has no standards guides; AGENTS.md R1-R6 not audited by a dedicated agent)"
+    },
+    {
+      "gate": "code-review.check",
+      "decision": "approve",
+      "source": "deterministic",
+      "rationale": "targeted check: CR-001..CR-004 resolved, confidence high, 0 blocking; 16 minor advisory left fix-later"
+    }
+  ],
+  "reviewed_head": "5084db452a9efd534d5ca35a243c75a2fb1cd88b",
+  "rounds": [
+    "final",
+    "check"
+  ],
+  "rationale": "Targeted check of fix set CR-001..CR-004: all four resolved by current source at HEAD plus uncommitted working-tree changes (main.js create re-reads a kept index before adopting and drops the cached Project id on POST /tasks failure; tests cover eviction paths and settings changes). Tests were inspected, not run; 16 prior advisory findings carried forward unchanged and not re-checked; no new findings by contract.",
+  "confidence": "medium",
+  "check_confidence": "high",
+  "risk_flags": [
+    "auth",
+    "data-contract"
+  ],
+  "open": 0,
+  "closed": {
+    "fixed": 4,
+    "moot": 0,
+    "decided": 0,
+    "wont_fix": 0
+  },
+  "findings": [
+    {
+      "id": "CR-001",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "plugins/todoist/main.js",
+      "line": 218,
+      "title": "Stale 60s index adopts closed or deleted records",
+      "problem": "Spec B5 requires create to return an existing record only when it is an open task. records() reuses the key index for up to INDEX_MAX_AGE_MS (60 s, main.js:29,218), and only this plugin's own complete/remove/not_found evict entries (forget, main.js:200-203). A record closed, deleted or edited in Todoist inside that window is still adopted by create (main.js:279-280), so nothing is created; update also never refreshes the cached task, so an adopted item can carry stale text or due.",
+      "impact": "create answers with the id of a closed or deleted task and Connect links its record to it, so the task never appears in Todoist (acceptance row B5 = partial). Whether the host re-sends create for a key inside 60 s of such an external change is unconfirmed, so graded major rather than critical.",
+      "recommendation": "Before adopting a cached record, confirm it is still open (e.g. GET /tasks/:id and treat 404 or is_completed as absent, dropping it from the index), or re-read the index when a create would adopt; add a test that closes the record in the fake between two creates.",
+      "status": "resolved",
+      "check_notes": "main.js create(): a record served from the kept index triggers records(label, true) before adoption, so a closed/deleted task is re-read away; tests for closed and deleted records added.",
+      "fix": {
+        "change": "create re-reads the key index before adopting a record found in the kept (not just-read) index, so a record closed or deleted in Todoist is not adopted",
+        "test": "tests/todoist.test.mjs: 'a record closed in Todoist after it was indexed is not adopted', 'a record deleted in Todoist after it was indexed is not adopted'"
+      }
+    },
+    {
+      "id": "CR-002",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "plugins/todoist/main.js",
+      "line": 238,
+      "title": "Project id cache never invalidated",
+      "problem": "projectId() returns the cached id for token+name forever (main.js:238); nothing clears projectIds. If the user deletes or archives the Connect project in Todoist, every later POST /tasks (main.js:284-288) sends the dead project_id and fails, and create's failure path does not clear the cache. Renaming is harmless (same id).",
+      "impact": "After the Project is deleted in Todoist, every create from Connect fails (not_found/refused, which the host confirms as refused) until the plugin is reloaded; the user has no way to recover from settings. Edge-case and blind lenses both raised it.",
+      "recommendation": "On a not_found (or refused) answer to POST /tasks, projectIds.delete(cacheKey) so the next create looks the Project up again (and recreates it); add a test that deletes the Project in the fake after its id is cached.",
+      "status": "resolved",
+      "check_notes": "main.js create(): any POST /tasks failure deletes projectIds[projectCacheKey()], so the next create looks the Project up again; fake 404s unknown project_id; test recreates the Project.",
+      "fix": {
+        "change": "a failed POST /tasks drops the cached Project id (projectCacheKey) so the next create looks the Project up or makes it again; the fake now answers 404 for an unknown project_id",
+        "test": "tests/todoist.test.mjs: 'a Project deleted in Todoist after its id was kept is looked up and made again'"
+      }
+    },
+    {
+      "id": "CR-003",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "tests/todoist.test.mjs",
+      "title": "Index eviction after complete and not_found untested",
+      "problem": "forget(id) after a successful complete (main.js:249), after a not_found inside onTask (main.js:210) and after a not_found remove (main.js:260) keeps create from adopting a closed or deleted record, but only the successful-remove-then-create path is tested. Dropping any of the other three forget calls fails no test. Blind lens also lists update-with-not_found as untested.",
+      "impact": "A regression in those paths would make create hand Connect's send_create (derive.rs, which stores answer.id as the provider link) the id of a closed or deleted task, and the suite would stay green.",
+      "recommendation": "Mirror 'a create after remove of the adopted task posts a new one' for (a) complete on the adopted task, (b) complete and update answered 404 via todoist.failNext, (c) remove of a task already deleted in the fake; each then creates the same key and asserts a new id and exactly one POST /tasks.",
+      "status": "resolved",
+      "check_notes": "tests add create-after complete, complete 404, update 404 and remove-of-deleted, each asserting a new id, one POST /tasks and a single index read.",
+      "fix": {
+        "change": "regression tests for index eviction after complete, complete/update answered not_found and remove of an already-deleted task; each asserts a new id, one POST /tasks and a single /tasks/filter read",
+        "test": "tests/todoist.test.mjs: 'a create after complete of the adopted task posts a new one' and the three sibling tests"
+      }
+    },
+    {
+      "id": "CR-004",
+      "kind": "code",
+      "severity": "major",
+      "triage": "patch",
+      "file": "tests/todoist.test.mjs",
+      "title": "Settings changes are never exercised by tests",
+      "problem": "The index tag (tokenTag + label, main.js:217) and the Project cache key (tokenTag + name, main.js:237) exist so a token, Label or Project change makes the plugin read again, but setup() drops the mutable settings object and no test changes a setting after apply(ctx).",
+      "impact": "Connect does not reload the plugin when settings are saved, so a regression in those cache keys would file tasks into the old Project or adopt records from the old account or label, and no test would fail.",
+      "recommendation": "Have setup() return the settings object; add tests that create k1, change project (and separately label and token against a second fake token), create k2, and assert the new Project id is used and /tasks/filter is read again.",
+      "status": "resolved",
+      "check_notes": "setup() returns the mutable settings (fake-ctx values); tests change project, label and token after apply and assert new Project, @label re-read and re-read under the new token.",
+      "fix": {
+        "change": "setup() returns the mutable settings and the fake accepts a list of tokens; tests change Project, Label and token after apply",
+        "test": "tests/todoist.test.mjs: 'a changed Project setting files the next create in that Project', 'a changed Label setting reads the index again under the new label', 'a changed token reads the index and the Project again'"
+      }
+    },
+    {
+      "id": "CR-005",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 79,
+      "title": "Empty 2xx answer crashes writes uncoded",
+      "problem": "request() returns null for a 204 or empty body (main.js:79); projectId reads project.id (main.js:242), create stores and maps task (main.js:288-290), update reads labelsOf(current) and toItem(task) without a null check.",
+      "impact": "Would throw an uncoded TypeError instead of a coded message; Todoist's documented answers to these calls always carry JSON, so no trigger could be built from the code read (reachability unconfirmed).",
+      "recommendation": "Treat a null answer where an object is required as UNREADABLE: if (!task?.id) throw new Error(UNREADABLE).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-006",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 98,
+      "title": "Repeating cursor never ends paging",
+      "problem": "readAll loops while next_cursor is set (main.js:91-99); records() and findProject pass no max, so a non-advancing or repeating cursor never terminates.",
+      "impact": "Only a Todoist pagination bug triggers it; reachability unconfirmed. list() is bounded by MAX_ITEMS.",
+      "recommendation": "Stop when the cursor repeats or past a page cap and throw UNREADABLE.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-007",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 143,
+      "title": "Changing Label orphans earlier records",
+      "problem": "isRecord requires the current label (main.js:143), so after the Label setting changes no earlier record is recognised; create for those keys posts new tasks. The Label setting help in plugin.json gives no caveat.",
+      "impact": "Narrow trigger: a user changing Label after records exist; duplicates for any re-sent key. Whether the host re-creates linked records is unconfirmed. Workaround: keep the label.",
+      "recommendation": "Note in the Label setting help and README that changing it detaches existing records, or also recognise the previous label.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-008",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 157,
+      "title": "Fixed-zone due times may shift a day",
+      "problem": "toItem slices due.date to 10 characters (main.js:157). For a timed task with a fixed timezone Todoist gives a UTC datetime, so the UTC date is shown.",
+      "impact": "Narrow trigger: timed tasks with a fixed timezone near midnight for a non-UTC user show due a day early or late; floating dates are unaffected. Reachability unconfirmed.",
+      "recommendation": "Pass a fixed-zone datetime through for the host to convert, or convert to the workspace day before slicing.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-009",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 219,
+      "title": "Label with spaces or operators breaks the filter",
+      "problem": "The Label setting goes into the filter query as `@${label}` unescaped (main.js:219); a space or &, |, !, parentheses yields a malformed or wrong filter.",
+      "impact": "Narrow trigger: a user-chosen label with a space or operator makes every create refused or adoption miss existing records. Workaround: a single-word label.",
+      "recommendation": "Escape filter metacharacters in the label, or reject such labels with a clear refused: message.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-010",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 222,
+      "title": "Overlapping index refreshes can drop a new key",
+      "problem": "records() has no single-flight: two creates with different keys can both refresh a stale index, and the slower read replaces index (main.js:222) after the other create already added its new task (main.js:289).",
+      "impact": "Needs both an overlapping refresh and a host re-send of the already-answered create within 60 s to duplicate a task; rare sequence, reachability unconfirmed.",
+      "recommendation": "Share one in-flight refresh via single(), or merge entries added after the read began instead of replacing the index.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-011",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 241,
+      "title": "403 creating the Project blamed on the token",
+      "problem": "POST /projects is sent with scope 'account' (main.js:241), so a 403 maps to REJECTED_TOKEN (main.js:47). A 403 there can also mean the account cannot create another project (e.g. a plan's project limit).",
+      "impact": "Narrow trigger: an account at its project limit with no Connect project is told to fix a working token. Workaround: create the Project in Todoist by hand. Reachability unconfirmed (Todoist's status for that case not verified).",
+      "recommendation": "Send POST /projects with scope 'task' (refused:) or a message that names the Project, keeping needs_token: for the list and lookup 403 the spec requires.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-012",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "type": "question",
+      "file": "plugins/todoist/main.js",
+      "line": 248,
+      "title": "Question: completing a recurring task",
+      "problem": "complete closes the task via POST /tasks/:id/close (main.js:248). For a recurring task Todoist advances it to the next occurrence and keeps it open with the same id.",
+      "impact": "Connect's Done record reappears as open on the next list. Correct only if advancing the occurrence is the intended meaning of complete.",
+      "recommendation": "Is advancing a recurring task's occurrence the intended result of completing it in Connect, or should it be handled or documented in the README?",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-013",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 267,
+      "title": "Show setting matched case-sensitively",
+      "problem": "list() compares setting('scope') === 'project' (main.js:267); 'Project' or a typo silently falls back to listing every project, and the TOO_MANY advice never takes effect.",
+      "impact": "Narrow trigger: a mistyped free-text Show value; workaround: type exactly project.",
+      "recommendation": "Compare case-insensitively and treat an unknown value as an error (or make the setting an enum).",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-014",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 272,
+      "title": "Large accounts may time out before TOO_MANY",
+      "problem": "list reads up to 25 sequential 200-item pages before TOO_MANY at 5,000 (main.js:272, 88-99).",
+      "impact": "Narrow trigger: accounts with several thousand open tasks; if the host's list deadline is shorter than the paging, the user sees offline instead of the actionable TOO_MANY. The host deadline was not confirmed.",
+      "recommendation": "Bound the time spent paging and throw TOO_MANY before the host deadline.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-015",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 278,
+      "title": "Empty Label or Project setting not defaulted",
+      "problem": "setting() trims to '' (main.js:172) and nothing falls back to the defaults: an empty Label gives filter '@' and labels [''] (main.js:219,285); an empty Project posts POST /projects {name: ''} (main.js:236,241).",
+      "impact": "Narrow trigger: a user clearing either field; every create is then refused or untagged. Workaround: restore the value. Whether the host returns '' or the default for a cleared field is unconfirmed.",
+      "recommendation": "Fall back to the manifest defaults: setting(ctx,'label') || 'connect', setting(ctx,'project') || 'Connect'.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-016",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 282,
+      "title": "Create text not trimmed or bounded",
+      "problem": "create sends content as String(text ?? '') (main.js:282), not trimmed, cut or checked for empty, while the read path cuts to MAX_TEXT.",
+      "impact": "Narrow trigger: a blank or over-long text from the host gets a generic 'refused (HTTP 400)'. Reachability unconfirmed.",
+      "recommendation": "Reject empty text with a clear refused: message and cut to Todoist's content limit.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-017",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "plugins/todoist/main.js",
+      "line": 288,
+      "title": "Lost create answer leaves index without task",
+      "problem": "If POST /tasks reaches Todoist but its answer is lost (fetch throws, main.js:73-74), the index is not updated or dropped (main.js:288-289); a re-send of the same key within 60 s does not adopt the created task.",
+      "impact": "Rare sequence; the re-send carries the same X-Request-Id, which Todoist may deduplicate, so a duplicate is possible but unconfirmed.",
+      "recommendation": "On any failure of POST /tasks set index = null so the next create re-reads the index.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-018",
+      "kind": "code",
+      "severity": "minor",
+      "triage": "advisory",
+      "file": "tests/helpers/fake-todoist.mjs",
+      "line": 14,
+      "title": "Fake route pattern also matches /tasks/filter",
+      "problem": "matches() treats ':id' as any segment (fake-todoist.mjs:9-15), so 'GET /tasks/:id' also matches GET /tasks/filter; a failNext or hold on it can be consumed by the index read.",
+      "impact": "No behaviour impact today: the one use (todoist.test.mjs:465) is an update with text, which never reads the index. A future test could pass or fail for the wrong reason.",
+      "recommendation": "Give the filter route precedence (match literal segments first) or exclude 'filter' from ':id'.",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-019",
+      "kind": "evidence",
+      "severity": "minor",
+      "triage": "advisory",
+      "type": "question",
+      "file": "unknown",
+      "title": "Question: who checks plugin commit subjects",
+      "problem": "Process step: the '<Name> <version>: ...' commit-subject rule from the plugin-development guide is not part of the frozen diff. The branch's plugin commits read 'Todoist 1.2.0: ...'.",
+      "impact": "A wrong subject would only surface at merge.",
+      "recommendation": "Who checks the commit subjects of this change, and when, before the merge?",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    },
+    {
+      "id": "CR-020",
+      "kind": "evidence",
+      "severity": "minor",
+      "triage": "advisory",
+      "type": "question",
+      "file": "unknown",
+      "title": "Question: who verifies no code was copied",
+      "problem": "Process step: story constraint R6 (no code, tests or fixtures copied from codemie-connect-marketplace) cannot be shown by the diff.",
+      "impact": "Provenance stays unchecked unless someone compares the new plugin and tests with the old plugin.",
+      "recommendation": "Who compares plugins/todoist/main.js and tests/** with the old plugin, and when, before publishing?",
+      "status": "wont-fix",
+      "disposition": {
+        "rationale": "no gate row: recommended action",
+        "source": "default",
+        "action": "fix-later"
+      }
+    }
+  ],
+  "deferred": [],
+  "coverage_graded_at": "final",
+  "business_review": [
+    {
+      "kind": "story-ac",
+      "item": "AC1: with the task-provider capability and a valid token, Todoist 1.2.0 loads and registers as Connect's task provider with no error",
+      "status": "pass",
+      "notes": "main.js:382 ctx.tasks.provide({list,create,update,complete,remove}); apply is synchronous with no I/O; test 'apply registers exactly list, create, update, complete, remove'"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC2: Show 'all' or 'only the Connect project' -> every open Todoist task in that scope, with due dates",
+      "status": "pass",
+      "notes": "main.js:330-340 list reads /tasks (project_id when scope=project) via readAll; due from task.due.date sliced to YYYY-MM-DD (main.js:223); tests 'list returns every open task in scope', 'scope project…"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC3: completion, title/due edit, removal and dismissal reach Todoist (dismissal closes); a Todoist-side change is returned on the next sync; the To do / In pro…",
+      "status": "pass",
+      "notes": "complete POST /tasks/:id/close (main.js:313), update (main.js:361-380), remove DELETE (main.js:319); Todoist changes via next list (test 'a change made in the fake shows up'); plugin never writes a c…"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC4: create makes the task once in the plugin's Project with the app label, and the same create again makes no duplicate",
+      "status": "pass",
+      "notes": "main.js:342-358 single-flight per key + records() index adoption; body has project_id and labels [label]; tests 'two interleaved creates with one key', 'create adopts an existing labelled record'"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC5: tasks 1.1.0 created come back as Connect's own with owner and meeting, and none is created again",
+      "status": "pass",
+      "notes": "parseMarkers/toItem emit key, meetingId, owner {name,address} for labelled keyed tasks (main.js:180-236); create adopts by key; field names match host map_item task_provider.rs:285-318"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC6: Todoist 1.2.0 is listed in the built-in codemie marketplace and can be installed from there",
+      "status": "pending-stage-7",
+      "notes": "marketplace.json entry {id: todoist, source ./plugins/todoist, categories [tasks]}; installability from the catalogue is runtime evidence"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC7: missing token, rejected token and offline are reported distinctly, and no partial change is made in Todoist",
+      "status": "pass",
+      "notes": "MISSING_TOKEN thrown before any fetch (main.js:126-127); 401 -> REJECTED_TOKEN; network/5xx/unreadable -> offline:; update reads before POST and create looks up the Project before POST /tasks; tests …"
+    },
+    {
+      "kind": "story-ac",
+      "item": "AC8: a manifest requiring an unknown capability fails the repo checks; one requiring tasks_provider passes",
+      "status": "pass",
+      "notes": "tests/manifest.test.mjs requiresProblems + 'every manifest's requires and provides are known to Connect'; scripts/check.sh runs node --test tests/*.test.mjs"
+    },
+    {
+      "kind": "story-ac",
+      "item": "NG3: no Todoist features 1.1.0 lacks (sections, sub-tasks, comments, recurring-rule editing, extra priorities)",
+      "status": "pass",
+      "notes": "main.js touches only content, description, labels, due_date/due_string, project_id"
+    },
+    {
+      "kind": "story-ac",
+      "item": "NG4: no changes to the Knowledge or Meeting Recorder plugins' code",
+      "status": "pass",
+      "notes": "changed files are only marketplace.json (one appended entry), plugins/todoist/**, tests/**"
+    },
+    {
+      "kind": "story-ac",
+      "item": "D9: the plugin creates what it is sent (Connect does the To do-or-later filtering)",
+      "status": "pass",
+      "notes": "create applies no status filtering (main.js:342-358)"
+    },
+    {
+      "kind": "story-ac",
+      "item": "Constraint R6: Todoist rewritten here, with no code, tests or fixtures copied from codemie-connect-marketplace",
+      "status": "na",
+      "notes": "process step: provenance against the old repository cannot be shown by this diff; fakes are new files (tests/helpers/fake-*.mjs)"
+    },
+    {
+      "kind": "story-ac",
+      "item": "Constraint: commit subject '<Name> <version>: ...' per plugin-development guide",
+      "status": "na",
+      "notes": "process step: commit subjects are not part of the frozen diff"
+    },
+    {
+      "kind": "spec",
+      "item": "B1: package has plugin.json, main.js, icon.svg, README.md, agent/CLAUDE.md; id todoist, version 1.2.0, requires [tasks_provider], provides [tasks], hosts [api.…",
+      "status": "pass",
+      "notes": "plugins/todoist/plugin.json:1-42 and the four other new files"
+    },
+    {
+      "kind": "spec",
+      "item": "B1: four 1.1.0 settings token (secret), project (default Connect), scope (default all), label (default connect); README states the Connect version (R5)",
+      "status": "pass",
+      "notes": "plugin.json settings; README 'Needs CodeMie Connect 3.2.0 or later.'"
+    },
+    {
+      "kind": "spec",
+      "item": "B2: apply calls ctx.tasks.provide with exactly list, create, update, complete, remove",
+      "status": "pass",
+      "notes": "main.js:382; registration test"
+    },
+    {
+      "kind": "spec",
+      "item": "B2: token read from settings on each call, never logged, stored elsewhere or put in a message",
+      "status": "pass",
+      "notes": "request() reads ctx.settings.get('token') per call (main.js:126); no logging; caches keyed by an FNV fingerprint (tokenTag), not the token; clean() asserts in error tests"
+    },
+    {
+      "kind": "spec",
+      "item": "B3: list returns {tasks:[...]} items with id (stable), text, notes, due, labels, url, updatedAt",
+      "status": "pass",
+      "notes": "toItem main.js:213-236; tests 'list returns every open task', 'the same id across two lists'; also emits source, which host reads as providerSource"
+    },
+    {
+      "kind": "spec",
+      "item": "B3: kind from 1.1.0 labels budget/reply/waiting, else task",
+      "status": "pass",
+      "notes": "KIND_LABELS main.js:90,216; tests assert waiting/budget/task"
+    },
+    {
+      "kind": "spec",
+      "item": "B3: key, meetingId, owner only for a task that is Connect's record",
+      "status": "pass",
+      "notes": "main.js:229-234 guarded by isRecord"
+    },
+    {
+      "kind": "spec",
+      "item": "B3: list pages to the end at the largest page size, cuts text/notes to 2,000/20,000, throws refused: naming Show past 5,000",
+      "status": "pass",
+      "notes": "readAll PAGE_SIZE 200 with next_cursor loop, TOO_MANY past MAX_ITEMS (main.js:154-167); cut() by code points matching host chars().count(); tests for 600 items, 5,001, emoji cut"
+    },
+    {
+      "kind": "spec",
+      "item": "B4: Connect's record K = app label plus a key: K line; one rule for list and create",
+      "status": "pass",
+      "notes": "isRecord main.js:208 used by toItem and records(); tests for unlabelled lookalike"
+    },
+    {
+      "kind": "spec",
+      "item": "B4: reads key:, meeting:, owner: Name <address>, last of each kind; marker lines and marker-like lines removed from every task's notes",
+      "status": "pass",
+      "notes": "parseMarkers main.js:180-203 strips matching lines regardless of label; tests 'decorated marker lines count', 'marker-like line that does not count'"
+    },
+    {
+      "kind": "spec",
+      "item": "B4: a waiting task's leading 'FirstName: ' prefix is removed from text on read",
+      "status": "pass",
+      "notes": "main.js:218 WAITING_PREFIX only when labelled waiting; test keeps 'Re: budget' on a non-waiting task"
+    },
+    {
+      "kind": "spec",
+      "item": "B5: if an open task in any project is Connect's record for key, it is returned and nothing is created",
+      "status": "partial",
+      "notes": "records() reuses a cached index for up to 60s (main.js:95,284) and complete/remove only evict on this plugin's own writes, so a record closed or deleted in Todoist within that window is returned as i…"
+    },
+    {
+      "kind": "spec",
+      "item": "B5: otherwise one task is created in the Project with the app label and a key: line, requestId sent as X-Request-Id, answered with its id",
+      "status": "pass",
+      "notes": "main.js:347-356; test 'a create sends X-Request-Id, the app label and the key: line'"
+    },
+    {
+      "kind": "spec",
+      "item": "B5: Project looked up by name and created once if missing",
+      "status": "pass",
+      "notes": "projectId main.js:301-311 (findProject reads every page, else POST /projects); test 'a missing Project is created once across two different keys'"
+    },
+    {
+      "kind": "spec",
+      "item": "B5: one create per key at a time; Project lookup-or-create single-flight per name",
+      "status": "pass",
+      "notes": "single() over pending and projectPending maps (main.js:293-298); interleaved-create test"
+    },
+    {
+      "kind": "spec",
+      "item": "B6: update sends only given fields, due '' clears, description/labels/recurring due untouched unless named",
+      "status": "pass",
+      "notes": "main.js:361-380 builds body from text/due only; due '' -> due_string 'no date'; tests for each"
+    },
+    {
+      "kind": "spec",
+      "item": "B6: an existing owner prefix on a waiting task is kept when text changes",
+      "status": "pass",
+      "notes": "main.js:366-371 re-applies prefix; test 'a waiting owner prefix is kept on a text edit'"
+    },
+    {
+      "kind": "spec",
+      "item": "B7: complete closes the task (Dismiss arrives as complete); remove deletes and an already-gone task counts as removed",
+      "status": "pass",
+      "notes": "main.js:313-328 (remove swallows not_found); tests 'complete closes', 'remove of a missing task succeeds'"
+    },
+    {
+      "kind": "spec",
+      "item": "B8: coded errors per the table (missing/rejected needs_token:, 403 list/lookup needs_token:, 403 task write refused:, 429 rate_limited:<s>:, 404 not_found:, 5x…",
+      "status": "pass",
+      "notes": "failureFor main.js:111-118 with scope account/task; request() never includes body text; tests for every row"
+    },
+    {
+      "kind": "spec",
+      "item": "B8: an operation that fails sends no further write",
+      "status": "pass",
+      "notes": "every write awaits its precondition and throws before the next request; tests 'when the Project lookup fails', 'when the read before a text edit fails'"
+    },
+    {
+      "kind": "spec",
+      "item": "B9: marketplace.json lists todoist with category tasks and does not add it to featured",
+      "status": "pass",
+      "notes": "marketplace.json:9-11; featured unchanged ['meeting-recorder']"
+    },
+    {
+      "kind": "spec",
+      "item": "B9: tests/manifest.test.mjs gains REQUIRES copied from Connect manifest.rs FEATURES including tasks_provider; every manifest's requires is in it",
+      "status": "pass",
+      "notes": "REQUIRES matches manifest.rs:33-40 exactly (work, deliver, deliver_provider, echo, reply_context, tasks_provider)"
+    },
+    {
+      "kind": "spec",
+      "item": "B9: ROLES copied as [role, feature, usesKey?]; a manifest providing a role must require its feature",
+      "status": "pass",
+      "notes": "ROLES matches manifest.rs:43-46; requiresProblems enforces feature and uses key"
+    },
+    {
+      "kind": "spec",
+      "item": "B10: tests/todoist.test.mjs on newly written ctx and Todoist fakes, no live API, covering each 403 case, keyed-without-label, interleaved creates",
+      "status": "pass",
+      "notes": "tests/helpers/fake-ctx.mjs, fake-todoist.mjs; 403 tests for list, Project lookup, close, POST /tasks, update"
+    },
+    {
+      "kind": "spec",
+      "item": "AC1: valid token -> the five operations registered with no error",
+      "status": "pass",
+      "notes": "main.js:382; registration test"
+    },
+    {
+      "kind": "spec",
+      "item": "AC2: Show all or project -> every open task in scope with its due date",
+      "status": "pass",
+      "notes": "list main.js:330-340; scope tests"
+    },
+    {
+      "kind": "spec",
+      "item": "AC3: complete, update (text or due, '' clears), remove change Todoist; Todoist change shows in next list; id stable; columns never written",
+      "status": "pass",
+      "notes": "main.js:313-380; tests for each, 'the same id across two lists'"
+    },
+    {
+      "kind": "spec",
+      "item": "AC4: create with a key run twice -> exactly one task in the Project with the app label",
+      "status": "pass",
+      "notes": "single-flight plus index adoption; interleaved and adopt tests"
+    },
+    {
+      "kind": "spec",
+      "item": "AC5: 1.1.0 tasks listed with key, owner, meetingId, and create with that key makes no new task",
+      "status": "pass",
+      "notes": "test 'a labelled 1.1.0 task gives key, meetingId and owner'; 'create adopts an existing labelled record in another project'"
+    },
+    {
+      "kind": "spec",
+      "item": "AC6: marketplace.json lists Todoist 1.2.0 and the repo checks pass",
+      "status": "pending-stage-7",
+      "notes": "entry present; scripts/check.sh result is execution evidence"
+    },
+    {
+      "kind": "spec",
+      "item": "AC7: missing token, rejected token or unreachable Todoist throw distinct needs_token: / offline: and make no write",
+      "status": "pass",
+      "notes": "tests 'a token that is missing ... no fetch', '401 gives needs_token: ... unlike a missing token', '500, a throwing fetch and an unreadable body'"
+    },
+    {
+      "kind": "spec",
+      "item": "AC8: a manifest requiring an unknown capability fails scripts/check.sh; one requiring tasks_provider passes",
+      "status": "pass",
+      "notes": "manifest.test.mjs new tests run by check.sh:10"
+    },
+    {
+      "kind": "spec",
+      "item": "AC9: 403 on list or Project lookup -> needs_token:; 403 on a write to one task -> refused:",
+      "status": "pass",
+      "notes": "scope 'account' vs 'task' in failureFor; four 403 tests"
+    },
+    {
+      "kind": "spec",
+      "item": "AC10: task with key: line but no app label listed with no key/meetingId/owner and marker lines stripped from notes",
+      "status": "pass",
+      "notes": "test 'keyed description without the label has no key or owner'"
+    },
+    {
+      "kind": "spec",
+      "item": "AC11: two interleaved creates with one key -> one POST and at most one Project",
+      "status": "pass",
+      "notes": "test 'two interleaved creates with one key make one POST and one Project'"
+    },
+    {
+      "kind": "spec",
+      "item": "AC12: list reads every page; past 5,000 throws refused: naming Show; text/notes cut to 2,000/20,000",
+      "status": "pass",
+      "notes": "readAll/TOO_MANY/cut; tests for 600 items, 5,001 items, cut lengths"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no status or changedSince operations",
+      "status": "pass",
+      "notes": "only five operations provided"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: 1.1.0 nested {task}/{patch} create and update shapes are not accepted",
+      "status": "pass",
+      "notes": "create/update destructure flat fields only"
+    },
+    {
+      "kind": "spec",
+      "item": "Non-goal: no reopening; owner, notes, kind or column never written to Todoist",
+      "status": "pass",
+      "notes": "no reopen call; create writes description 'key: K' only; update writes content/due only"
+    }
+  ],
+  "standards_review": [
+    {
+      "kind": "commit-format",
+      "status": "na",
+      "notes": "no standards audit for this round: no project standards guides"
+    },
+    {
+      "kind": "code-quality",
+      "status": "na",
+      "notes": "no standards audit for this round: no project standards guides"
+    },
+    {
+      "kind": "security",
+      "status": "na",
+      "notes": "no standards audit for this round: no project standards guides"
+    }
+  ],
+  "final_round": {
+    "decision": "request-changes",
+    "rationale": "All four lenses ran; 20 findings (4 blocking, 16 advisory incl. 3 questions), 0 deferred, 8 dismissed (see code-review-dismissed.local.md). Blocking: spec B5 only partial because the 60 s key index adopts records closed or deleted in Todoist, a never-invalidated Project id cache, and two regression-test gaps; several advisories rest on unconfirmed host or Todoist behaviour. No project standards guides apply (standards rows n/a).",
+    "confidence": "medium",
+    "risk_flags": [
+      "auth",
+      "data-contract"
+    ]
+  },
+  "change_impact": {
+    "source": "arch-review",
+    "overall": "critical",
+    "level": "critical",
+    "components": [
+      {
+        "name": "Todoist plugin",
+        "level": "critical",
+        "why": "New provider that holds the secret `token` setting, calls api.todoist.com with it, and writes to users' Todoist tasks (auth flag).",
+        "files": 5
+      },
+      {
+        "name": "Marketplace catalogue",
+        "level": "medium",
+        "why": "Lists `todoist` 1.2.0 in the built-in marketplace that Connect's marketplace fetch and the migration child read (data-contract flag).",
+        "files": 1
+      },
+      {
+        "name": "Repository checks and plugin tests",
+        "level": "medium",
+        "why": "`tests/manifest.test.mjs` gains the required-capability check; `tests/todoist.test.mjs` and its fakes are new.",
+        "files": 4
+      }
+    ],
+    "critical_hits": [
+      "Todoist plugin"
+    ],
+    "fixup_critical_hits": [],
+    "unlisted_files": [],
+    "outside_plan": [],
+    "confirmed": true,
+    "effect": "raise: critical area Todoist plugin touched"
+  }
+}

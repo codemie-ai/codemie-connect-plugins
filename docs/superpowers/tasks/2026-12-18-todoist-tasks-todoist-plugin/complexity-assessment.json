@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "task": "Rewrite the Todoist plugin as version 1.2.0 in codemie-connect-plugins (plugin.json, task-provider ops, own tests and fakes), list it in marketplace.json, and let the manifest checks accept tasks_provider.",
+  "generated": "2026-12-17T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 3, "label": "M" },
+    "requirements_clarity": { "score": 2, "label": "S" },
+    "technical_risk":       { "score": 4, "label": "L" },
+    "file_change_estimate": { "score": 4, "label": "L" },
+    "dependencies":         { "score": 2, "label": "S" },
+    "affected_layers":      { "score": 3, "label": "M" }
+  },
+  "total": 18,
+  "size": "M",
+  "size_legend": {
+    "XS": "6-9 — < half day — plan directly",
+    "S": "10-14 — 1 day — plan directly",
+    "M": "15-20 — 2-3 days — brainstorm first",
+    "L": "21-26 — 4-5 days — brainstorm first",
+    "XL": "27-31 — > 1 sprint — recommend splitting",
+    "XXL": "32-36 — > 1 sprint — must split"
+  },
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "technical_risk", "reason": "Closest pattern is the old marketplace Todoist plugin, but R6 forbids copying it, so provider ops, the Todoist REST client and settings handling are re-derived. Two risks: reading back tasks that 1.1.0 created (owner, meeting, no duplicates) and idempotent create. Both write to users' real Todoist accounts and are hard to undo. Base M, bumped to L: AC7 lists error cases (missing or rejected token, offline, no partial change) and the repo has no fake-ctx or fake-Todoist test template for them. The Knowledge plugin covers only the manifest format." },
+    { "dimension": "file_change_estimate", "reason": "About 6-8 new files (plugins/todoist plugin.json, main.js, icon.svg, README.md; a Todoist test file; fake ctx and fake Todoist helpers) and 2 modified (marketplace.json, tests/manifest.test.mjs REQUIRES), across 3+ directories. Few modified files but many new ones, so scored L." },
+    { "dimension": "component_scope", "reason": "One self-contained plugin (provider ops plus Todoist HTTP client plus settings) plus small catalog and manifest-check edits, within one repo. The external integration is not new to the product (1.1.0 exists), so there is no red-flag bump." },
+    { "dimension": "affected_layers", "reason": "Plugin service logic, the external Todoist REST API through ctx.http, and manifest/catalog configuration. That is 3 layers with no persistence schema change." }
+  ],
+  "red_flags_applied": [
+    "Technical Risk bumped from M to L: the AC lists error and variant cases (AC5, AC7) and no existing test template in codemie-connect-plugins covers that defensive pattern"
+  ],
+  "split_recommendation": null
+}
