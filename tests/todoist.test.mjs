@@ -295,3 +295,107 @@ test('a change made in the fake shows up in the next list', async () => {
   assert.equal(byText(tasks, 'After').due, '2026-12-24');
   assert.ok(byText(tasks, 'New one'));
 });
+
+// create
+
+const count = (todoist, method, path) => todoist.requests.filter(r => r.method === method && r.path === path).length;
+
+/** Waits until the fake has seen a request matching `method` and `path`. */
+async function seen(todoist, method, path) {
+  for (let i = 0; i < 1000 && count(todoist, method, path) === 0; i++) await new Promise(r => setImmediate(r));
+  assert.ok(count(todoist, method, path) > 0, `${method} ${path} was sent`);
+}
+
+test('two interleaved creates with one key make one POST and one Project', async () => {
+  const { todoist, ops } = await setup();
+  const release = todoist.hold('POST /tasks');
+  const first = ops.create({ text: 'Send slides', key: 'k1', requestId: 'r1' });
+  const second = ops.create({ text: 'Send slides', key: 'k1', requestId: 'r2' });
+  await seen(todoist, 'POST', '/tasks');
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(a.id, b.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+  assert.equal(count(todoist, 'POST', '/projects'), 1);
+  assert.equal(todoist.tasks.length, 1);
+});
+
+test('a create sends X-Request-Id, the app label and the key: line', async () => {
+  const { todoist, ops } = await setup();
+  const item = await ops.create({ text: 'Book the room', due: '2026-12-22', key: 'rec-7', requestId: 'req-7' });
+  const post = todoist.requests.find(r => r.method === 'POST' && r.path === '/tasks');
+  assert.equal(post.headers['X-Request-Id'], 'req-7');
+  assert.deepEqual(post.body.labels, ['connect']);
+  assert.equal(post.body.description, 'key: rec-7');
+  assert.equal(post.body.due_date, '2026-12-22');
+  assert.equal(post.body.project_id, todoist.projects.find(p => p.name === 'Connect').id);
+  assert.equal(item.id, todoist.tasks[0].id);
+  assert.equal(item.key, 'rec-7');
+  assert.equal(item.text, 'Book the room');
+  assert.equal(item.due, '2026-12-22');
+});
+
+test('create adopts an existing labelled record in another project', async () => {
+  const { todoist, ops } = await setup();
+  const other = todoist.addProject('Other');
+  const t = todoist.addTask({ content: 'From 1.1.0', project_id: other.id, labels: ['connect'], description: 'key: k1' });
+  const item = await ops.create({ text: 'From 1.1.0', key: 'k1', requestId: 'r1' });
+  assert.equal(item.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 0);
+  assert.equal(todoist.requests[0].query.query, '@connect');
+});
+
+test('an unlabelled task with the same key: line is not adopted', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Lookalike', labels: ['other'], description: 'key: k1' });
+  const item = await ops.create({ text: 'Real one', key: 'k1', requestId: 'r1' });
+  assert.notEqual(item.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+});
+
+test('the key index reads every page of labelled tasks', async () => {
+  const { todoist, ops } = await setup();
+  for (let i = 0; i < 250; i++) todoist.addTask({ content: `T${i}`, labels: ['connect'], description: `key: k${i}` });
+  const item = await ops.create({ text: 'T249', key: 'k249', requestId: 'r1' });
+  assert.equal(item.id, todoist.tasks[249].id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 0);
+});
+
+test('a missing Project is created once across two different keys', async () => {
+  const { todoist, ops } = await setup();
+  await Promise.all([
+    ops.create({ text: 'One', key: 'a', requestId: 'r1' }),
+    ops.create({ text: 'Two', key: 'b', requestId: 'r2' }),
+  ]);
+  await ops.create({ text: 'Three', key: 'c', requestId: 'r3' });
+  assert.equal(count(todoist, 'POST', '/projects'), 1);
+  assert.equal(todoist.projects.filter(p => p.name === 'Connect').length, 1);
+  assert.equal(count(todoist, 'POST', '/tasks'), 3);
+});
+
+test('a create after remove of the adopted task posts a new one', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Adopted', labels: ['connect'], description: 'key: k1' });
+  assert.equal((await ops.create({ text: 'Adopted', key: 'k1', requestId: 'r1' })).id, t.id);
+  await ops.remove({ id: t.id, requestId: 'r2' });
+  const again = await ops.create({ text: 'Adopted', key: 'k1', requestId: 'r3' });
+  assert.notEqual(again.id, t.id);
+  assert.equal(count(todoist, 'POST', '/tasks'), 1);
+});
+
+test('403 on POST /tasks gives refused:', async () => {
+  const { todoist, ops } = await setup();
+  todoist.failNext('POST /tasks', { status: 403, body: LEAKY_BODY });
+  const e = await failure(ops.create({ text: 'No', key: 'k1', requestId: 'r1' }));
+  assert.match(e.message, /^refused: /);
+  clean(e);
+});
+
+test('when the Project lookup fails, no POST /tasks is sent', async () => {
+  const { todoist, ops } = await setup();
+  todoist.failNext('GET /projects', { status: 500 });
+  const e = await failure(ops.create({ text: 'No', key: 'k1', requestId: 'r1' }));
+  assert.match(e.message, /^offline: /);
+  assert.equal(count(todoist, 'POST', '/tasks'), 0);
+  assert.equal(count(todoist, 'POST', '/projects'), 0);
+});

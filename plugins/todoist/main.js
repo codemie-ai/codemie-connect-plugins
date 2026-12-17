@@ -25,6 +25,8 @@ const KIND_LABELS = ['budget', 'reply', 'waiting'];
 const MARKER = /^\s*[*_]*\s*(key|source|meeting|owner)\s*[*_]*\s*:\s*[*_]*\s*(.*?)\s*$/i;
 const OWNER = /^(.+?)\s*<([^<>\s]+)>$/;
 const WAITING_PREFIX = /^[^\s:]{1,40}: /;
+// How long the index of Connect's records may be reused before it is read again.
+const INDEX_MAX_AGE_MS = 60_000;
 
 /** A response header by name, whatever its case and whichever shape `headers` has. */
 function header(headers, name) {
@@ -177,19 +179,85 @@ async function findProject(ctx, name) {
 
 const taskPath = id => `/tasks/${encodeURIComponent(String(id))}`;
 
+/** A short fingerprint of the token, so the caches below can tell tokens apart without keeping one. */
+function tokenTag(ctx) {
+  let h = 0x811c9dc5;
+  for (const ch of setting(ctx, 'token')) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
+const isNotFound = e => String(e?.message).startsWith('not_found:');
+
 export function apply(ctx) {
+  // Connect's records by key, for this run: {tag, at, byKey: Map<key, task>}.
+  let index = null;
+  // Project ids by token fingerprint and name, and the creates and Project lookups in flight.
+  const projectIds = new Map();
+  const projectPending = new Map();
+  const pending = new Map();
+
+  /** Takes a task that is closed, deleted or gone out of the index. */
+  function forget(id) {
+    if (!index) return;
+    for (const [key, task] of index.byKey) if (String(task.id) === String(id)) index.byKey.delete(key);
+  }
+
+  /** Runs a write to task `id`; a not_found answer also takes it out of the index. */
+  async function onTask(id, write) {
+    try {
+      return await write();
+    } catch (e) {
+      if (isNotFound(e)) forget(id);
+      throw e;
+    }
+  }
+
+  /** The index of Connect's records, read again when the token or label changed or it is old. */
+  async function records(label) {
+    const tag = `${tokenTag(ctx)}|${label}`;
+    if (index && index.tag === tag && Date.now() - index.at < INDEX_MAX_AGE_MS) return index;
+    const tasks = await readAll(ctx, '/tasks/filter', { query: `@${label}` });
+    const byKey = new Map();
+    for (const t of tasks) if (isRecord(t, label)) byKey.set(parseMarkers(t.description).key, t);
+    index = { tag, at: Date.now(), byKey };
+    return index;
+  }
+
+  /** Shares one in-flight promise per name in `map`, dropped once it settles. */
+  function single(map, name, run) {
+    if (map.has(name)) return map.get(name);
+    const p = run().finally(() => map.delete(name));
+    map.set(name, p);
+    return p;
+  }
+
+  /** The Project's id: looked up by name, and created once when Todoist has none. */
+  function projectId() {
+    const name = setting(ctx, 'project');
+    const cacheKey = `${tokenTag(ctx)}|${name}`;
+    if (projectIds.has(cacheKey)) return Promise.resolve(projectIds.get(cacheKey));
+    return single(projectPending, cacheKey, async () => {
+      const project = (await findProject(ctx, name))
+        ?? (await request(ctx, 'POST', '/projects', { body: { name }, scope: 'account' }));
+      projectIds.set(cacheKey, String(project.id));
+      return String(project.id);
+    });
+  }
+
   async function complete({ id, requestId }) {
-    await request(ctx, 'POST', `${taskPath(id)}/close`, { requestId, scope: 'task' });
+    await onTask(id, () => request(ctx, 'POST', `${taskPath(id)}/close`, { requestId, scope: 'task' }));
+    forget(id);
     return {};
   }
 
   async function remove({ id, requestId }) {
     try {
-      await request(ctx, 'DELETE', taskPath(id), { requestId, scope: 'task' });
+      await onTask(id, () => request(ctx, 'DELETE', taskPath(id), { requestId, scope: 'task' }));
     } catch (e) {
       // A task that is already gone counts as removed.
-      if (!String(e.message).startsWith('not_found:')) throw e;
+      if (!isNotFound(e)) throw e;
     }
+    forget(id);
     return {};
   }
 
@@ -205,8 +273,22 @@ export function apply(ctx) {
     return { tasks: tasks.map(t => toItem(t, label)) };
   }
 
-  async function create() {
-    throw new Error('refused: Not ready.');
+  function create({ text, due, key, requestId }) {
+    return single(pending, String(key), async () => {
+      const label = setting(ctx, 'label');
+      const known = (await records(label)).byKey.get(String(key));
+      if (known) return toItem(known, label);
+      const body = {
+        content: String(text ?? ''),
+        description: `key: ${key}`,
+        project_id: await projectId(),
+        labels: [label],
+      };
+      if (due) body.due_date = String(due);
+      const task = await request(ctx, 'POST', '/tasks', { body, requestId, scope: 'task' });
+      if (index) index.byKey.set(String(key), task);
+      return toItem(task, label);
+    });
   }
 
   async function update() {
