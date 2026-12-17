@@ -59,7 +59,10 @@ function failureFor(status, headers, scope) {
 async function request(ctx, method, path, { query, body, requestId, scope }) {
   const token = String(ctx.settings.get('token') ?? '').trim();
   if (!token) throw new Error(MISSING_TOKEN);
-  const search = query ? `?${new URLSearchParams(query)}` : '';
+  // Built by hand: Connect's plugin host has no URLSearchParams.
+  const search = query
+    ? `?${Object.entries(query).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')}`
+    : '';
   const headers = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (requestId) headers['X-Request-Id'] = String(requestId);
