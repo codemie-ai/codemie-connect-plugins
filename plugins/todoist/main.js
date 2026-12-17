@@ -13,6 +13,18 @@ const UNREADABLE = 'offline: Todoist sent an answer that could not be read.';
 const DOWN = 'offline: Todoist is not answering right now.';
 const NOT_FOUND = 'not_found: Todoist has no such task or project.';
 const DEFAULT_RETRY_SECONDS = 60;
+const TOO_MANY = "refused: Too many Todoist tasks to show; set Show to the Connect project in the plugin's settings.";
+
+const TASK_URL = 'https://app.todoist.com/app/task/';
+const PAGE_SIZE = 200;
+// Connect's limits on one answer to `list`.
+const MAX_ITEMS = 5000;
+const MAX_TEXT = 2000;
+const MAX_NOTES = 20000;
+const KIND_LABELS = ['budget', 'reply', 'waiting'];
+const MARKER = /^\s*[*_]*\s*(key|source|meeting|owner)\s*[*_]*\s*:\s*[*_]*\s*(.*?)\s*$/i;
+const OWNER = /^(.+?)\s*<([^<>\s]+)>$/;
+const WAITING_PREFIX = /^[^\s:]{1,40}: /;
 
 /** A response header by name, whatever its case and whichever shape `headers` has. */
 function header(headers, name) {
@@ -70,6 +82,99 @@ async function request(ctx, method, path, { query, body, requestId, scope }) {
   }
 }
 
+/** Every item of a paged Todoist list; throws TOO_MANY once more than `max` items have come. */
+async function readAll(ctx, path, query = {}, max = Infinity) {
+  const items = [];
+  let cursor = null;
+  do {
+    const page = await request(ctx, 'GET', path, {
+      query: { ...query, limit: String(PAGE_SIZE), ...(cursor ? { cursor } : {}) },
+      scope: 'account',
+    });
+    items.push(...(page?.results ?? []));
+    if (items.length > max) throw new Error(TOO_MANY);
+    cursor = page?.next_cursor ?? null;
+  } while (cursor);
+  return items;
+}
+
+/** `s` cut to `max` code points, so a cut never splits an emoji's surrogate pair. */
+function cut(s, max) {
+  const points = Array.from(s);
+  return points.length > max ? points.slice(0, max).join('') : s;
+}
+
+/**
+ * The marker lines of a task description (`key:`, `source:`, `meeting:`, `owner: Name <address>`,
+ * in any case and with Markdown emphasis; the last of each kind wins) and the notes left once
+ * every marker-like line is taken out, counting or not.
+ */
+function parseMarkers(description) {
+  const found = { key: null, meeting: null, owner: null, source: null, notes: '' };
+  const kept = [];
+  for (const line of String(description ?? '').split(/\r?\n/)) {
+    const m = MARKER.exec(line);
+    if (!m) {
+      kept.push(line);
+      continue;
+    }
+    const kind = m[1].toLowerCase();
+    const value = m[2];
+    if (!value) continue;
+    if (kind === 'owner') {
+      const o = OWNER.exec(value);
+      if (o) found.owner = { name: o[1], address: o[2] };
+    } else if (kind === 'source') {
+      if (value.startsWith('https://')) found.source = value;
+    } else {
+      found[kind] = value;
+    }
+  }
+  found.notes = kept.join('\n').trim();
+  return found;
+}
+
+const labelsOf = task => (Array.isArray(task.labels) ? task.labels.map(String) : []);
+
+/** Whether `task` is a record Connect made: it carries the app label and a `key:` line. */
+function isRecord(task, label) {
+  return labelsOf(task).includes(label) && Boolean(parseMarkers(task.description).key);
+}
+
+/** A Todoist task as the item Connect reads from `list` and the writes. */
+function toItem(task, label) {
+  const labels = labelsOf(task);
+  const markers = parseMarkers(task.description);
+  const kind = KIND_LABELS.find(k => labels.includes(k)) ?? 'task';
+  let text = String(task.content ?? '');
+  if (labels.includes('waiting')) text = text.replace(WAITING_PREFIX, '');
+  const item = {
+    id: String(task.id),
+    text: cut(text, MAX_TEXT),
+    notes: markers.notes ? cut(markers.notes, MAX_NOTES) : null,
+    due: typeof task.due?.date === 'string' ? task.due.date.slice(0, 10) : null,
+    labels,
+    kind,
+    url: `${TASK_URL}${encodeURIComponent(String(task.id))}`,
+    updatedAt: task.updated_at ?? null,
+  };
+  if (isRecord(task, label)) {
+    item.key = markers.key;
+    if (markers.meeting) item.meetingId = markers.meeting;
+    if (markers.owner) item.owner = markers.owner;
+    if (markers.source) item.source = markers.source;
+  }
+  return item;
+}
+
+const setting = (ctx, key) => String(ctx.settings.get(key) ?? '').trim();
+
+/** The Project named in settings, looked up by its exact name, or null. */
+async function findProject(ctx, name) {
+  const projects = await readAll(ctx, '/projects');
+  return projects.find(p => p.name === name) ?? null;
+}
+
 const taskPath = id => `/tasks/${encodeURIComponent(String(id))}`;
 
 export function apply(ctx) {
@@ -89,7 +194,15 @@ export function apply(ctx) {
   }
 
   async function list() {
-    return { tasks: [] };
+    const label = setting(ctx, 'label');
+    let query = {};
+    if (setting(ctx, 'scope') === 'project') {
+      const project = await findProject(ctx, setting(ctx, 'project'));
+      if (!project) return { tasks: [] };
+      query = { project_id: String(project.id) };
+    }
+    const tasks = await readAll(ctx, '/tasks', query, MAX_ITEMS);
+    return { tasks: tasks.map(t => toItem(t, label)) };
   }
 
   async function create() {
