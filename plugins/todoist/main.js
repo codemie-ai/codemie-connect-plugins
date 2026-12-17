@@ -252,7 +252,7 @@ export function apply(ctx) {
 
   async function remove({ id, requestId }) {
     try {
-      await onTask(id, () => request(ctx, 'DELETE', taskPath(id), { requestId, scope: 'task' }));
+      await request(ctx, 'DELETE', taskPath(id), { requestId, scope: 'task' });
     } catch (e) {
       // A task that is already gone counts as removed.
       if (!isNotFound(e)) throw e;
@@ -291,8 +291,26 @@ export function apply(ctx) {
     });
   }
 
-  async function update() {
-    throw new Error('refused: Not ready.');
+  /** Changes only the fields given; a waiting task keeps its owner prefix when its text changes. */
+  function update({ id, text, due, requestId }) {
+    return onTask(id, async () => {
+      const label = setting(ctx, 'label');
+      const body = {};
+      if (text !== undefined && text !== null) {
+        const current = await request(ctx, 'GET', taskPath(id), { scope: 'task' });
+        const prefix = labelsOf(current).includes('waiting')
+          ? WAITING_PREFIX.exec(String(current.content ?? ''))?.[0] ?? ''
+          : '';
+        const next = String(text);
+        body.content = prefix && !next.startsWith(prefix) ? `${prefix}${next}` : next;
+      }
+      if (due === '') body.due_string = 'no date';
+      else if (due !== undefined && due !== null) body.due_date = String(due);
+      const task = Object.keys(body).length
+        ? await request(ctx, 'POST', taskPath(id), { body, requestId, scope: 'task' })
+        : await request(ctx, 'GET', taskPath(id), { scope: 'task' });
+      return toItem(task, label);
+    });
   }
 
   ctx.tasks.provide({ list, create, update, complete, remove });

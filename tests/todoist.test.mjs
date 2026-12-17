@@ -399,3 +399,71 @@ test('when the Project lookup fails, no POST /tasks is sent', async () => {
   assert.equal(count(todoist, 'POST', '/tasks'), 0);
   assert.equal(count(todoist, 'POST', '/projects'), 0);
 });
+
+// update
+
+const lastPost = (todoist, id) => todoist.requests.filter(r => r.method === 'POST' && r.path === `/tasks/${id}`).at(-1);
+
+test('update sends only the given fields and "" clears the due date', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Old', due: '2026-12-20' });
+  const item = await ops.update({ id: t.id, due: '', requestId: 'r1' });
+  assert.deepEqual(lastPost(todoist, t.id).body, { due_string: 'no date' });
+  assert.equal(t.due, null);
+  assert.equal(item.due, null);
+  assert.equal(lastPost(todoist, t.id).headers['X-Request-Id'], 'r1');
+});
+
+test('update with text only sends only content', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Old', due: '2026-12-20' });
+  const item = await ops.update({ id: t.id, text: 'New', requestId: 'r1' });
+  assert.deepEqual(lastPost(todoist, t.id).body, { content: 'New' });
+  assert.equal(item.text, 'New');
+  assert.equal(item.due, '2026-12-20');
+});
+
+test('update with due only sends only due_date', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Old' });
+  await ops.update({ id: t.id, due: '2026-12-31', requestId: 'r1' });
+  assert.deepEqual(lastPost(todoist, t.id).body, { due_date: '2026-12-31' });
+  assert.equal(count(todoist, 'GET', `/tasks/${t.id}`), 0, 'no read without a text change');
+  assert.equal(t.due.date, '2026-12-31');
+});
+
+test('a recurring due and the description stay unchanged after a text edit', async () => {
+  const { todoist, ops } = await setup();
+  const due = { date: '2026-12-21', string: 'every monday', is_recurring: true };
+  const t = todoist.addTask({ content: 'Standup', due, labels: ['connect'], description: 'Agenda\nkey: k1' });
+  await ops.update({ id: t.id, text: 'Daily standup', requestId: 'r1' });
+  assert.deepEqual(t.due, due);
+  assert.equal(t.description, 'Agenda\nkey: k1');
+  assert.deepEqual(t.labels, ['connect']);
+});
+
+test('a waiting owner prefix is kept on a text edit', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask({ content: 'Olga: the slides', labels: ['waiting'] });
+  const item = await ops.update({ id: t.id, text: 'the deck', requestId: 'r1' });
+  assert.equal(t.content, 'Olga: the deck');
+  assert.equal(item.text, 'the deck');
+});
+
+test('403 on update gives refused:', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask();
+  todoist.failNext('POST /tasks/:id', { status: 403, body: LEAKY_BODY });
+  const e = await failure(ops.update({ id: t.id, due: '2026-12-31', requestId: 'r1' }));
+  assert.match(e.message, /^refused: /);
+  clean(e);
+});
+
+test('when the read before a text edit fails, no POST is sent', async () => {
+  const { todoist, ops } = await setup();
+  const t = todoist.addTask();
+  todoist.failNext('GET /tasks/:id', { status: 500 });
+  const e = await failure(ops.update({ id: t.id, text: 'New', requestId: 'r1' }));
+  assert.match(e.message, /^offline: /);
+  assert.equal(lastPost(todoist, t.id), undefined);
+});
