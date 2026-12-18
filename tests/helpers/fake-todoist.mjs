@@ -36,7 +36,7 @@ export function fakeTodoist({ token = 'tok' } = {}) {
   }
 
   /** Adds an open task; `due` may be a date string or a Todoist due object. */
-  function addTask({ content = 'A task', description = '', project_id, labels = [], due = null, checked = false } = {}) {
+  function addTask({ content = 'A task', description = '', project_id, labels = [], due = null, checked = false, completed_at = null } = {}) {
     const task = {
       id: `t${nextId++}`,
       content,
@@ -45,6 +45,7 @@ export function fakeTodoist({ token = 'tok' } = {}) {
       labels: [...labels],
       due: typeof due === 'string' ? { date: due, string: due, is_recurring: false } : due,
       checked,
+      completed_at: checked ? completed_at ?? stamp() : null,
       updated_at: stamp(),
     };
     tasks.push(task);
@@ -66,6 +67,17 @@ export function fakeTodoist({ token = 'tok' } = {}) {
     if (method === 'POST' && path === '/projects') return json(200, addProject(body.name));
     if (method === 'GET' && path === '/tasks') {
       return page(open().filter(t => !query.project_id || t.project_id === query.project_id), query);
+    }
+    // Completed tasks between `since` and `until`, as Todoist answers them: under `items`.
+    if (method === 'GET' && path === '/tasks/completed/by_completion_date') {
+      const since = Date.parse(query.since);
+      const until = Date.parse(query.until);
+      const done = tasks.filter(t => t.checked && t.completed_at
+        && Date.parse(t.completed_at) >= since && Date.parse(t.completed_at) <= until
+        && (!query.project_id || t.project_id === query.project_id));
+      const { status, headers, body } = page(done, query);
+      const b = JSON.parse(body);
+      return { status, headers, body: JSON.stringify({ items: b.results, next_cursor: b.next_cursor }) };
     }
     if (method === 'GET' && path === '/tasks/filter') {
       const label = /^@(.+)$/.exec(query.query ?? '')?.[1];
@@ -89,6 +101,7 @@ export function fakeTodoist({ token = 'tok' } = {}) {
       if (!task || task.checked) return missing();
       task.checked = true;
       task.updated_at = stamp();
+      task.completed_at = task.updated_at;
       return empty(204);
     }
     if (!task) return missing();

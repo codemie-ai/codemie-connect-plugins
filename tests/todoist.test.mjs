@@ -626,3 +626,53 @@ test('summary fails with the coded message when the token is missing', async () 
   const e = await failure(summary({}));
   assert.match(e.message, /^needs_token: /);
 });
+
+// ---------------------------------------------------------------- completed tasks in Done
+
+const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString();
+
+test('list with doneDays adds the tasks completed in that many days, marked done', async () => {
+  const { todoist, ops } = await setup({ scope: 'all' });
+  todoist.addTask({ content: 'Still open', due: '2026-12-20' });
+  const recent = todoist.addTask({ content: 'Paid the bill', checked: true, completed_at: daysAgo(2), due: '2026-12-10' });
+  todoist.addTask({ content: 'Long ago', checked: true, completed_at: daysAgo(20) });
+  const { tasks } = await ops.list({ doneDays: 14 });
+  const byText = Object.fromEntries(tasks.map(t => [t.text, t]));
+  assert.equal(byText['Still open'].done, undefined);
+  assert.equal(byText['Paid the bill'].done, true);
+  assert.equal(byText['Paid the bill'].completedAt, recent.completed_at);
+  assert.equal(byText['Paid the bill'].due, '2026-12-10');
+  assert.equal(byText['Long ago'], undefined, 'completed before the window: gone');
+});
+
+test('list without doneDays reads only open tasks, as before', async () => {
+  const { todoist, ops, fetches } = await setup({ scope: 'all' });
+  todoist.addTask({ content: 'Open' });
+  todoist.addTask({ content: 'Done', checked: true, completed_at: daysAgo(1) });
+  const { tasks } = await ops.list();
+  assert.deepEqual(tasks.map(t => t.text), ['Open']);
+  assert.ok(fetches.every(f => !f.url.includes('/completed/')), 'no completed read');
+});
+
+test('completed tasks follow the project scope, and an open copy wins', async () => {
+  const { todoist, ops } = await setup({ scope: 'project', project: 'Connect' });
+  const connect = todoist.addProject('Connect');
+  const other = todoist.addProject('Other');
+  todoist.addTask({ content: 'Done here', checked: true, completed_at: daysAgo(1), project_id: connect.id });
+  todoist.addTask({ content: 'Done elsewhere', checked: true, completed_at: daysAgo(1), project_id: other.id });
+  const open = todoist.addTask({ content: 'Recurring', project_id: connect.id });
+  // Todoist reports a recurring task's past completion under the same id it keeps open.
+  todoist.addTask({ content: 'Recurring', checked: true, completed_at: daysAgo(1), project_id: connect.id }).id = open.id;
+  const { tasks } = await ops.list({ doneDays: 7 });
+  assert.deepEqual(tasks.map(t => [t.text, Boolean(t.done)]).sort(), [['Done here', true], ['Recurring', false]]);
+});
+
+test('a bad doneDays is ignored, and a long one is held to 90 days', async () => {
+  const { todoist, ops, fetches } = await setup({ scope: 'all' });
+  todoist.addTask({ content: 'Done', checked: true, completed_at: daysAgo(1) });
+  assert.deepEqual((await ops.list({ doneDays: 'x' })).tasks, []);
+  await ops.list({ doneDays: 365 });
+  const asked = fetches.find(f => f.url.includes('/completed/'));
+  const since = Date.parse(decodeURIComponent(/since=([^&]+)/.exec(asked.url)[1]));
+  assert.ok(Date.now() - since <= 90 * 864e5 + 60_000, 'at most 90 days back');
+});

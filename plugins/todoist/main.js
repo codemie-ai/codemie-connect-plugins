@@ -22,6 +22,8 @@ const MAX_PROJECTS = 10;
 const PAGE_SIZE = 200;
 // Connect's limits on one answer to `list`.
 const MAX_ITEMS = 5000;
+/** Completed tasks are read back at most this many days. */
+const MAX_DONE_DAYS = 90;
 const MAX_TEXT = 2000;
 const MAX_NOTES = 20000;
 const KIND_LABELS = ['budget', 'reply', 'waiting'];
@@ -90,8 +92,11 @@ async function request(ctx, method, path, { query, body, requestId, scope }) {
   }
 }
 
-/** Every item of a paged Todoist list; throws TOO_MANY once more than `max` items have come. */
-async function readAll(ctx, path, query = {}, max = Infinity) {
+/**
+ * Every item of a paged Todoist list, found under `key` in each page; throws TOO_MANY once more
+ * than `max` items have come.
+ */
+async function readAll(ctx, path, query = {}, max = Infinity, key = 'results') {
   const items = [];
   let cursor = null;
   do {
@@ -99,7 +104,7 @@ async function readAll(ctx, path, query = {}, max = Infinity) {
       query: { ...query, limit: String(PAGE_SIZE), ...(cursor ? { cursor } : {}) },
       scope: 'account',
     });
-    items.push(...(page?.results ?? []));
+    items.push(...(page?.[key] ?? []));
     if (items.length > max) throw new Error(TOO_MANY);
     cursor = page?.next_cursor ?? null;
   } while (cursor);
@@ -282,7 +287,11 @@ export function apply(ctx) {
     return {};
   }
 
-  async function list() {
+  /**
+   * The open tasks in scope; with `doneDays` (1 to 90) also those completed in that many days,
+   * `done` with their `completedAt`, so Connect shows them in Done until its archive takes them.
+   */
+  async function list({ doneDays } = {}) {
     const label = setting(ctx, 'label');
     let query = {};
     if (setting(ctx, 'scope') === 'project') {
@@ -290,8 +299,24 @@ export function apply(ctx) {
       if (!project) return { tasks: [] };
       query = { project_id: String(project.id) };
     }
-    const tasks = await readAll(ctx, '/tasks', query, MAX_ITEMS);
-    return { tasks: tasks.map(t => toItem(t, label)) };
+    const open = await readAll(ctx, '/tasks', query, MAX_ITEMS);
+    const items = open.map(t => toItem(t, label));
+    const days = Math.min(Math.floor(Number(doneDays)), MAX_DONE_DAYS);
+    if (!(days >= 1)) return { tasks: items };
+    const now = Date.now();
+    const stamp = ms => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+    const done = await readAll(ctx, '/tasks/completed/by_completion_date', {
+      ...query,
+      since: stamp(now - days * 86_400_000),
+      until: stamp(now),
+    }, MAX_ITEMS - open.length, 'items');
+    // A recurring task stays open under the id its past completion carries: the open one wins.
+    const openIds = new Set(open.map(t => String(t.id)));
+    for (const t of done) {
+      if (openIds.has(String(t.id))) continue;
+      items.push({ ...toItem(t, label), done: true, completedAt: t.completed_at ?? null });
+    }
+    return { tasks: items };
   }
 
   function create({ text, due, key, requestId }) {
