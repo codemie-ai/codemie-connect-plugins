@@ -13,6 +13,7 @@ export async function loadTodoist({ settings = {}, todoist, bare = false } = {})
   const defaults = Object.fromEntries((manifest.settings ?? []).map(s => [s.key, s.default]));
   const values = { ...defaults, ...settings };
   const fetches = [];
+  const commands = {};
   let ops = null;
 
   const ctx = {
@@ -28,6 +29,9 @@ export async function loadTodoist({ settings = {}, todoist, bare = false } = {})
         ops = given;
       },
     },
+    command: (name, fn) => {
+      commands[name] = fn;
+    },
   };
 
   // A fresh module each load, so no state carries from one test to the next.
@@ -36,7 +40,7 @@ export async function loadTodoist({ settings = {}, todoist, bare = false } = {})
     ? applyInBareRealm(source)
     : (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).apply;
   await apply(ctx);
-  return { ops, fetches, settings: values };
+  return { ops, commands, fetches, settings: values };
 }
 
 /** main.js's `apply`, evaluated in a fresh realm that has no Node or browser globals. */

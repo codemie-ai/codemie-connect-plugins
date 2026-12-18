@@ -16,6 +16,9 @@ const DEFAULT_RETRY_SECONDS = 60;
 const TOO_MANY = "refused: Too many Todoist tasks to show; set Show to the Connect project in the plugin's settings.";
 
 const TASK_URL = 'https://app.todoist.com/app/task/';
+const PROJECT_URL = 'https://app.todoist.com/app/project/';
+/** The page lists at most this many projects. */
+const MAX_PROJECTS = 10;
 const PAGE_SIZE = 200;
 // Connect's limits on one answer to `list`.
 const MAX_ITEMS = 5000;
@@ -191,6 +194,14 @@ function tokenTag(ctx) {
 
 const isNotFound = e => String(e?.message).startsWith('not_found:');
 
+/** `today` when it is a YYYY-MM-DD date, else the host's local date. */
+function dayOf(today) {
+  if (typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today)) return today;
+  const d = new Date();
+  const two = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 export function apply(ctx) {
   // Connect's records by key, for this run: {tag, at, byKey: Map<key, task>}.
   let index = null;
@@ -333,5 +344,45 @@ export function apply(ctx) {
     });
   }
 
+  /**
+   * The plugin's page: the settings in use (never the token), the tasks they show counted by due
+   * date against `today` (the page's date), how many Connect made, and the projects holding most.
+   */
+  async function summary({ today } = {}) {
+    if (!setting(ctx, 'token')) throw new Error(MISSING_TOKEN);
+    const scope = setting(ctx, 'scope') === 'project' ? 'project' : 'all';
+    const label = setting(ctx, 'label');
+    const name = setting(ctx, 'project');
+    const projects = await readAll(ctx, '/projects');
+    const project = projects.find(p => p.name === name) ?? null;
+    const tasks = scope === 'all'
+      ? await readAll(ctx, '/tasks', {}, MAX_ITEMS)
+      : project ? await readAll(ctx, '/tasks', { project_id: String(project.id) }, MAX_ITEMS) : [];
+    const day = dayOf(today);
+    const counts = { open: tasks.length, overdue: 0, today: 0, upcoming: 0, noDue: 0, fromConnect: 0 };
+    const perProject = new Map();
+    for (const t of tasks) {
+      const due = typeof t.due?.date === 'string' ? t.due.date.slice(0, 10) : null;
+      if (!due) counts.noDue += 1;
+      else if (due < day) counts.overdue += 1;
+      else if (due === day) counts.today += 1;
+      else counts.upcoming += 1;
+      if (isRecord(t, label)) counts.fromConnect += 1;
+      const id = String(t.project_id ?? '');
+      perProject.set(id, (perProject.get(id) ?? 0) + 1);
+    }
+    const names = new Map(projects.map(p => [String(p.id), cut(String(p.name ?? ''), 200)]));
+    return {
+      settings: { scope, project: name, projectFound: Boolean(project), label },
+      counts,
+      projects: [...perProject]
+        .map(([id, n]) => ({ name: names.get(id) ?? 'Other', tasks: n, url: `${PROJECT_URL}${encodeURIComponent(id)}` }))
+        .sort((a, b) => b.tasks - a.tasks || a.name.localeCompare(b.name))
+        .slice(0, MAX_PROJECTS),
+      readAt: Date.now(),
+    };
+  }
+
+  ctx.command('summary', summary);
   ctx.tasks.provide({ list, create, update, complete, remove });
 }

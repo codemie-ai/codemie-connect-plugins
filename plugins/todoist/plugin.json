@@ -5,6 +5,7 @@
   "summary": "Shows your Todoist tasks in CodeMie Connect and keeps them in step: what you add, edit, finish or remove in Connect is done in Todoist, and changes made in Todoist show up in Connect.",
   "icon": "icon.svg",
   "main": "main.js",
+  "client": "client.js",
   "requires": ["tasks_provider"],
   "provides": ["tasks"],
   "uses": { "network": { "hosts": ["api.todoist.com"] } },

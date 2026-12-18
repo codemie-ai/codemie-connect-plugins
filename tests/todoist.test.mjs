@@ -582,3 +582,47 @@ test('when the read before a text edit fails, no POST is sent', async () => {
   assert.match(e.message, /^offline: /);
   assert.equal(lastPost(todoist, t.id), undefined);
 });
+
+// ---------------------------------------------------------------- the page's summary
+
+async function summarySetup(settings = {}) {
+  const todoist = fakeTodoist({ token: TOKEN });
+  const loaded = await loadTodoist({ settings: { token: TOKEN, ...settings }, todoist });
+  return { todoist, summary: args => loaded.commands.summary(args) };
+}
+
+test('summary counts the shown tasks by due date and by project', async () => {
+  const { todoist, summary } = await summarySetup({ scope: 'all', label: 'connect' });
+  const work = todoist.addProject('Work');
+  const home = todoist.addProject('Home');
+  todoist.addTask({ content: 'Late', due: '2026-12-16', project_id: work.id });
+  todoist.addTask({ content: 'Now', due: '2026-12-18', project_id: work.id });
+  todoist.addTask({ content: 'Next', due: '2026-12-20', project_id: home.id });
+  todoist.addTask({ content: 'Someday', project_id: work.id });
+  todoist.addTask({ content: 'From Connect', description: 'key: k1', labels: ['connect'], due: '2026-12-18T10:00:00', project_id: home.id });
+  const s = await summary({ today: '2026-12-18' });
+  assert.deepEqual(s.counts, { open: 5, overdue: 1, today: 2, upcoming: 1, noDue: 1, fromConnect: 1 });
+  assert.deepEqual(s.projects.map(p => [p.name, p.tasks]), [['Work', 3], ['Home', 2]]);
+  assert.match(s.projects[0].url, /^https:\/\/app\.todoist\.com\/app\/project\/p\d+$/);
+  assert.deepEqual(s.settings, { scope: 'all', project: 'Connect', projectFound: false, label: 'connect' });
+  assert.equal(typeof s.readAt, 'number');
+  assert.ok(!JSON.stringify(s).includes(TOKEN), 'the summary carries no token');
+});
+
+test('summary in project scope counts only that project, and says when it is missing', async () => {
+  const { todoist, summary } = await summarySetup({ scope: 'project', project: 'Connect' });
+  assert.deepEqual((await summary({ today: '2026-12-18' })).counts.open, 0);
+  assert.equal((await summary({ today: '2026-12-18' })).settings.projectFound, false);
+  const connect = todoist.addProject('Connect');
+  todoist.addTask({ content: 'In it', project_id: connect.id });
+  todoist.addTask({ content: 'Elsewhere', project_id: todoist.addProject('Other').id });
+  const s = await summary({ today: '2026-12-18' });
+  assert.equal(s.counts.open, 1);
+  assert.equal(s.settings.projectFound, true);
+});
+
+test('summary fails with the coded message when the token is missing', async () => {
+  const { summary } = await summarySetup({ token: '' });
+  const e = await failure(summary({}));
+  assert.match(e.message, /^needs_token: /);
+});
