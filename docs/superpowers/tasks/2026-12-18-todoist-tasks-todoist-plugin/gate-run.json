@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "branch": "worktree-todoist-plugin",
+  "head": "d8de7fc299c6c6399b9895394619d6638bcd6b19",
+  "runner": "custom",
+  "started_at": "2026-12-17T23:37:03Z",
+  "completed_at": "2026-12-17T23:37:03Z",
+  "status": "PASSED",
+  "drift_detected": false,
+  "gates": [
+    {
+      "id": "check",
+      "source": "guide",
+      "status": "PASS",
+      "duration_ms": 271,
+      "command": "scripts/check.sh",
+      "exit_code": 0,
+      "notes": "No .ai-run/guides/quality-gates.md; gate taken from .ai-run/guides/plugins/plugin-development.md and AGENTS.md. node --check on all JS, then node --test: 64 pass, 0 fail, 0 skipped. No commit hooks or CI pipeline found."
+    }
+  ],
+  "failures": {}
+}

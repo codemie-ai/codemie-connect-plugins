@@ -24,6 +24,32 @@ const USES = [
 ];
 /** The features CodeMie Connect lets a plugin turn on (its `plugins::features::FEATURES`). */
 const CONNECT_FEATURES = ['recording'];
+/** The optional capabilities a plugin may ask for in `requires` (Connect's `plugins::manifest::FEATURES`). */
+const REQUIRES = ['work', 'deliver', 'deliver_provider', 'echo', 'reply_context', 'tasks_provider'];
+/** The roles a plugin can fill (`provides`): [role, the capability it requires, the `uses` key it needs or null]. */
+const ROLES = [
+  ['reply-context', 'reply_context', 'replyContext'],
+  ['tasks', 'tasks_provider', null],
+];
+
+/** What Connect would refuse in a manifest's `requires` and `provides`, one sentence per problem. */
+function requiresProblems(m) {
+  const requires = m.requires ?? [];
+  const problems = requires
+    .filter(r => !REQUIRES.includes(r))
+    .map(r => `requires "${r}", which Connect does not have`);
+  for (const role of m.provides ?? []) {
+    const row = ROLES.find(([name]) => name === role);
+    if (!row) {
+      problems.push(`provides "${role}", a role Connect does not know`);
+      continue;
+    }
+    const [, feature, usesKey] = row;
+    if (!requires.includes(feature)) problems.push(`provides "${role}" without requires "${feature}"`);
+    if (usesKey && !(usesKey in (m.uses ?? {}))) problems.push(`provides "${role}" without uses.${usesKey}`);
+  }
+  return problems;
+}
 
 test('every plugin folder id equals its manifest id and marketplace id', () => {
   const listed = market.plugins.map(p => p.id).sort();
@@ -60,4 +86,17 @@ test('connect.features are known to Connect', () => {
     assert.ok(Array.isArray(c.features), `${id}: connect.features is a list`);
     for (const f of c.features) assert.ok(CONNECT_FEATURES.includes(f), `${id}: Connect knows the feature "${f}"`);
   }
+});
+
+test('requiresProblems rejects an unknown capability and accepts tasks_provider', () => {
+  assert.equal(requiresProblems({ requires: ['nope'] }).length, 1);
+  assert.deepEqual(requiresProblems({ requires: ['tasks_provider'], provides: ['tasks'] }), []);
+  assert.equal(requiresProblems({ provides: ['tasks'] }).length, 1);
+  assert.equal(requiresProblems({ requires: ['reply_context'], provides: ['reply-context'] }).length, 1,
+    'a role with a uses key needs that key in uses');
+  assert.deepEqual(requiresProblems({ requires: ['reply_context'], provides: ['reply-context'], uses: { replyContext: {} } }), []);
+});
+
+test("every manifest's requires and provides are known to Connect", () => {
+  for (const id of folders) assert.deepEqual(requiresProblems(manifest(id)), [], `${id}: requires and provides`);
 });

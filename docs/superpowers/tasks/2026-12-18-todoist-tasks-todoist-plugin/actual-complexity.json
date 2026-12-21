@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "generated": "2026-12-18T00:00:00Z",
+  "dimensions": {
+    "component_scope":      { "score": 3, "label": "M" },
+    "requirements_clarity": { "score": 3, "label": "M" },
+    "technical_risk":       { "score": 4, "label": "L" },
+    "file_change_estimate": { "score": 5, "label": "XL" },
+    "dependencies":         { "score": 2, "label": "S" },
+    "affected_layers":      { "score": 3, "label": "M" }
+  },
+  "total": 20,
+  "size": "M",
+  "band_range": "15-20",
+  "files_changed": 13,
+  "routing": "brainstorming",
+  "key_reasoning": [
+    { "dimension": "technical_risk", "reason": "No precedent for a Connect tasks provider in the plugins repo: the plugin module handles a secret API token (kept out of every error message, fingerprinted for cache keys), maps Todoist HTTP failures to coded messages (403 split by account vs task scope, 429 retry-after), paginates with item and text limits, and single-flights create and Project creation for idempotency. Defensive behavior needed new ctx and Todoist test fakes, and the real QuickJS host lacked URLSearchParams (verification failed 11/13 before the host-globals fix). Below XL because it is one plugin with no persistence and an easy rollback (marketplace version)." },
+    { "dimension": "file_change_estimate", "reason": "Diffstat reports 13 files (~1,300 lines), which maps to XL. Almost all are new (plugin.json, main.js, icon, README, agent doc, two test helpers, plugin tests, host-globals test); the modified ones are marketplace.json and the shared manifest test. Scope is concentrated in plugins/todoist and tests/." },
+    { "dimension": "requirements_clarity", "reason": "Scored M: the story was defined, but the spec needed one architecture-driven rewrite (403 split, record rule, single-flight create, pagination and limits) before implementation." }
+  ],
+  "red_flags_applied": [
+    "Security (secret token handling, out of errors and caches) considered for Technical Risk: already reflected in the L score, no further bump",
+    "Integration with Todoist external API considered for Component Scope/Affected Layers: not bumped, since the Todoist plugin and its network host already existed (1.2.0 is a rewrite of an existing integration)"
+  ],
+  "split_recommendation": null
+}

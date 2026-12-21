@@ -1,0 +1,157 @@
+{
+ "schema": 1,
+ "head": "d8de7fc299c6c6399b9895394619d6638bcd6b19",
+ "app": {
+  "started_by_step": true,
+  "start_command": "node <run_dir>/dynamic-tests.local/fake-todoist-server.mjs 47811",
+  "base_url": "http://127.0.0.1:47811",
+  "pid": 56658,
+  "pgid": 56658,
+  "port": 47811,
+  "compose_services": [],
+  "stopped": true
+ },
+ "services": [],
+ "guide_gates": [],
+ "over_cap_reason": null,
+ "harness": "Connect fc6011b4 plugin host + task sync (scratch copy, version 3.2.0, test module added); api.todoist.com redirected to the local fake via http::Client::for_tests after the grant check. Plugins exported from HEAD d8de7fc with git archive, no polyfill. Harness: 12 passed, 0 failed (evidence.local/harness-head-d8de7fc.log).",
+ "uncovered_criteria": [
+  {
+   "item": "AC6: Todoist 1.2.0 is listed in the built-in codemie marketplace and can be installed from there",
+   "reason": "covered from this repo's folder marketplace (TC_001); install from the published built-in catalogue needs the plugins repo published and a Connect release >= 3.2.0"
+  }
+ ],
+ "results": [
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_001",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "offer not refused (Connect 3.2.0), category tasks, not featured, sheet network; loaded with no problems; provider todoist with list/create/update/complete/remove; admission at 3.1.0 = 'Needs a newer Connect.'",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_001/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_002",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "Connect read round shows the 2 open Inbox/Work tasks (T2, T4) with due and url; a Todoist-side rename of T2 appears after the next round",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_002/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_003",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "list with scope project returns only the Connect-project task (T2)",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_003/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_004",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "one sync round: 1 POST /projects (Connect), 1 POST /tasks with content, due_date, labels [connect], key line in description, request id present",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_004/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_005",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "1.1.0 records listed with key, kind task/waiting, meetingId, notes and owner preserved",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_005/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_006",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "Connect edit reaches Todoist (content, due; description and labels kept); clearing due sets null; done/dismissed close it, remove deletes it",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_006/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_007",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "missing token: needs_token, 0 requests; rejected token: needs_token on list and create; unreachable/500: offline; 0 POSTs",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_007/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_008",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "403 on GET /tasks and on Project lookup: needs_token, 0 POST /tasks; 403 on update: refused",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_008/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_009",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "unlabelled task with a key-like note is listed without a key, notes kept",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_009/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_010",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "two interleaved creates of the same record return the same id T2; 1 POST /tasks, 1 POST /projects",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_010/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_011",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "450 items over 3 pages with limit 200; text 2000 and notes 20000 chars kept; 77 ms; at 5001 tasks: refused with the 'set Show to the Connect project' message",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_011/run.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_012",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "scripts/check.sh exit 0 on a HEAD copy; with requires tasks_provider_typo exit 1 naming the capability",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_012/check-pass.txt",
+    "evidence.local/todoist-tasks-todoist-plugin_TC_012/check-unknown.txt"
+   ],
+   "screenshot": null
+  },
+  {
+   "id": "todoist-tasks-todoist-plugin_TC_013",
+   "layer": "e2e_cli",
+   "result": "passed",
+   "observed": "429 classified rate_limited:17 with Retry-After 17 and rate_limited:60 without it",
+   "evidence": [
+    "evidence.local/todoist-tasks-todoist-plugin_TC_013/run.txt"
+   ],
+   "screenshot": null
+  }
+ ]
+}
