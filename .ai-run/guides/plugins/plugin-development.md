@@ -12,7 +12,10 @@ plugins/<id>/
   plugin.json                the manifest
   icon.svg  README.md
   agent/CLAUDE.md            what the plugin is, for Claude
+  main.js                    optional: code Connect runs, answering through ctx
+  client.js                  optional: the plugin's page in Connect's sidebar
 tests/manifest.test.mjs      the rules below, run by node --test
+tests/<id>.test.mjs          a plugin's code, against tests/helpers (a fake ctx, fake services)
 scripts/check.sh             node --check, then the tests
 ```
 
@@ -26,7 +29,9 @@ scripts/check.sh             node --check, then the tests
 - R3. Turn a part of Connect on only with `"connect": {"min": "X.Y.Z", "features": [...]}`, each feature one
   CodeMie Connect knows (`plugins::features::FEATURES` in Connect; the test copies the list as `CONNECT_FEATURES`,
   so add a feature there when Connect adds it). Set `min` to the first Connect release that has the feature.
-- R4. A plugin that only turns a Connect feature on has no `main` or `client`.
+- R4. A plugin that only turns a Connect feature on has no `main` or `client`. A plugin that fills a role names it in
+  `provides` and the capability it needs in `requires` (`tasks` needs `tasks_provider`), each one Connect knows
+  (`REQUIRES` and the roles in `tests/manifest.test.mjs` copy Connect's lists).
 - R5. Write the plugin's README as the others: one paragraph of what the user gets, bullets of what it adds and
   where, what it needs (the Connect version), and "Part of the CodeMie Connect plugins marketplace."
 - R6. Write your own code and words; never copy another project's code, tests or fixtures here.
