@@ -1,0 +1,81 @@
+// The small pieces of the plugin's pages, as HTML: every text they are given is escaped here.
+// Pure functions, no DOM. An action is `data-act="name"`, answered by `on('name', …)` in kit.js.
+import { icon } from './icons.js';
+
+export { icon };
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/** Text as HTML, for an element's content and for a quoted attribute. */
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
+
+/** `data-…` attributes; a value of null or undefined leaves its attribute out. */
+export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${esc(v)}"`)).join('');
+
+/** A button. `ic` goes before its words, `title` says more, `data` are its `data-…` values. */
+export const btn = (label, act, { ic, cls = '', data: d = {}, title, disabled } = {}) =>
+  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${disabled ? ' disabled' : ''}>${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`;
+/** A button that is an icon: `label` is what it says to a screen reader and on hover. `on` makes it a toggle. */
+export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, disabled } = {}) =>
+  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${on === undefined ? '' : ` aria-pressed="${!!on}"`}${disabled ? ' disabled' : ''}>${icon(ic)}</button>`;
+/** An icon button that opens a menu. */
+export const more = (label, act, opts = {}) => ibtn('dots', label, act, opts).replace(' title=', ' aria-haspopup="menu" title=');
+/** Words that act like a link inside the plugin. */
+export const link = (label, act, d = {}) => `<button type="button" class="link" data-act="${act}"${data(d)}>${esc(label)}</button>`;
+/** A row of a menu. `note` is a second, smaller line; `on` ticks it; `href` makes it a web address. */
+export const item = (label, act, { ic, data: d = {}, note, on, danger, href } = {}) => {
+  const inner = `${ic ? icon(ic) : ''}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
+  const cls = `menu-item${danger ? ' danger' : ''}`;
+  if (href) return `<a class="${cls}" role="menuitem" href="${esc(href)}">${inner}</a>`;
+  return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;
+};
+export const SEPARATOR = '<div class="menu-sep" role="separator"></div>';
+
+/** A small label; `tone`: ok, warn, bad or acc. */
+export const tag = (text, tone = '', ic) => `<span class="tag${tone ? ` ${tone}` : ''}">${ic ? icon(ic) : ''}${esc(text)}</span>`;
+/** A figure with an icon; nothing when the figure isn't known. */
+export const stat = (ic, n, what) => (n === null || n === undefined ? '' : `<span class="stat" title="${esc(what)}">${icon(ic)}<span class="sr">${esc(what)}: </span>${esc(compact(n))}</span>`);
+
+/** One of six colours, the same for the same text. */
+const hue = text => { let h = 0; for (const c of String(text ?? '')) h = (h * 31 + c.codePointAt(0)) % 9973; return h % 6 + 1; };
+/** The first letters of a name's first two words. */
+export const initials = name => String(name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join('') || '?';
+/** A square (an assistant) or, with `round`, a circle (a person) with the initials. `size`: s, m or l. */
+export const face = (name, { size = 'm', round, key = name } = {}) => `<span class="face ${size} h${hue(key)}${round ? ' round' : ''}" aria-hidden="true">${esc(initials(name))}</span>`;
+/** The same square with an icon. */
+export const mark = (ic, size = 'm') => `<span class="face ${size} plain" aria-hidden="true">${icon(ic)}</span>`;
+
+/** A page of the plugin around its content (`full`: it fills the frame and scrolls inside itself). */
+export const frame = (html, { full } = {}) => `<section class="cmx ${full ? 'full' : 'page'}">${html}</section>`;
+/** A page's title and what it is for. The title takes the keyboard's focus when the page changes. */
+export const heading = (title, intro, actions = '') => `<header class="page-head"><div class="grow"><h1 tabindex="-1">${esc(title)}</h1><p>${esc(intro)}</p></div>${actions}</header>`;
+/** A framed part of a page; `html` is HTML. */
+export const panel = (title, html, action = '') => `<section class="panel"><div class="panel-head"><h3>${esc(title)}</h3>${action}</div>${html}</section>`;
+
+/** A page or part with nothing to show: what, why, and what to do (`actions` is HTML). */
+export const blank = (ic, title, text, actions = '') =>
+  `<div class="blank"><span class="blank-ic">${icon(ic)}</span><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}${actions ? `<div class="blank-act">${actions}</div>` : ''}</div>`;
+export const waiting = text => `<div class="blank" role="status"><span class="spin"></span><p>${esc(text)}</p></div>`;
+/** A framed remark; `html` is HTML. `tone`: info or warn. */
+export const note = (tone, ic, html) => `<div class="note ${tone}">${icon(ic)}<div>${html}</div></div>`;
+
+/** A select: `options` are `[value, label]`. A change runs `act` with the select. */
+export const pick = (act, label, options, value, d = {}) =>
+  `<span class="pick"><select data-act="${act}"${data(d)} aria-label="${esc(label)}">${options.map(([v, text]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down')}</span>`;
+/** A search box: each change runs `act` (`data-input`). */
+export const search = (act, label, value, d = {}) =>
+  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(value)}" data-input="${act}"${data(d)} autocomplete="off" spellcheck="false"></label>`;
+/** Tabs: `list` holds `[id, label, count?]`. A click runs `act` with `data-id`. */
+export const tabs = (act, label, list, value, d = {}) =>
+  `<div class="tabs" role="tablist" aria-label="${esc(label)}">${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" aria-selected="${id === value}" tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;
+
+// ---------------------------------------------------------------- figures and names
+const short = (n, unit) => `${n.toFixed(1).replace(/\.0$/, '')}${unit}`;
+/** 950, 1.5K, 24K, 3.1M. */
+export const compact = n => (n >= 1e9 ? short(n / 1e9, 'B') : n >= 999_500 ? short(n / 1e6, 'M') : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? short(n / 1e3, 'K') : String(Math.round(n)));
+/** 12 400. */
+export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
+export const kb = n => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+/** “1 file”, “3 files”. */
+export const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+const KINDS = [[/\.(sh|py|js|mjs|ts|rb|go|sql|json|ya?ml|toml|html|css)$/i, 'file-code'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(png|jpe?g|gif|webp|svg)$/i, 'picture']];
+export const fileIcon = name => KINDS.find(([ends]) => ends.test(String(name)))?.[1] ?? 'file';

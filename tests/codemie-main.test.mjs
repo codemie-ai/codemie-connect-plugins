@@ -1,0 +1,258 @@
+// The CodeMie plugin's host half (Today's widget, the two notices, what the page asks it for), run
+// in a realm with only the ECMAScript built-ins, as Connect's QuickJS host does; and its manifest.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { budget, fakeCodemie } from './helpers/fake-codemie.mjs';
+import { settle } from './helpers/fake-frame.mjs';
+
+const PLUGIN = fileURLToPath(new URL('../plugins/codemie/', import.meta.url));
+const manifest = JSON.parse(readFileSync(`${PLUGIN}plugin.json`, 'utf8'));
+
+async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Map(), root = '/Users/mira/Connect/plugins/codemie/store', sources = {} } = {}) {
+  const values = { ...Object.fromEntries(manifest.settings.map(s => [s.key, s.default])), ...settings };
+  const half = { codemie, store, commands: {}, timers: [], notices: [], widgets: {}, changed: [], reads: [], settings: values };
+  const ctx = {
+    id: 'codemie', host: { name: 'CodeMie Connect', version: '3.2.0', engine: '0.10.7' },
+    codemie: { call: codemie.host },
+    command: (name, fn) => { half.commands[name] = fn; },
+    every: (seconds, fn) => { assert.ok(seconds >= 10, 'Connect’s shortest timer'); half.timers.push(fn); },
+    settings: { get: key => values[key] ?? null, set: (key, value) => { assert.ok(Object.hasOwn(values, key)); values[key] = value; } },
+    store: {
+      read: name => store.get(name) ?? null, write: (name, text) => { store.set(name, text); return null; },
+      update: (name, f) => { const next = f(store.get(name) ?? null); if (next != null) store.set(name, next); return next; },
+      path: name => (root.includes('\\') ? `${root}\\${name}` : `${root}/${name}`),
+    },
+    notify: (title, body) => { assert.ok(title.length <= 120 && body.length <= 400); half.notices.push([title, body]); },
+    widgets: { provide: (id, fn) => { half.widgets[id] = fn; }, changed: id => half.changed.push(id) },
+    echo: { read: (what, id, opts) => { half.reads.push([what, id, opts]); const s = sources[id]; if (!s) throw Object.assign(new Error('not_found: no call by that name'), { code: 'not_found' }); return s; } },
+    log: () => {},
+  };
+  const source = readFileSync(`${PLUGIN}main.js`, 'utf8').replace(/^export function apply\(/m, 'function apply(');
+  vm.runInContext(`${source}\n;apply`, vm.createContext({}))(ctx);
+  half.tick = async () => { for (const fn of half.timers) await fn(); await settle(); };
+  half.widget = (more = {}) => half.widgets[manifest.widgets[0].id]({ size: 'M', height: 1, fits: { items: 5 }, params: {}, ...more });
+  return half;
+}
+/** The widget once its first read is in. */
+async function drawn(half, more) { half.widget(more); await settle(); return half.widget(more); }
+
+test('the manifest asks for exactly what the plugin uses', () => {
+  assert.deepEqual(manifest.uses, { codemie: { chat: true, files: true, skills: true, analytics: true }, echo: { read: ['calls'] } });
+  assert.deepEqual(manifest.connect, { min: '3.2.0', features: [] });
+  assert.equal(manifest.version, '1.0.0');
+  assert.deepEqual(manifest.settings.map(s => [s.key, s.type, s.default]), [['assistant', 'string', ''], ['steps', 'string', 'summary'], ['notify', 'bool', true], ['budget', 'bool', true]]);
+  assert.equal(manifest.widgets.length, 1);
+});
+
+test('the page reads and sets the settings, and nothing else', async t => {
+  const { commands, settings } = await load(t);
+  assert.deepEqual({ ...await commands.settings({}) }, { assistant: '', steps: 'summary', notify: true, budget: true });
+  await commands.set({ key: 'steps', value: 'full' });
+  assert.equal(settings.steps, 'full');
+  assert.throws(() => commands.set({ key: 'steps', value: 'everything' }));
+  assert.throws(() => commands.set({ key: 'token', value: 'x' }));
+  settings.steps = 'nonsense';
+  assert.equal((await commands.settings({})).steps, 'summary', 'an unknown level is the usual one');
+});
+
+test('a meeting’s notes, by its folder', async t => {
+  const { commands, reads } = await load(t, { sources: { 'call:2026-12-20 Tides': { id: 'call:2026-12-20 Tides', title: 'Tides', text: '# Tides\n\nLow at two.' } } });
+  assert.deepEqual({ ...await commands.notes({ folder: '2026-12-20 Tides' }) }, { title: 'Tides', text: '# Tides\n\nLow at two.' });
+  assert.deepEqual(reads[0].slice(0, 2), ['source', 'call:2026-12-20 Tides']);
+  assert.throws(() => commands.notes({ folder: 'gone' }), { code: 'not_found' });
+});
+
+test('an answer is told only when its chat is not on screen, and once', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie, settings: { budget: false } });
+  const ask = chat => codemie.call('chat.send', { chat, assistant: 'as-ledger', text: 'And now?' });
+  const a = await ask('ch-1');
+  const b = await ask('ch-2');
+  await half.commands.showing({ chat: 'ch-1' });
+  await half.tick();
+  assert.deepEqual(half.notices, [], 'still working');
+  codemie.end(a.stream);
+  codemie.end(b.stream);
+  await half.tick();
+  await half.tick();
+  assert.deepEqual(half.notices, [['CodeMie', '“Low tide on Friday” has its answer.']]);
+  await half.commands.showing({ chat: null });
+  await half.tick();
+  assert.equal(half.notices.length, 1, 'the chat on screen was seen');
+});
+
+test('an answer seen just before the chat was left is not told', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie, settings: { budget: false } });
+  const { stream } = await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'And now?' });
+  await half.commands.showing({ chat: 'ch-1' });
+  codemie.end(stream);
+  await half.commands.showing({ chat: null });
+  await half.tick();
+  assert.deepEqual(half.notices, []);
+});
+
+test('an answer that waits for the user, one that failed, and a stopped one', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie, settings: { budget: false } });
+  const a = await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'Change it' });
+  codemie.end(a.stream, 'waiting');
+  await half.tick();
+  assert.deepEqual(half.notices.at(-1), ['CodeMie', '“Autumn figures” waits for your OK.']);
+  codemie.end(a.stream, 'error', { code: 'server', message: 'x' });
+  await half.tick();
+  assert.deepEqual(half.notices.at(-1), ['CodeMie', '“Autumn figures” stopped with an error.']);
+  const b = await codemie.call('chat.send', { chat: 'ch-2', assistant: 'as-tides', text: 'Stop' });
+  codemie.end(b.stream, 'stopped');
+  await half.tick();
+  assert.equal(half.notices.length, 2, 'the user stopped it');
+});
+
+test('a chat whose name can’t be read is told without one; with the setting off nothing is asked', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie, settings: { budget: false } });
+  const { stream } = await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'x' });
+  codemie.end(stream);
+  codemie.fail('chat.list', 'offline');
+  await half.tick();
+  assert.deepEqual(half.notices, [['CodeMie', 'A chat has its answer.']]);
+  const quiet = await load(t, { settings: { notify: false, budget: false } });
+  await quiet.tick();
+  assert.deepEqual(quiet.codemie.calls, []);
+});
+
+test('a budget passing 80 % tells once per reset date', async t => {
+  const codemie = fakeCodemie(t);
+  const rows = codemie.data.reports.budgets.data.rows;
+  const store = new Map();
+  const half = await load(t, { codemie, store });
+  await half.tick();
+  assert.deepEqual(half.notices, []);
+  rows[0] = budget('mira.holt', 121, 150);
+  const again = await load(t, { codemie, store });
+  await again.tick();
+  assert.deepEqual(again.notices, [['CodeMie budget', 'You have used 81 % of your budget. It starts again on 1 Jan.']]);
+  rows[0] = budget('mira.holt', 149, 150);
+  const later = await load(t, { codemie, store });
+  await later.tick();
+  assert.deepEqual(later.notices, [], 'also after a restart');
+  rows[0] = budget('mira.holt', 130, 150, { budget_reset_at: '2027-02-01T00:00:00Z' });
+  const next = await load(t, { codemie, store });
+  await next.tick();
+  assert.equal(next.notices.length, 1, 'a new period tells again');
+});
+
+test('budgets: shared limits by their percent, unknown figures by silence, several in one notice', async t => {
+  const codemie = fakeCodemie(t);
+  codemie.data.reports.budgets.data.rows = [
+    budget('mira.holt (cli)', 45, 50), budget('harbor', 5, 1000, { is_shared_limit: true, total: 88.2 }),
+    budget('lantern', 990, 1000, { is_shared_limit: true, total: null }), budget('orchard', null, 100, { total: null, spend_unavailable: true }),
+    budget('mira.holt (premium)', 9, 10, { total: null }),
+  ];
+  const half = await load(t, { codemie });
+  await half.tick();
+  assert.deepEqual(half.notices, [['CodeMie budgets', 'Past 80 %: your CLI budget (90 %), your premium budget (90 %), harbor (88 %).']]);
+  const off = await load(t, { codemie: fakeCodemie(t), settings: { budget: false, notify: false } });
+  await off.tick();
+  assert.deepEqual(off.codemie.calls, []);
+});
+
+test('nobody signed in, or no network: the timers stay quiet', async t => {
+  for (const state of ['out', 'expired']) {
+    const half = await load(t, { codemie: fakeCodemie(t, { state }) });
+    await half.tick();
+    assert.deepEqual(half.notices, []);
+  }
+  const codemie = fakeCodemie(t);
+  for (const op of ['chat.running', 'analytics.get', 'chat.list', 'account.get']) codemie.fail(op, 'offline');
+  const half = await load(t, { codemie });
+  await half.tick();
+  assert.deepEqual(half.notices, []);
+});
+
+test('Today: the budget and the last chats, those that wait first', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie });
+  const first = half.widget();
+  assert.deepEqual([...first.items], [], 'it answers at once');
+  assert.match(first.empty, /Getting/);
+  await settle();
+  assert.deepEqual(half.changed, [manifest.widgets[0].id], 'and says when the rest is in');
+  const { items } = half.widget();
+  assert.deepEqual(Array.from(items, i => ({ ...i })), [
+    { title: 'Your budget', sub: '$41.20 of $150 · 27 % · until 1 Jan' },
+    { title: 'Autumn figures', sub: 'Ledger reader · 20 Dec' },
+    { title: 'Low tide on Friday', sub: 'Tide planner · 19 Dec' },
+  ]);
+  const { stream } = await codemie.call('chat.send', { chat: 'ch-2', assistant: 'as-tides', text: 'x' });
+  codemie.end(stream, 'waiting');
+  await half.tick();
+  const now = Array.from(half.widget().items, i => i.title);
+  assert.deepEqual(now, ['Low tide on Friday', 'Your budget', 'Autumn figures']);
+  assert.equal(half.widget().items[0].sub, 'Waits for your OK');
+  assert.equal(half.widget({ size: 'S', fits: { items: 2 } }).items.length, 2, 'no more than fit');
+  const asked = codemie.asked('chat.list').length;
+  half.widget();
+  assert.equal(codemie.asked('chat.list').length, asked, 'a fresh answer is kept');
+});
+
+test('Today: signed out, ended, offline, and no budget', async t => {
+  const out = await drawn(await load(t, { codemie: fakeCodemie(t, { state: 'out' }) }));
+  assert.equal(out.items.length, 0);
+  assert.match(out.empty, /Sign in on the CodeMie page/);
+  const ended = await drawn(await load(t, { codemie: fakeCodemie(t, { state: 'expired' }) }));
+  assert.match(ended.empty, /sign-in has ended/);
+  const codemie = fakeCodemie(t);
+  for (const op of ['analytics.get', 'chat.list', 'account.get']) codemie.fail(op, 'offline');
+  assert.match((await drawn(await load(t, { codemie }))).empty, /Can’t reach CodeMie/);
+  const plain = fakeCodemie(t);
+  plain.fail('analytics.get', 'unavailable');
+  plain.data.chats[0].name = null;
+  plain.data.chats[0].assistant = null;
+  plain.data.chats[1].updated = null;
+  assert.deepEqual(Array.from((await drawn(await load(t, { codemie: plain }))).items, i => ({ ...i })), [
+    { title: 'Untitled chat', sub: '20 Dec' }, { title: 'Low tide on Friday', sub: 'Tide planner' },
+  ]);
+});
+
+test('Today on Windows says where the pages open', async t => {
+  const root = 'C:\\Users\\mira\\Connect\\plugins\\codemie\\store';
+  const signedIn = await drawn(await load(t, { root }));
+  assert.match(signedIn.items.at(-1).title, /open on a Mac/);
+  assert.equal((await drawn(await load(t, { root }), { size: 'S', fits: { items: 2 } })).items.at(-1).title, signedIn.items.at(-1).title, 'also when little fits');
+  const out = await drawn(await load(t, { root, codemie: fakeCodemie(t, { state: 'out' }) }));
+  assert.match(out.empty, /open on a Mac/);
+  const mac = await drawn(await load(t));
+  assert.doesNotMatch(JSON.stringify(mac), /Mac/);
+});
+
+test('after signing in or out the widget is read again', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie });
+  await drawn(half);
+  codemie.data.account = { ...codemie.data.account, state: 'out', name: null, username: null };
+  await half.commands.account({});
+  await settle();
+  assert.match(half.widget().empty, /Sign in/);
+  assert.doesNotMatch(JSON.stringify(half.widget()), /Autumn/, 'nothing of the old account stays');
+});
+
+test('Today: a session that ends between two calls is told as that', async t => {
+  const codemie = fakeCodemie(t);
+  const host = (op, args) => { if (op === 'chat.list') codemie.data.account.state = 'expired'; return codemie.host(op, args); };
+  const half = await load(t, { codemie: { ...codemie, host } });
+  assert.match((await drawn(half)).empty, /sign-in has ended/);
+});
+
+test('Today asked twice reads once', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie });
+  half.widget();
+  half.widget({ size: 'S' });
+  await settle();
+  assert.equal(codemie.asked('chat.list').length, 1);
+  assert.equal(half.changed.length, 1);
+});

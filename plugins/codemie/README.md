@@ -1,0 +1,39 @@
+# CodeMie
+
+Your company's CodeMie inside CodeMie Connect: find the assistants and skills your projects share, put a skill into
+Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and your budget on Today.
+
+- **Assistants** in Connect's sidebar (under Plugins): the ones of your projects, the Marketplace and your favorites,
+  with search and filters. Open one to read its instructions, tools, data sources and skills, or press **Chat**.
+- **Skills**: the same, with every file of a skill readable before you install it. **Install…** asks in Connect's own
+  window which coding agent it is for and where it goes: all projects or one. **On this Mac** lists what Connect
+  installed, with an update, the folder and Remove for each.
+- **Chat** and **Analytics** have their places in the sidebar; their pages come next.
+- **Today** has a CodeMie widget with your budget and your last chats, the ones that wait for you first.
+- **Notices**, each with its switch in Settings → Plugins → CodeMie: an answer is ready or waits for your OK while its
+  chat isn't on screen, and a budget is 80 % used (once until it starts again).
+- **Ask CodeMie** in a meeting's ⋯ menu starts a new chat with that meeting's notes as a file.
+- **⌘K** finds New CodeMie chat, CodeMie assistants, CodeMie skills and CodeMie analytics.
+
+## Signing in
+
+Settings → Plugins → CodeMie → Account and chat, or the Sign in button on any of its pages. Connect asks for your
+CodeMie address and opens your browser. Connect keeps the sign-in; the plugin never sees it, and has no network of its
+own: it asks Connect for a fixed list of things.
+
+Before anything is shared, deleted or installed, and before a tool that can change something runs, Connect asks you in
+its own window. A message you send can carry what the plugin can read (a meeting's notes too) to an assistant somebody
+else made.
+
+Skills it installed stay where they are when you remove the plugin; take them off under **On this Mac** first if you
+don't want them.
+
+## Limits
+
+- The pages open on macOS only for now. On Windows the Today widget says so.
+- Connect copies 10 000 characters at most at once; the plugin tells you when a longer text was cut.
+- Assistants and skills are made and changed in CodeMie, in the browser.
+
+Needs CodeMie Connect 3.2.0 or later.
+
+Part of the [CodeMie Connect plugins](../../README.md) marketplace.

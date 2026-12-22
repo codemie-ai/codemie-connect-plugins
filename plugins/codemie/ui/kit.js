@@ -1,0 +1,316 @@
+// What every page of the plugin stands on: its state, its pages, one listener for clicks, calls to
+// CodeMie with their errors in words, the menu, the sheet and the clipboard. `start(ctx)` begins
+// it; nothing here touches the document before that, so the pages can be tested as text.
+import { esc, ibtn } from './parts.js';
+
+export * from './parts.js';
+
+/** The plugin's state. `S.account`, `S.settings` and `S.draft` are shared; a page's own is `S[id]`.
+ *  Set in place: everything of it goes when another account signs in. */
+export const S = {};
+
+let ctx = null;
+const pages = new Map();
+const handlers = new Map();
+/** The page on screen, as `{id, route}`; null while Connect shows something else. */
+let here = null;
+let moved = false;
+const scrolled = new Map();
+const hasPage = () => typeof document !== 'undefined';
+
+// ---------------------------------------------------------------- pages
+/**
+ * A page of the plugin in Connect's sidebar.
+ *   label            its name there
+ *   state()          its own state at the start, kept in `S[id]`
+ *   view(route)      its HTML from the state; called at each redraw, so it only reads
+ *   open(route)      it came on screen, or its route changed: load what is missing
+ *   close()          it left the screen: drop what runs, stop timers
+ *   after(main)      after a redraw, with the element that holds it
+ *   editing()        true while a redraw would disturb it
+ *   badge()          a count or a mark beside its name
+ */
+export function page(id, def) {
+  S[id] = def.state?.() ?? {};
+  pages.set(id, def);
+  ctx.activities.add({
+    id, label: def.label, render: () => show(id),
+    after: main => { settled(main); def.after?.(main); },
+    ...(def.editing ? { editing: def.editing } : {}), ...(def.badge ? { badge: def.badge } : {}),
+  });
+}
+
+function show(id) {
+  const route = String(ctx.where().route || '');
+  const def = pages.get(id);
+  if (here?.id !== id || here.route !== route) {
+    const left = here;
+    remember();
+    here = { id, route };
+    moved = true;
+    closeMenu();
+    if (left && left.id !== id) pages.get(left.id)?.close?.();
+    def.open?.(route);
+  }
+  return def.view(route);
+}
+
+/** The page left the screen: its `close()` runs once. */
+export function leave() {
+  if (!here) return;
+  const left = here;
+  here = null;
+  closeMenu();
+  pages.get(left.id)?.close?.();
+}
+
+/** Runs the shown page's `open` again, after a sign-in or a “Try again”. */
+export function reopen() {
+  if (here) pages.get(here.id).open?.(here.route);
+  redraw();
+}
+/** Every page's state as at the start: nothing of one account stays for the next. */
+export function forget() {
+  for (const [id, def] of pages) { def.close?.(); S[id] = def.state?.() ?? {}; }
+  S.draft = null;
+}
+/** Draws the page on screen again, soon; only what differs is changed in it. */
+export const redraw = () => ctx.render();
+/** Draws `html` in the elements `selector` finds, at once, and leaves the rest of the page alone. */
+export function paint(selector, html) {
+  const el = hasPage() && document.querySelector(selector);
+  if (el) ctx.ui.patch(el, html);
+}
+/** Goes to a page and its route: `go('assistants/as-1')`. Connect does nothing when that is on
+ *  screen already, so the page's `open` runs again (but not for `{replace: true}`). */
+export function go(route, opts) {
+  const same = here && route === (here.route ? `${here.id}/${here.route}` : here.id);
+  ctx.go(route, opts);
+  if (same && !opts?.replace) reopen();
+}
+
+/** Where each page was scrolled to, so “back” finds the place again. */
+function remember() {
+  if (hasPage() && here) scrolled.set(`${here.id}/${here.route}`, document.scrollingElement?.scrollTop ?? 0);
+  if (scrolled.size > 50) scrolled.delete(scrolled.keys().next().value);
+}
+function settled(main) {
+  if (menu) {
+    if (menu.anchor.isConnected) menu.anchor.setAttribute('aria-expanded', 'true'); else closeMenu();
+  }
+  if (!moved || !here || !hasPage()) return;
+  moved = false;
+  if (document.scrollingElement) document.scrollingElement.scrollTop = scrolled.get(`${here.id}/${here.route}`) ?? 0;
+  // The button that led here is gone: the keyboard goes on from the new page's title.
+  if (document.hasFocus() && (document.activeElement === document.body || main.contains(document.activeElement))) main.querySelector('h1[tabindex]')?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- actions
+/** `on('name', (el, event) => …)` answers a click on `[data-act=name]`, a change of such a select
+ *  or checkbox, and typing in `[data-input=name]`. A failure in it is told in Connect's words. */
+export const on = (name, fn) => { handlers.set(name, fn); };
+export function dispatch(name, el, event) {
+  try {
+    Promise.resolve(handlers.get(name)?.(el, event)).catch(told);
+  } catch (e) {
+    told(e);
+  }
+}
+/** Says a failure once; a dialog the user cancelled needs no words. */
+export function told(e) {
+  const f = e instanceof Fault ? e : new Fault(e?.code, e?.message);
+  if (f.code !== 'cancelled') toast(f.message);
+}
+
+const FIELD = 'select,textarea,input:not([type=button])';
+function listen() {
+  ctx.listen('click', event => {
+    const el = event.target.closest?.('[data-act]');
+    if (el && !el.matches(FIELD) && !el.disabled) dispatch(el.dataset.act, el, event);
+  });
+  ctx.listen('change', event => { const el = event.target.closest?.('[data-act]'); if (el?.matches(FIELD)) dispatch(el.dataset.act, el, event); });
+  ctx.listen('input', event => { const el = event.target.closest?.('[data-input]'); if (el) dispatch(el.dataset.input, el, event); });
+  ctx.listen('mousedown', event => { if (menu && !menu.el.contains(event.target) && !menu.anchor.contains(event.target)) closeMenu(); });
+  ctx.listen('keydown', keys, true);
+  ctx.listenWindow('resize', () => closeMenu());
+  ctx.listen('visibilitychange', tellShown);
+  if (typeof MutationObserver === 'undefined') return;
+  // Connect empties a hidden page and tells it nothing else: the frame's `data-view` says so.
+  const watch = new MutationObserver(() => { if (document.body.getAttribute('data-view') !== 'activity') leave(); });
+  watch.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+  ctx.onUnload(() => watch.disconnect());
+}
+/** The arrow keys: from tab to tab, and from row to row of the menu. */
+function keys(event) {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (menu) {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); return; }
+    if (event.key === 'Tab') { closeMenu(true); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = [...menu.el.querySelectorAll('input,button:not([disabled]),a[href]')];
+    rows[(rows.indexOf(document.activeElement) + step + rows.length) % rows.length]?.focus();
+    event.preventDefault();
+  } else if (step && event.target.closest?.('[role=tab]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const all = [...event.target.closest('[role=tablist]').querySelectorAll('[role=tab]')];
+    const next = all[(all.indexOf(event.target.closest('[role=tab]')) + step + all.length) % all.length];
+    next.focus();
+    next.click();
+    event.preventDefault();
+  }
+}
+
+// ---------------------------------------------------------------- CodeMie
+const host = () => (S.account?.origin ? S.account.origin.replace(/^https?:\/\//, '') : 'CodeMie');
+/** What each of the service's errors means to a person: a title and what to do. */
+const WORDS = {
+  signed_out: () => ['Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie.'],
+  expired: () => ['Your CodeMie sign-in has ended', 'Sign in again to go on. Nothing you installed is affected.'],
+  offline: () => [`Can’t reach ${host()}`, 'Check your network or VPN. Skills on this Mac keep working.'],
+  permission: () => ['Your account can’t open this', 'Somebody who manages the project can give you access.'],
+  not_found: () => ['This isn’t there any more', 'It was deleted, or your account can no longer see it.'],
+  unavailable: () => ['This is turned off', 'Your company’s CodeMie doesn’t have this feature on.'],
+  slow: () => ['CodeMie takes too long to answer', 'It may be busy. Try again in a moment.'],
+  limit: () => ['That is too much at once', 'CodeMie or Connect has a limit here. Try with less, or a little later.'],
+  busy: () => ['Something else is still open', 'Finish what Connect is asking you, then try again.'],
+  cancelled: () => ['Cancelled', 'Nothing was changed.'],
+  bad: () => ['Connect didn’t take this request', 'Try again. If it stays, update the plugin and Connect.'],
+  server: () => ['CodeMie had a problem', 'The server couldn’t answer. Try again in a moment.'],
+  lost: () => ['The answer got lost', 'Connect started this page again. Try again.'],
+};
+/** A failure in words: `code`, `title`, `text`, `message` (both), and `detail`, the service's own. */
+export class Fault extends Error {
+  constructor(code, detail = '') {
+    const known = Object.hasOwn(WORDS, code) ? code : 'lost';
+    const [title, text] = WORDS[known]();
+    super(`${title}. ${text}`);
+    Object.assign(this, { code: known, title, text, detail: String(detail ?? '').slice(0, 300) });
+  }
+}
+
+/** Calls CodeMie through Connect; a failure is a `Fault`. A sign-in that ended shows at once. */
+export async function call(op, args = {}) {
+  try {
+    return await ctx.codemie.call(op, args);
+  } catch (e) {
+    const fault = new Fault(e?.code, e?.message);
+    const state = { signed_out: 'out', expired: 'expired' }[fault.code];
+    if (state && S.account.state === 'in') { S.account = { ...S.account, state }; redraw(); }
+    throw fault;
+  }
+}
+/** Runs one of the host half's commands (main.js). */
+export const ask = (command, args = {}) => ctx.call(command, args);
+
+/** Lets only the newest of several requests count: `const mine = g.take(); … if (!mine()) return;`.
+ *  `g.drop()` (a page closed) lets none. */
+export function guard() {
+  let now = 0;
+  return { take: () => { const id = ++now; return () => id === now; }, drop: () => { now += 1; } };
+}
+const running = new Set();
+export const busy = key => running.has(key);
+/** Runs `fn` unless one with this key still runs; `busy(key)` turns its button off meanwhile. */
+export async function once(key, fn) {
+  if (running.has(key)) return undefined;
+  running.add(key);
+  redraw();
+  try {
+    return await fn();
+  } finally {
+    running.delete(key);
+    redraw();
+  }
+}
+
+let shown = null;
+/** The chat on screen, or null: the host half gives no notice about it. */
+export function showing(chat) { shown = chat; tellShown(); }
+function tellShown() { ask('showing', { chat: hasPage() && document.hidden ? null : shown }).catch(() => {}); }
+
+// ---------------------------------------------------------------- Connect's own pieces
+/** A line in Connect's window. */
+export const toast = text => ctx.ui.notice(text);
+/** Connect cuts a copied text there. */
+const COPY_MAX = 10_000;
+/** Copies `text`, on a click only. */
+export function copy(text) {
+  const all = String(text ?? '');
+  ctx.ui.copy(all);
+  toast(all.length > COPY_MAX ? 'Copied the first 10 000 characters. Connect copies no more at once.' : 'Copied.');
+}
+on('copy-code', el => copy(el.closest('.code')?.querySelector('code')?.textContent));
+on('go', el => go(el.dataset.to));
+on('again', () => reopen());
+/** A date as a day, and a time as “5 min ago”; nothing for a missing one. */
+export const day = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.relDay(iso) : '');
+export const ago = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.ago(iso) : '');
+
+/** Opens Connect's sheet over the page: `body` and `foot` are HTML. Called again, it draws anew.
+ *  `onClose` hears that the user closed it. */
+export function sheet(title, body, { foot = '', onClose } = {}) {
+  closeMenu();
+  return ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose });
+}
+export const closeSheet = () => ctx.ui.closeSheet();
+on('close-sheet', closeSheet);
+
+/** The open menu: `{el, anchor, opts}`. One at a time. */
+let menu = null;
+/** Opens a menu of `html` (rows from `item()`) at the button `anchor`; the same button closes it.
+ *  `right` lines it up with the button's right edge, `above` puts it over the button. */
+export function openMenu(anchor, html, { label = 'Menu', width = 240, right = false, above = false, role = 'menu' } = {}) {
+  const same = menu?.anchor === anchor;
+  closeMenu();
+  if (same || !hasPage()) return null;
+  const el = document.createElement('div');
+  el.className = 'cmx pop';
+  el.setAttribute('role', role);
+  el.setAttribute('aria-label', label);
+  el.style.width = `${width}px`;
+  ctx.ui.patch(el, html);
+  // In a sheet the menu lives in it, where the sheet keeps the Tab key.
+  (anchor.closest('.plug-sheet') ?? document.body).append(el);
+  menu = { el, anchor, right, above };
+  place();
+  anchor.setAttribute('aria-expanded', 'true');
+  (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
+  return el;
+}
+/** Draws the open menu anew, where it is. */
+export function paintMenu(html) { if (menu) { ctx.ui.patch(menu.el, html); place(); } }
+export function closeMenu(focus = false) {
+  if (!menu) return;
+  const { el, anchor } = menu;
+  menu = null;
+  const inside = el.contains(document.activeElement);
+  el.remove();
+  anchor.removeAttribute('aria-expanded');
+  if (focus || inside) anchor.focus?.({ preventScroll: true });
+}
+function place() {
+  const { el, anchor, right, above } = menu;
+  const a = anchor.getBoundingClientRect();
+  const [w, h] = [el.offsetWidth, el.offsetHeight];
+  const under = a.bottom + 6;
+  const over = a.top - h - 6;
+  const top = above ? (over >= 8 ? over : under) : (under + h <= innerHeight - 8 || over < 8 ? under : over);
+  el.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
+  el.style.left = `${Math.max(8, Math.min(right ? a.right - w : a.left, innerWidth - w - 8))}px`;
+}
+
+// ---------------------------------------------------------------- start
+/** The settings as they are before the host half told them. */
+const SETTINGS = { assistant: '', steps: 'summary', notify: true, budget: true };
+/** Begins the plugin over Connect's `ctx`: called once, before any page is added. */
+export function start(context) {
+  ctx = context;
+  for (const key of Object.keys(S)) delete S[key];
+  Object.assign(S, { account: { state: 'loading' }, settings: { ...SETTINGS }, draft: null });
+  pages.clear();
+  running.clear();
+  here = null;
+  shown = null;
+  menu = null;
+  listen();
+  tellShown();
+}

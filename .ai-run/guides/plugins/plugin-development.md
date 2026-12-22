@@ -13,7 +13,8 @@ plugins/<id>/
   icon.svg  README.md
   agent/CLAUDE.md            what the plugin is, for Claude
   main.js                    optional: code Connect runs, answering through ctx
-  client.js                  optional: the plugin's page in Connect's sidebar
+  client.js                  optional: the plugin's pages in Connect's sidebar
+  ui/*.js                    optional: modules client.js imports by a relative path (`./ui/kit.js`)
 tests/manifest.test.mjs      the rules below, run by node --test
 tests/<id>.test.mjs          a plugin's code, against tests/helpers (a fake ctx, fake services)
 scripts/check.sh             node --check, then the tests
@@ -35,6 +36,15 @@ scripts/check.sh             node --check, then the tests
 - R5. Write the plugin's README as the others: one paragraph of what the user gets, bullets of what it adds and
   where, what it needs (the Connect version), and "Part of the CodeMie Connect plugins marketplace."
 - R6. Write your own code and words; never copy another project's code, tests or fixtures here.
+- R7. A plugin with more than one page keeps `client.js` to what it adds to Connect and puts the rest in `ui/`, one
+  module per concern, each under about 500 lines. No build step and no package: the frame loads the files as they are.
+  `main.js` stays one file, since Connect's host half imports nothing.
+- R8. A plugin reaches CodeMie only through `ctx.codemie.call(op, args)`, with `uses.codemie` naming the parts it calls
+  (`chat`, `files`, `skills`, `analytics`) and nothing more. `tests/helpers/codemie-contract.mjs` holds every op and its
+  arguments, and `fakeCodemie(t)` answers them with invented data and fails the test on a call Connect would refuse:
+  when Connect gains an op, add it there with the page that calls it.
+- R9. Text from a service is somebody else's: put it through an escape in every element and attribute, and test a
+  hostile value in each field a page draws.
 
 ## Versions and commits
 

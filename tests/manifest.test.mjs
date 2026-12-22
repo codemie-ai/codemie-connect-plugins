@@ -18,8 +18,8 @@ const chars = s => [...String(s ?? '')].length;
 
 /** The `uses` keys a plugin may ask for (the permission sheet's list). */
 const USES = [
-  'ai', 'brain_source', 'channel', 'claude', 'deliver', 'deliver_provider', 'events', 'export', 'files',
-  'folders', 'm365', 'me', 'microphone', 'network', 'plugins', 'schedule', 'scripts', 'sessions', 'signin',
+  'ai', 'brain_source', 'channel', 'claude', 'codemie', 'deliver', 'deliver_provider', 'echo', 'events', 'export',
+  'files', 'folders', 'm365', 'me', 'microphone', 'network', 'plugins', 'schedule', 'scripts', 'sessions', 'signin',
   'skills', 'speech', 'work',
 ];
 /** The features CodeMie Connect lets a plugin turn on (its `plugins::features::FEATURES`). */

@@ -1,0 +1,229 @@
+// CodeMie's host half: Today's widget, two notices (an answer that is ready or waits, a budget past
+// 80 %) and what the pages ask it for (the settings, a meeting's notes). Of CodeMie it may use the
+// account, the list of chats, the answers under way and the reports, and it hears Connect's own six
+// error codes only. Nothing of a chat is kept on disk: only which budgets were told.
+
+const WIDGET = 'chats';
+/** The widget's data is read again after this long, when Today asks for it. */
+const KEEP = 60_000;
+const ANSWERS_EVERY = 10;
+const BUDGETS_EVERY = 1800;
+const TOLD_AT = 80;
+const TOLD = 'told.json';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const SETTINGS = {
+  assistant: v => typeof v === 'string' && /^[A-Za-z0-9_-]{0,128}$/.test(v),
+  steps: v => ['hidden', 'summary', 'full'].includes(v),
+  notify: v => typeof v === 'boolean',
+  budget: v => typeof v === 'boolean',
+};
+const USUAL = { assistant: '', steps: 'summary', notify: true, budget: true };
+
+const isNumber = v => typeof v === 'number' && Number.isFinite(v);
+const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+const money = n => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** “20 Dec”, on this computer's calendar. */
+function day(iso) {
+  const d = new Date(iso ?? NaN);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+/** A budget starts again at midnight UTC: that day, wherever the user is. */
+function resetDay(iso) {
+  const d = new Date(iso ?? NaN);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+/** The report's rows as budgets. The kind is in the name only: `<who>`, `<who> (cli)`,
+ *  `<who> (premium)`, where `who` is the user or a project. The user's own come first. */
+function budgetsOf(report, username) {
+  const rows = Array.isArray(report?.data?.rows) ? report.data.rows : [];
+  const list = rows.filter(r => typeof r?.project_name === 'string').map(r => {
+    const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
+    const mine = !!username && who === username;
+    const [spent, limit] = [r.current_spending, r.budget_limit].map(n => (isNumber(n) ? n : null));
+    // A shared limit is measured on everybody's spending, which only the server knows.
+    const percent = isNumber(r.total) ? r.total
+      : spent !== null && limit > 0 && !r.is_shared_limit && !r.spend_unavailable ? spent / limit * 100 : null;
+    const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
+    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, reset: r.budget_reset_at ?? null };
+  });
+  return [...list.filter(b => b.mine), ...list.filter(b => !b.mine)];
+}
+
+export function apply(ctx) {
+  const call = (op, args) => ctx.codemie.call(op, args ?? {});
+  /** Connect's pages of a plugin open on macOS only, and the host half is told no platform: the
+   *  path of its own store tells Windows. */
+  const onWindows = /^(?:[A-Za-z]:[\\/]|\\\\)/.test(String(ctx.store.path(TOLD)));
+  const setting = key => { const v = ctx.settings.get(key); return SETTINGS[key](v) ? v : USUAL[key]; };
+  const settings = () => Object.fromEntries(Object.keys(SETTINGS).map(key => [key, setting(key)]));
+
+  // ---------------------------------------------------------------- answers under way
+  /** The chat on screen, as the page tells it. */
+  let shown = null;
+  /** The answers that were told or seen, as `stream state`. */
+  let known = [];
+  /** What the widget says beside a chat. */
+  let states = {};
+  let line = Promise.resolve();
+  /** One look at a time, in the order they were asked for. */
+  const inTurn = f => { const next = line.then(f); line = next.catch(() => {}); return next; };
+
+  async function look() {
+    if (!setting('notify') && !drawn) return;
+    let running;
+    try {
+      running = await call('chat.running');
+    } catch {
+      return;
+    }
+    const now = [];
+    const news = [];
+    const next = {};
+    for (const { chat, stream, state } of running) {
+      const key = `${stream} ${state}`;
+      if (state !== 'running') now.push(key);
+      const seen = known.includes(key) || chat === shown;
+      if (!seen && ['done', 'waiting', 'error'].includes(state)) news.push({ chat, state });
+      if (state === 'waiting') next[chat] = 'Waits for your OK';
+      else if (state === 'running') next[chat] = 'Answering…';
+      else if (state === 'done' && chat !== shown && (!seen || states[chat] === 'Answer ready')) next[chat] = 'Answer ready';
+    }
+    known = now;
+    const before = JSON.stringify(states);
+    states = next;
+    if (before !== JSON.stringify(states) && drawn) ctx.widgets.changed(WIDGET);
+    if (news.length && setting('notify')) await tell(news);
+  }
+  async function tell(news) {
+    const names = await call('chat.list').then(list => Object.fromEntries(list.items.map(c => [c.id, c.name])), () => ({}));
+    const words = { done: 'has its answer', waiting: 'waits for your OK', error: 'stopped with an error' };
+    for (const { chat, state } of news) ctx.notify('CodeMie', `${names[chat] ? `“${cut(names[chat], 100)}”` : 'A chat'} ${words[state]}.`);
+  }
+
+  // ---------------------------------------------------------------- budgets
+  async function budgets() {
+    const { state, username } = await call('account.get');
+    return state === 'in' ? budgetsOf(await call('analytics.get', { report: 'budgets' }), username) : [];
+  }
+  async function watchBudgets() {
+    if (!setting('budget')) return;
+    let past;
+    try {
+      past = (await budgets()).filter(b => b.percent !== null && b.percent >= TOLD_AT);
+    } catch {
+      return;
+    }
+    let news = [];
+    ctx.store.update(TOLD, text => {
+      let told = {};
+      try { told = JSON.parse(text ?? '{}').budgets ?? {}; } catch { /* unreadable: told again once */ }
+      news = past.filter(b => !Object.hasOwn(told, b.key) || told[b.key] !== b.reset);
+      return news.length ? JSON.stringify({ budgets: { ...told, ...Object.fromEntries(news.map(b => [b.key, b.reset])) } }) : null;
+    });
+    if (!news.length) return;
+    const [first] = news;
+    if (news.length > 1) {
+      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT} %: ${news.map(b => `${b.name} (${Math.round(b.percent)} %)`).join(', ')}.`, 400));
+      return;
+    }
+    const again = resetDay(first.reset) && ` It starts again on ${resetDay(first.reset)}.`;
+    ctx.notify('CodeMie budget', `${first.mine ? 'You have used' : `${cut(first.name, 200)} has used`} ${Math.round(first.percent)} % of ${first.mine ? first.name : 'its budget'}.${again}`);
+  }
+
+  // ---------------------------------------------------------------- Today
+  /** What was read last: `{at, state, chats, budget}`. */
+  let kept = null;
+  let drawn = false;
+  /** The read under way; a newer one, or another account, takes its place. */
+  let reading = null;
+  async function read() {
+    const mine = reading = {};
+    const next = { at: Date.now(), state: 'offline', chats: null, budget: null };
+    try {
+      const account = await call('account.get');
+      next.state = account.state;
+      if (account.state === 'in') {
+        const [list, report] = await Promise.all([call('chat.list').catch(() => null), call('analytics.get', { report: 'budgets' }).catch(() => null)]);
+        const own = budgetsOf(report, account.username).filter(b => b.mine);
+        next.chats = list?.items ?? null;
+        next.budget = own.find(b => b.plain) ?? own[0] ?? null;
+        if (!next.chats && !next.budget) {
+          // The host half hears no “expired”: the account says whether the sign-in ended meanwhile.
+          const now = await call('account.get');
+          next.state = now.state === 'in' ? 'offline' : now.state;
+        }
+      }
+    } catch {
+      next.state = 'offline';
+    }
+    if (mine !== reading) return;
+    reading = null;
+    kept = next;
+    ctx.widgets.changed(WIDGET);
+  }
+
+  const EMPTY = {
+    in: 'No chats yet. Start one on the CodeMie page.',
+    out: 'Sign in on the CodeMie page to see your chats and budget.',
+    expired: 'Your CodeMie sign-in has ended. Sign in again on the CodeMie page.',
+    offline: 'Can’t reach CodeMie. Check your network or VPN.',
+  };
+  function budgetLine({ name, spent, limit, percent, reset }) {
+    const used = spent === null ? '' : limit === null ? `${money(spent)} used` : `${money(spent)} of ${money(limit)}`;
+    const parts = [used, percent === null ? '' : `${Math.round(percent)} %`, resetDay(reset) && `until ${resetDay(reset)}`];
+    return { title: name[0].toUpperCase() + name.slice(1), sub: parts.filter(Boolean).join(' · ') };
+  }
+  function widget(size, fits) {
+    if (!kept) return { items: [], empty: 'Getting your chats…' };
+    if (onWindows && ['out', 'expired'].includes(kept.state)) return { items: [], empty: 'CodeMie’s pages open on a Mac only for now, and you sign in there.' };
+    const chats = (kept.chats ?? []).map(c => ({
+      title: c.name || 'Untitled chat', sub: states[c.id] ?? [c.assistant?.name, day(c.updated)].filter(Boolean).join(' · '),
+      first: ['Waits for your OK', 'Answer ready'].includes(states[c.id]),
+    }));
+    const items = [...chats.filter(c => c.first), ...(kept.budget ? [budgetLine(kept.budget)] : []), ...chats.filter(c => !c.first)].map(({ title, sub }) => ({ title, sub }));
+    const room = isNumber(fits?.items) && fits.items > 0 ? fits.items : { S: 3, L: 10 }[size] ?? 5;
+    if (!onWindows || !items.length) return { items: items.slice(0, room), empty: EMPTY[kept.state] ?? EMPTY.offline };
+    return { items: [...items.slice(0, Math.max(0, room - 1)), { title: 'CodeMie’s pages open on a Mac only', sub: 'On Windows you see your chats and budget here.' }], empty: '' };
+  }
+  ctx.widgets.provide(WIDGET, ({ size, fits } = {}) => {
+    drawn = true;
+    if (!reading && (!kept || Date.now() - kept.at > KEEP)) read();
+    return widget(size, fits);
+  });
+
+  // ---------------------------------------------------------------- what the pages ask for
+  ctx.command('settings', () => settings());
+  ctx.command('set', ({ key, value } = {}) => {
+    if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key](value)) throw new Error('CodeMie has no such setting or value.');
+    ctx.settings.set(key, value);
+    return settings();
+  });
+  /** A meeting's notes, by the name of its folder. */
+  ctx.command('notes', ({ folder } = {}) => {
+    const { title, text } = ctx.echo.read('source', `call:${String(folder ?? '')}`);
+    if (!text) throw new Error('This meeting has no notes yet.');
+    return { title: title ?? null, text };
+  });
+  /** The chat on screen, or null. What ended while it was there was seen, so it is looked at first. */
+  ctx.command('showing', ({ chat } = {}) => inTurn(async () => {
+    const next = typeof chat === 'string' ? chat : null;
+    if (next === shown) return null;
+    if (shown) await look();
+    shown = next;
+    if (next) { delete states[next]; await look(); }
+    return null;
+  }));
+  /** Somebody signed in or out: what is kept is another person's. */
+  ctx.command('account', () => {
+    kept = null;
+    states = {};
+    reading = null;
+    if (drawn) read();
+    return null;
+  });
+
+  ctx.every(ANSWERS_EVERY, () => inTurn(look));
+  ctx.every(BUDGETS_EVERY, watchBudgets);
+}

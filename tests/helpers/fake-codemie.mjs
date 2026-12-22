@@ -1,0 +1,321 @@
+// A stand-in for Connect's CodeMie service: `ctx.codemie.call(op, args)` over invented data in the
+// service's shapes. Every call is checked against the contract (codemie-contract.mjs); an op or an
+// argument Connect wouldn't take fails the test at its end, even when the page swallowed the error.
+//
+//   const fake = fakeCodemie(t, { role: 'admin' });
+//   await fake.call('assistants.list', { scope: 'project' });
+//   fake.data.assistants[0].about = null;          // the data is yours to change
+//   fake.fail('skills.list', 'offline');           // until fake.heal('skills.list')
+//   const held = fake.hold('assistants.get');      // the next call waits for held.release()
+//   fake.screen = false; fake.answer = false;      // off screen; the user says No in Connect's dialog
+//   const { stream } = await fake.call('chat.send', …); fake.write(stream, 'Hello'); fake.end(stream);
+import assert from 'node:assert/strict';
+import { argProblem, OPS } from './codemie-contract.mjs';
+
+export const ORIGIN = 'https://codemie.example.com';
+const PER_PAGE = 24;
+const TURNS = 30;
+/** What the host half hears instead of the frame's codes. */
+const HOST_CODES = {
+  permission: 'permission', not_found: 'not_found', limit: 'limit', signed_out: 'permission', expired: 'permission',
+  unavailable: 'permission', offline: 'timeout', slow: 'timeout', busy: 'limit',
+};
+
+const failure = (code, message = `the service says ${code}`) => Object.assign(new Error(message), { code });
+const copy = v => (v === undefined ? null : structuredClone(v));
+
+/** An assistant in `Assistant`'s shape, with everything `assistants.get` adds. */
+export const assistant = (id, more = {}) => ({
+  id, name: id, about: `What ${id} does.`, project: 'harbor', type: 'codemie', by: 'Mira Holt', users: 12, likes: 3, copies: 1,
+  shared: true, global: false, categories: ['Engineering'], favorite: false,
+  instructions: 'Answer in short sentences.', model: 'Plain model', starters: ['What changed this week?'],
+  tools: [{ kit: 'Tracker', tools: ['Find issue', 'Read issue'] }], mcp: ['tide-server'],
+  sources: [{ name: 'Harbor handbook', kind: 'Wiki' }], skills: [{ id: 'sk-digest', name: 'meeting-digest' }],
+  helpers: [{ id: 'as-tides', name: 'Tide planner' }], variables: [{ key: 'TRACKER_TOKEN', about: 'Your tracker sign-in' }],
+  policy: 'smart', policyLocked: false, hidesSteps: false, takesFiles: true,
+  created: '2026-09-01T08:00:00Z', updated: '2026-12-10T08:00:00Z', ...more,
+});
+/** A skill in `Skill`'s shape, with everything `skills.get` adds; `texts` are its files' contents. */
+export const skill = (id, more = {}) => ({
+  id, name: id, about: `What ${id} does.`, project: 'harbor', visibility: 'project', by: 'Oskar Lind', likes: 7, usedBy: 4,
+  categories: ['Writing'], updated: '2026-12-12T08:00:00Z', favorite: false,
+  content: `# ${id}\n\nRead the notes first.`, kits: ['Tracker'], mcp: ['tide-server'],
+  files: [{ path: 'scripts/collect.sh', size: 420, script: true }, { path: 'template.md', size: 90, script: false }],
+  assistants: [{ id: 'as-ledger', name: 'Ledger reader' }], created: '2026-10-01T08:00:00Z',
+  texts: { 'scripts/collect.sh': 'echo collected', 'template.md': '## Decisions' }, ...more,
+});
+export const installed = (key, more = {}) => ({
+  key, kind: 'skill', id: 'sk-digest', name: 'meeting-digest', agent: 'claude', scope: 'user', folder: null,
+  installed: '2026-12-01T08:00:00Z', state: 'ok', ...more,
+});
+export const answer = (text, more = {}) => ({
+  text, steps: [], files: [], assistant: 'as-ledger', state: 'done', date: '2026-12-20T09:00:05Z', seconds: 5,
+  input: 1200, output: 300, cost: 0.02, costPending: false, mark: null, ...more,
+});
+export const turn = (index, asked, answers, more = {}) => ({
+  index, user: { text: asked, files: [], date: '2026-12-20T09:00:00Z', ...more }, answers,
+});
+/** A row of the `budgets` report, as the server sends it. */
+export const budget = (name, spent, limit, more = {}) => ({
+  project_name: name, current_spending: spent, budget_reset_at: '2027-01-01T00:00:00Z', time_until_reset: '9 days 0 hours 0 mins',
+  budget_limit: limit, total: Math.round(spent / limit * 10000) / 100, is_shared_limit: false,
+  spend_unavailable: false, spend_partial: false, spend_missing_amount: null, is_default: false, ...more,
+});
+
+const FEATURES = {
+  approvals: true, webSearch: true, codeInterpreter: true, favorites: true, insights: true, cliInsights: true,
+  attribution: true, people: true, routing: true, headroom: true,
+};
+const NOBODY = {
+  state: 'out', origin: null, name: null, username: null, role: null, projects: [],
+  features: Object.fromEntries(Object.keys(FEATURES).map(k => [k, null])),
+};
+const PROJECTS = [{ name: 'harbor', title: 'Harbor' }, { name: 'lantern', title: 'Lantern' }, { name: 'orchard', title: 'Orchard' }];
+
+function seed(role, state, features) {
+  const projects = role === 'admin' ? PROJECTS.slice(0, 1).map(p => ({ ...p, admin: true }))
+    : PROJECTS.slice(0, 2).map((p, i) => ({ ...p, admin: role === 'project_admin' && i === 0 }));
+  return {
+    account: state === 'out' ? copy(NOBODY)
+      : { state, origin: ORIGIN, name: 'Mira Holt', username: 'mira.holt', role, projects, features: { ...FEATURES, ...features } },
+    projects: PROJECTS.map(p => ({ ...p })),
+    assistants: [
+      assistant('as-ledger', { name: 'Ledger reader', favorite: true }),
+      assistant('as-tides', { name: 'Tide planner', shared: false, helpers: [], skills: [] }),
+    ],
+    market: [assistant('as-lamp', { name: 'Lamp keeper', project: 'lantern', by: 'Dana Ruiz', global: true, users: 1520 })],
+    skills: [skill('sk-digest', { name: 'meeting-digest' }), skill('sk-knots', { name: 'knot-guide', files: [], assistants: [], kits: [], mcp: [] })],
+    marketSkills: [skill('sk-lamps', { name: 'lamp-check', project: 'lantern', visibility: 'public', by: 'Dana Ruiz' })],
+    categories: [{ id: 'cat-eng', name: 'Engineering' }, { id: 'cat-write', name: 'Writing' }],
+    models: [{ id: 'plain', name: 'Plain model', default: true, images: true }, { id: 'deep', name: 'Deep model', default: false, images: false }],
+    sources: [{ id: 'src-handbook', name: 'Harbor handbook', kind: 'Wiki' }],
+    installed: [installed('in-1')],
+    folders: ['Planning'],
+    chats: [
+      { id: 'ch-1', name: 'Autumn figures', folder: 'Planning', pinned: true, updated: '2026-12-20T09:00:00Z', assistant: { id: 'as-ledger', name: 'Ledger reader' },
+        model: null, turns: [turn(0, 'How did autumn go?', [answer('Better than **summer**.')])], policy: 'smart' },
+      { id: 'ch-2', name: 'Low tide on Friday', folder: null, pinned: false, updated: '2026-12-19T09:00:00Z', assistant: { id: 'as-tides', name: 'Tide planner' },
+        model: null, turns: [turn(0, 'When is low tide?', [answer('At 14:20.', { assistant: 'as-tides' })])], policy: 'smart' },
+    ],
+    files: [{ file: 'ZmlsZS0x', name: 'figures.csv', type: 'text/csv', picture: false }],
+    picture: 'data:image/png;base64,iVBORw0KGgo=',
+    people: [{ id: 'user-2', name: 'Dana Ruiz', email: 'dana@example.com' }],
+    /** What `analytics.get` answers, by report: `{data, meta, page}`. Others give an empty table. */
+    reports: {
+      budgets: { data: { columns: [], rows: [budget('mira.holt', 41.2, 150), budget('mira.holt (cli)', 10, 50), budget('harbor', 300, 1000, { is_shared_limit: true })] }, meta: {}, page: null },
+      summary: { data: { metrics: [{ id: 'total_money_spent', label: 'Money spent', type: 'number', format: 'currency', value: 51.2 }] }, meta: {}, page: null },
+    },
+  };
+}
+
+export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } = {}) {
+  const fake = { data: seed(role, state, features), calls: [], problems: [], screen: true, answer: true };
+  const failing = new Map();
+  const held = new Map();
+  const live = new Map();
+  let made = 0;
+  t.after(() => assert.deepEqual(fake.problems, [], 'every call fits the service contract'));
+
+  fake.fail = (op, code, message) => failing.set(op, [code, message]);
+  fake.heal = op => failing.delete(op);
+  fake.hold = op => {
+    let release;
+    const gate = new Promise(r => { release = r; });
+    held.set(op, [...(held.get(op) ?? []), gate]);
+    return { release };
+  };
+  /** The arguments of every call of `op` so far. */
+  fake.asked = op => fake.calls.filter(c => c.op === op).map(c => c.args);
+
+  fake.call = async (op, args = {}) => {
+    const wrong = argProblem(op, args);
+    fake.calls.push({ op, args: copy(args) });
+    if (wrong) {
+      fake.problems.push(`${op}: ${wrong}`);
+      throw failure('bad', wrong);
+    }
+    const gate = held.get(op)?.shift();
+    if (gate) await gate; else await null;
+    if (failing.has(op)) throw failure(...failing.get(op));
+    if (OPS[op].screen && !fake.screen) throw failure('permission');
+    const local = ['account.get', 'account.signIn', 'account.signOut', 'chat.running'].includes(op) || /^skills\.(installed|remove|reveal)$/.test(op);
+    if (!local && fake.data.account.state !== 'in') throw failure(fake.data.account.state === 'out' ? 'signed_out' : 'expired');
+    if (OPS[op].dialog && !fake.answer) throw failure('cancelled');
+    return copy(await answers[op](args));
+  };
+  /** The host half's `ctx.codemie.call`: its four ops, its six codes. */
+  fake.host = async (op, args = {}) => {
+    if (!OPS[op]?.host) {
+      fake.problems.push(`${op} isn’t for the host half`);
+      throw failure('unsupported', `unsupported: ${op}`);
+    }
+    try {
+      return await fake.call(op, args);
+    } catch (e) {
+      const code = HOST_CODES[e.code] ?? 'plugin_error';
+      throw failure(code, `${code}: ${e.message}`);
+    }
+  };
+
+  // ---------------------------------------------------------------- answers that are still coming
+  const wake = s => { s.version += 1; for (const go of s.waiting.splice(0)) go(); };
+  const streamOf = id => live.get(id) ?? (() => { throw failure('not_found'); })();
+  function open(chat, at) {
+    const id = `st-${++made}`;
+    live.set(id, { chat: chat.id, turn: at, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
+    return id;
+  }
+  /** More of the answer's text. */
+  fake.write = (id, more) => { const s = streamOf(id); s.text += more; wake(s); };
+  /** The answer's text, replaced (a new epoch). */
+  fake.replace = (id, all) => { const s = streamOf(id); s.text = all; s.epoch += 1; wake(s); };
+  /** A step, new or changed, in `Step`'s shape. */
+  fake.step = (id, step) => {
+    const s = streamOf(id);
+    const was = s.steps.get(step.id)?.step ?? { parent: null, kind: 'tool', name: step.id, input: null, output: null, state: 'running', cut: false };
+    s.steps.set(step.id, { step: { ...was, ...step }, version: s.version + 1 });
+    wake(s);
+  };
+  /** The answer waits for the user, ends or fails; an ended one is stored in its chat. */
+  fake.end = (id, state = 'done', error = null) => {
+    const s = streamOf(id);
+    s.state = state;
+    s.error = error;
+    if (state !== 'waiting') {
+      const chat = chatOf(s.chat);
+      chat.turns[s.turn].answers.push(answer(s.text, { state, steps: [...s.steps.values()].map(x => x.step), assistant: chat.assistant.id }));
+      s.stored = copy(chat.turns[s.turn]);
+    }
+    wake(s);
+  };
+  async function next({ stream, after, epoch, length }) {
+    const s = streamOf(stream);
+    while (s.version <= after && s.state === 'running') await new Promise(go => s.waiting.push(go));
+    const from = epoch === s.epoch && length <= s.text.length ? length : 0;
+    return {
+      version: s.version, epoch: s.epoch, from, text: s.text.slice(from),
+      steps: [...s.steps.values()].filter(x => x.version > after).map(x => x.step), state: s.state, error: s.error, turn: s.stored ?? null,
+    };
+  }
+
+  // ---------------------------------------------------------------- the lists
+  const { data } = fake;
+  const found = (list, id) => list.find(x => x.id === id) ?? (() => { throw failure('not_found'); })();
+  const chatOf = id => found(data.chats, id);
+  const pick = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k]]));
+  const CARD = ['id', 'name', 'about', 'project', 'type', 'by', 'users', 'likes', 'copies', 'shared', 'global', 'categories', 'favorite'];
+  const SKILL = ['id', 'name', 'about', 'project', 'visibility', 'by', 'likes', 'usedBy', 'categories', 'updated', 'favorite'];
+  function list(own, market, card, args) {
+    const all = args.ids ? [...own, ...market].filter(x => args.ids.includes(x.id))
+      : args.scope === 'marketplace' ? market : args.scope === 'favorites' ? [...own, ...market].filter(x => x.favorite) : own;
+    const category = args.category && data.categories.find(c => c.id === args.category)?.name;
+    const q = (args.search ?? '').toLowerCase();
+    const hits = all.filter(x => (!args.project || x.project === args.project) && (!args.category || x.categories.includes(category))
+      && `${x.name} ${x.about}`.toLowerCase().includes(q));
+    if (args.sort === 'name') hits.sort((a, b) => a.name.localeCompare(b.name));
+    const at = args.page ?? 0;
+    return { items: hits.slice(at * PER_PAGE, (at + 1) * PER_PAGE).map(x => pick(x, card)), page: at, pages: Math.ceil(hits.length / PER_PAGE), total: hits.length };
+  }
+  const assistants = () => [...data.assistants, ...data.market];
+  const skills = () => [...data.skills, ...data.marketSkills];
+  const chatItem = c => pick(c, ['id', 'name', 'folder', 'pinned', 'updated', 'assistant']);
+  const uploaded = names => {
+    const files = names.map(name => ({ file: `ZmlsZS${++made}`, name, type: 'text/plain', picture: false }));
+    data.files.push(...files);
+    return { files: files.map(f => ({ ...f, size: 12 })), failed: [] };
+  };
+
+  const answers = {
+    'account.get': () => data.account,
+    'account.signIn': () => { Object.assign(data.account, seed(role, 'in', features).account); return data.account; },
+    'account.signOut': () => { Object.assign(data.account, copy(NOBODY)); return data.account; },
+    'projects.search': ({ search }) => data.projects.filter(p => `${p.name} ${p.title}`.toLowerCase().includes(search.toLowerCase())).slice(0, 20),
+
+    'assistants.list': args => list(data.assistants, data.market, CARD, args),
+    'assistants.categories': () => data.categories,
+    'assistants.get': ({ id }) => found(assistants(), id),
+    'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
+    'models.list': () => data.models,
+    'sources.list': () => data.sources,
+
+    'chat.list': ({ page }) => ({ items: data.chats.slice((page ?? 0) * 50, ((page ?? 0) + 1) * 50).map(chatItem), more: data.chats.length > ((page ?? 0) + 1) * 50 }),
+    'chat.search': ({ query }) => (query.length < 3 ? [] : data.chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => ({ ...chatItem(c), assistant: null, pinned: null }))),
+    'chat.folders': () => data.folders,
+    'chat.newFolder': ({ name }) => { data.folders.push(name); },
+    'chat.get': ({ chat, before }) => {
+      const c = chatOf(chat);
+      const end = before ?? c.turns.length;
+      const start = Math.max(0, end - TURNS);
+      const running = [...live].find(([, s]) => s.chat === chat && ['running', 'waiting'].includes(s.state))?.[0] ?? null;
+      const who = found(assistants(), c.assistant.id);
+      const turns = copy(c.turns.slice(start, end));
+      if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: who.id }));
+      return {
+        ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor',
+        assistants: [{ ...pick(who, ['id', 'name', 'hidesSteps', 'starters', 'policyLocked']), policy: who.policyLocked ? who.policy : c.policy }],
+        turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy,
+      };
+    },
+    'chat.step': ({ chat, turn: at, answer: n, step }) => pick(found(chatOf(chat).turns[at].answers[n].steps, step), ['input', 'output']),
+    'chat.send': ({ chat, assistant: who, text, files, turn: at }) => {
+      const by = found(assistants(), who);
+      let c = chat && chatOf(chat);
+      if (!c) {
+        c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: by.policy };
+        data.chats.unshift(c);
+      }
+      if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: data.files.filter(f => files?.includes(f.file)) }));
+      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1) };
+    },
+    'chat.next': next,
+    'chat.join': ({ chat }) => { const c = chatOf(chat); c.busy = false; return { stream: open(c, c.turns.length - 1) }; },
+    'chat.running': () => [...live].map(([stream, s]) => ({ chat: s.chat, stream, state: s.state })),
+    'chat.stop': ({ chat }) => { for (const [id, s] of live) if (s.chat === chat && ['running', 'waiting'].includes(s.state)) fake.end(id, 'stopped'); },
+    'chat.review': ({ chat }) => goOn(chat, 'running'),
+    'chat.deny': ({ chat }) => goOn(chat, 'denied'),
+    'chat.policy': ({ chat, policy }) => { chatOf(chat).policy = policy; return { policy }; },
+    'chat.rename': ({ chat, name }) => { chatOf(chat).name = name; },
+    'chat.pin': ({ chat, on }) => { chatOf(chat).pinned = on; },
+    'chat.move': ({ chat, folder }) => { chatOf(chat).folder = folder || null; },
+    'chat.rate': ({ chat, turn: at, answer: n, mark }) => { chatOf(chat).turns[at].answers[n].mark = mark; },
+    'chat.clear': ({ chat }) => { chatOf(chat).turns = []; },
+    'chat.remove': ({ chat }) => { data.chats.splice(data.chats.indexOf(chatOf(chat)), 1); },
+    'chat.share': ({ chat }) => ({ url: `${ORIGIN}/share/${chatOf(chat).id}` }),
+    'chat.export': ({ chat, format }) => ({ saved: `${chatOf(chat).name}.${format}` }),
+
+    'files.pick': () => uploaded(['plan.txt']),
+    'files.upload': ({ handles }) => uploaded(handles.map((_, i) => `dropped-${i + 1}.txt`)),
+    'files.paste': ({ name }) => uploaded([name]),
+    'files.picture': () => ({ data: data.picture }),
+    'files.save': ({ file }) => ({ saved: data.files.find(f => f.file === file)?.name ?? 'file' }),
+
+    'skills.list': args => list(data.skills, data.marketSkills, SKILL, args),
+    'skills.categories': () => data.categories,
+    'skills.get': ({ id }) => { const { texts, ...s } = found(skills(), id); return s; },
+    'skills.file': ({ id, path }) => { const text = found(skills(), id).texts[path]; if (text === undefined) throw failure('not_found'); return text === null ? { binary: true } : { text }; },
+    'skills.favorite': ({ id, on }) => { found(skills(), id).favorite = on; return { on }; },
+    'skills.installed': () => data.installed,
+    'skills.install': args => {
+      const what = args.id ? found(skills(), args.id) : found(assistants(), args.assistant);
+      data.installed.push(installed(`in-${++made}`, { kind: args.id ? 'skill' : 'assistant', id: what.id, name: what.name }));
+      return data.installed;
+    },
+    'skills.update': ({ key }) => { keyed(key).state = 'ok'; return data.installed; },
+    'skills.remove': ({ key }) => { data.installed.splice(data.installed.indexOf(keyed(key)), 1); return data.installed; },
+    'skills.reveal': ({ key }) => { keyed(key); },
+
+    'analytics.get': ({ report }) => data.reports[report] ?? { data: { columns: [], rows: [] }, meta: {}, page: null },
+    'analytics.people': ({ search }) => data.people.filter(p => `${p.name} ${p.email}`.toLowerCase().includes(search.toLowerCase())),
+  };
+  const keyed = key => data.installed.find(i => i.key === key) ?? (() => { throw failure('not_found'); })();
+  /** The user answered: the paused answer goes on, its waiting steps run or were refused. */
+  function goOn(chat, as) {
+    const [stream, s] = [...live].find(([, x]) => x.chat === chat && x.state === 'waiting') ?? (() => { throw failure('not_found'); })();
+    s.state = 'running';
+    for (const x of s.steps.values()) if (x.step.state === 'waiting') { x.step.state = as; x.version = s.version + 1; }
+    wake(s);
+    return { stream };
+  }
+  assert.deepEqual(Object.keys(answers).sort(), Object.keys(OPS).sort(), 'the fake answers every op of the contract');
+  return fake;
+}
