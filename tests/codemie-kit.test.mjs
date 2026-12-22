@@ -173,6 +173,19 @@ test('a page opens for each new route and closes when it leaves the screen', asy
   assert.deepEqual(S.test, { n: 0 });
 });
 
+test('the test frame sees a field whose value changed and wasn’t drawn again, but for the one being typed in', async t => {
+  const frame = await openFrame(t, { codemie: fakeCodemie(t) });
+  const field = (id, v) => `<input data-input="test-${id}" value="${esc(v)}">`;
+  page('test', { label: 'Test', state: () => ({ a: '', b: 'one' }), view: () => field('a', S.test.a) + field('b', S.test.b) });
+  on('test-a', el => { S.test.a = el.value; });
+  await frame.show('test');
+  await frame.type('test-a', 'typed');
+  S.test.b = 'two';
+  assert.throws(() => frame.html(), /nobody asked for a redraw/);
+  S.test.b = 'one';
+  frame.html();
+});
+
 test('guard: only the newest request counts, and none after the page closed', () => {
   const g = guard();
   const first = g.take();

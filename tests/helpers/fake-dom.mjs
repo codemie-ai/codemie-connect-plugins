@@ -57,7 +57,7 @@ class Element {
   set className(v) { this.setAttribute('class', v); }
   get disabled() { return this.hasAttribute('disabled'); }
   get isConnected() { return this.ownerDocument.body.contains(this); }
-  get value() { return this.typed ?? (this.tagName === 'SELECT' ? (this.querySelector('option[selected]') ?? this.querySelector('option'))?.getAttribute('value') ?? '' : this.getAttribute('value') ?? ''); }
+  get value() { return this.typed ?? (this.tagName === 'SELECT' ? (this.querySelector('option[selected]') ?? this.querySelector('option'))?.getAttribute('value') ?? '' : this.tagName === 'TEXTAREA' ? this.textContent : this.getAttribute('value') ?? ''); }
   set value(v) { this.typed = String(v); }
   get textContent() { return this.childNodes.map(n => n.textContent).join(''); }
   get innerHTML() { return this.childNodes.map(n => (n.nodeType === 3 ? encode(n.nodeValue) : n.outerHTML)).join(''); }

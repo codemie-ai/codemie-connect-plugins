@@ -10,14 +10,17 @@ const FRESH = 60_000;
 const reads = guard();
 let asked = null;
 let checked = 0;
-/** Whose data the pages hold: `{origin, username}`, or null. */
+/** Whose data the pages hold: `{origin, person}`, or null for nobody's. */
 let owner = null;
+/** The account as the host half knows it, in one line; null before the first answer. */
+let heard = null;
 
 /** Begins with nothing known; called once, when the plugin starts. */
 export function startAccount() {
   reads.drop();
   asked = null;
   owner = null;
+  heard = null;
   loadSettings();
 }
 /** Reads the account when it isn't known or a minute old; true when somebody is signed in. */
@@ -42,16 +45,20 @@ function read() {
   return done;
 }
 /** The account as Connect told it. Of another account nothing stays, and the page on screen opens
- *  again; true when that happened. */
-function take(account) {
-  const { state, origin, username } = account;
+ *  again; true when that happened. `byUser`: the user just answered Connect's dialog. */
+function take(account, byUser = false) {
+  const { state, origin, username, name } = account;
   // A name is one server's own. An ended session may come without one: the same person's, then.
-  const other = owner !== null && (state === 'out' || origin !== owner.origin || (username ?? owner.username) !== owner.username);
-  if (other) forget();
-  if (state === 'out') owner = null;
-  else if (username) owner = { origin, username };
+  const person = username ?? (state === 'in' ? name : null);
+  const other = owner !== null && (state === 'out' || origin !== owner.origin || (person ?? owner.person) !== owner.person);
+  if (other) { forget(); owner = null; }
+  if (state !== 'out' && person) owner = { origin, person };
   S.account = account;
   checked = Date.now();
+  // The host half reads the account itself at the start; what changes later it hears from here.
+  const now = JSON.stringify([state, origin, owner?.person]);
+  if (byUser || (heard !== null && heard !== now)) ask('account').catch(() => {});
+  heard = now;
   if (other) reopen(); else redraw();
   return other;
 }
@@ -60,8 +67,7 @@ async function change(op) {
   const account = await call(op);
   reads.drop();
   asked = null;
-  ask('account').catch(() => {});
-  if (!take(account)) reopen();
+  if (!take(account, true)) reopen();
 }
 
 export const signInButton = (cls = '') => btn(busy('sign-in') ? 'Waiting for Connect…' : 'Sign in', 'sign-in', { cls: `primary ${cls}`.trim(), disabled: busy('sign-in') });

@@ -45,6 +45,58 @@ test('an ended session that comes without a name: the pages live with it, and so
   assert.equal(S.assistants.q, '');
 });
 
+test('an ended session of another server without a name: the pages are emptied once, not at every read', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('assistants');
+  S.assistants.q = 'tide';
+  codemie.data.account = { state: 'expired', name: null, username: null, origin: 'https://tides.example.com', role: null, projects: [], features: {} };
+  await frame.click('tab', { page: 'assistants', id: 'marketplace' });
+  await frame.show('skills');
+  assert.equal(S.assistants.q, '', 'nothing of the first server stays');
+  S.draft = { text: 'typed after that' };
+  S.assistants.q = 'reef';
+  for (const id of ['assistants', 'skills']) await frame.show(id);
+  assert.deepEqual([S.assistants.q, S.draft], ['reef', { text: 'typed after that' }]);
+});
+
+test('somebody else whose server knows only their name: nothing of the first stays', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('assistants');
+  S.assistants.q = 'tide';
+  codemie.data.account.state = 'expired';
+  await frame.click('tab', { page: 'assistants', id: 'marketplace' });
+  codemie.person = { username: null, name: 'Oskar Lind' };
+  await frame.click('sign-in');
+  assert.equal(S.assistants.q, '');
+});
+
+test('the host half hears of every change of the account, whoever finds it, and once', async t => {
+  const { codemie, frame } = await start(t);
+  const heard = () => frame.hosted.filter(h => h.name === 'account').length;
+  await frame.show('assistants');
+  await frame.show('skills');
+  assert.equal(heard(), 0, 'it reads the account itself at the start');
+  codemie.data.account.state = 'expired';
+  await frame.click('tab', { page: 'skills', id: 'marketplace' });
+  await frame.show('assistants');
+  assert.equal(heard(), 1, 'the session ended');
+  await frame.show('skills');
+  assert.equal(heard(), 1);
+  Object.assign(codemie.data.account, { state: 'in', username: 'oskar.lind', name: 'Oskar Lind' });
+  await frame.show('assistants');
+  assert.equal(heard(), 2, 'somebody else signed in, in another window of Connect');
+  await frame.section();
+  await frame.click('sign-out');
+  assert.equal(heard(), 3, 'signing out is told once');
+  await frame.click('sign-in');
+  assert.equal(heard(), 4, 'and so is signing in');
+  codemie.data.account.state = 'expired';
+  await frame.hide();
+  await frame.section();
+  await frame.click('sign-in');
+  assert.equal(heard(), 5, 'also when only the host half can have seen that the session ended');
+});
+
 test('settings: signing in and out from there', async t => {
   const { frame } = await start(t, { state: 'out' });
   assert.match(await frame.section(), /Not signed in/);

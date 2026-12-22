@@ -21,6 +21,25 @@ import { createPage, parse, patch } from './fake-dom.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+/** What a person sees in `el`, as text to compare: a field with the value it holds, the field
+ *  `typing` without. */
+const seen = (el, typing) => el.childNodes.map(n => {
+  if (n.nodeType === 3) return n.nodeValue;
+  const field = ['INPUT', 'TEXTAREA'].includes(n.tagName);
+  const attributes = [...n.map].filter(([k, v]) => !(field && k === 'value') && !(k === 'aria-expanded' && v === 'true'));
+  if (field) attributes.push(['value', n === typing ? '…' : n.value]);
+  return `<${n.tagName.toLowerCase()}${attributes.map(([k, v]) => ` ${k}="${v}"`).join('')}>${field ? '' : `${seen(n, typing)}</>`}`;
+}).join('');
+/** The way from `root` down to `el`, as positions; null when it isn't in there. */
+function placeIn(root, el) {
+  const path = [];
+  for (let at = el; at !== root; at = at.parentNode) {
+    if (!at?.parentNode) return null;
+    path.unshift(at.parentNode.childNodes.indexOf(at));
+  }
+  return path;
+}
+
 /** Lets the calls under way end: a fake answers within a few turns of the event loop. */
 export const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise(r => setImmediate(r)); };
 
@@ -61,14 +80,14 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
     view?.after?.(main);
     for (const a of frame.activities) a.badge?.();
   }
-  /** What is on screen is what the page would draw now (what is typed in a field, and the
-   *  mark of an open menu, aside). */
+  /** What is on screen is what the page would draw now (what is typed in the field with the focus,
+   *  and the mark of an open menu, aside). */
   function check() {
     if (!view || view.editing?.()) return;
     drawing = true;
     try {
-      const plain = el => el.innerHTML.replace(/(<input[^>]*?) value="[^"]*"/g, '$1').replaceAll(' aria-expanded="true"', '');
-      const [is, should] = [plain(main), plain(parse(doc, String(view.render() ?? '')))];
+      const place = placeIn(main, doc.activeElement);
+      const [is, should] = [main, parse(doc, String(view.render() ?? ''))].map(root => seen(root, place?.reduce((el, n) => el?.childNodes[n], root)));
       if (is === should) return;
       let at = 0;
       while (is[at] === should[at]) at += 1;
