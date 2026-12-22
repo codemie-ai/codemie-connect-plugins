@@ -1,79 +1,193 @@
-// The CodeMie plugin's page as Connect's frame runs it, without a DOM: `client.js` gets a `ctx`
-// that keeps what it adds, and a page is the HTML its `render()` gives.
+// The CodeMie plugin's page as Connect's frame runs it. `client.js` gets a `ctx` that keeps what it
+// adds, and draws when Connect would: once after `ctx.render()` (not while it draws), and for a
+// page or route Connect shows. A page that forgets to ask for a redraw stays as it was, here too.
 //
 //   const frame = await openFrame(t, { codemie: fakeCodemie(t) });
 //   let html = await frame.show('assistants');            // or show('assistants', 'as-ledger')
-//   html = await frame.click('fav', { id: 'as-ledger' }); // a click on [data-act=fav][data-id=…]
-//   html = await frame.type('find', 'tide', { kind: 'assistants' });
+//   html = await frame.click('fav', { id: 'as-ledger' }); // the drawn [data-act=fav][data-id=…]
+//   html = await frame.type('find', 'tide');              // typing in [data-input=find]
+//   html = await frame.change('filter', 'name', { name: 'sort' });
+//   frame.html()                                          // what was drawn last
+//   frame.menu(), frame.sheet, frame.doc                  // the open menu's HTML, the sheet, the page
+//   await frame.key('Escape')                             // at what has the focus
+//   await frame.follow('Edit in CodeMie')                 // a link by its words; frame.opened has it
 //   frame.went, frame.notices, frame.copied               // ctx.go, ctx.ui.notice, ctx.ui.copy
+//
+// A click on something that isn't drawn fails the test. So does a page whose state has changed since
+// it was drawn: nobody called `redraw()`.
+import assert from 'node:assert/strict';
 import { apply } from '../../plugins/codemie/client.js';
-import { dispatch, leave } from '../../plugins/codemie/ui/kit.js';
+import { createPage, parse, patch } from './fake-dom.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 /** Lets the calls under way end: a fake answers within a few turns of the event loop. */
 export const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise(r => setImmediate(r)); };
 
-/** An element as a handler sees it: what it carries and what was typed in it. */
-export const element = (data = {}, value = '') => ({
-  dataset: { ...data }, value, checked: value === true, disabled: false,
-  getAttribute: () => null, setAttribute() {}, closest: () => null, focus() {}, matches: () => false,
-});
-
 export async function openFrame(t, { codemie, commands = {}, settings = {} } = {}) {
-  const frame = { went: [], notices: [], copied: [], hosted: [], styles: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, listeners: [] };
+  const { doc, win, install } = createPage();
+  install();
+  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0 };
   const kept = { assistant: '', steps: 'summary', notify: true, budget: true, ...settings };
   const host = {
     settings: () => ({ ...kept }), set: ({ key, value }) => { kept[key] = value; return { ...kept }; },
     showing: () => null, account: () => null, notes: () => ({ title: 'Planning', text: 'We chose *tea*.' }), ...commands,
   };
+  const main = doc.createElement('main');
+  doc.body.append(main);
+  frame.main = main;
+
+  // ---------------------------------------------------------------- drawing
   let where = { view: '', section: '', route: '' };
-  let at = null;
-  const unload = [];
+  let view = null;
+  let drawing = false;
+  let queued = false;
+  let last = '';
+  function draw() {
+    queued = false;
+    frame.draws += 1;
+    doc.body.setAttribute('data-view', where.view === 'settings' ? 'section' : view ? 'activity' : 'none');
+    if (where.view !== 'settings' && view?.editing?.()) return;
+    drawing = true;
+    try {
+      last = view ? String(view.render() ?? '') : '';
+    } catch (e) {
+      frame.errors.push(e);
+    } finally {
+      drawing = false;
+    }
+    patch(main, last);
+    if (!view) doc.scrollingElement.scrollTop = 0;
+    view?.after?.(main);
+    for (const a of frame.activities) a.badge?.();
+  }
+  /** What is on screen is what the page would draw now (what is typed in a field, and the
+   *  mark of an open menu, aside). */
+  function check() {
+    if (!view || view.editing?.()) return;
+    drawing = true;
+    try {
+      const plain = el => el.innerHTML.replace(/(<input[^>]*?) value="[^"]*"/g, '$1').replaceAll(' aria-expanded="true"', '');
+      const [is, should] = [plain(main), plain(parse(doc, String(view.render() ?? '')))];
+      if (is === should) return;
+      let at = 0;
+      while (is[at] === should[at]) at += 1;
+      assert.fail(`the page has changed and nobody asked for a redraw\n  on screen: …${is.slice(Math.max(0, at - 80), at + 120)}\n  its state: …${should.slice(Math.max(0, at - 80), at + 120)}`);
+    } finally {
+      drawing = false;
+    }
+  }
+  const drawSoon = () => { if (!queued) { queued = true; queueMicrotask(draw); } };
+  function show(next, at) { view = next; where = at; drawSoon(); }
+  const place = (id, route = '') => show(frame.activities.find(a => a.id === id), { view: `codemie:${id}`, section: '', route });
+
+  // ---------------------------------------------------------------- the sheet
+  function closeSheet(tell) {
+    const { sheet } = frame;
+    if (!sheet) return;
+    frame.sheet = null;
+    sheet.box.parentNode.remove();
+    sheet.back.focus();
+    if (tell) sheet.onClose?.();
+  }
+  // Connect hears the keys first.
+  doc.addEventListener('keydown', event => {
+    if (!frame.sheet || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeSheet(true);
+  }, true);
+  // A link opens through Connect's window, once the plugin's own listeners are done with the click.
+  win.addEventListener('click', event => {
+    const link = event.target.closest('a[href]');
+    if (link && !event.defaultPrevented) frame.opened.push(link.getAttribute('href'));
+  });
+
+  const own = [];
   const ctx = {
     id: 'codemie', host: { name: 'CodeMie Connect', version: '3.2.0', engine: '0.10.7' },
-    codemie: { call: codemie.call },
+    codemie: { call: (op, args) => codemie.call(op, JSON.parse(JSON.stringify(args ?? {}))) },
     call: async (name, args = {}) => {
       frame.hosted.push({ name, args });
       if (!host[name]) throw Object.assign(new Error(`no command ${name}`), { code: 'not_found' });
       return host[name](args);
     },
-    render: () => { frame.draws = (frame.draws ?? 0) + 1; },
-    listen: (type, fn) => frame.listeners.push([type, fn]),
-    listenWindow: (type, fn) => frame.listeners.push([type, fn]),
-    onUnload: fn => unload.push(fn),
+    render: () => { if (!drawing) drawSoon(); },
+    listen: (type, fn, opts) => doc.addEventListener(type, fn, opts),
+    listenWindow: (type, fn, opts) => win.addEventListener(type, fn, opts),
+    onUnload: fn => own.push(fn),
     onFileDrop: fn => { frame.drop = fn; },
-    activities: { add: a => frame.activities.push(a) },
+    activities: { add: a => { frame.activities.push(a); drawSoon(); } },
     settings: { add: () => {}, section: s => { frame.sections[s.id] = s; } },
     slots: { add: (name, item) => { (frame.slots[name] ??= []).push(item); }, list: () => ['call.header', 'call.menu', 'call.minutes'] },
     palette: { add: item => frame.palette.push(item) },
     widgets: { draw: () => {} },
     where: () => ({ ...where }),
-    go: (route, opts) => {
+    // Connect's window changes the address and then shows the page; nothing when it stays.
+    go: hash => {
+      const route = String(hash);
       frame.went.push(route);
-      const [id, ...rest] = String(route).split('/');
-      if (frame.activities.some(a => a.id === id)) place(id, rest.join('/'));
-      return opts;
+      const [id, ...rest] = route.split('/');
+      if (frame.activities.some(a => a.id === id) && (where.view !== `codemie:${id}` || where.route !== rest.join('/'))) setImmediate(() => place(id, rest.join('/')));
     },
     ui: {
-      esc, relDay: iso => String(iso).slice(0, 10), ago: iso => `since ${String(iso).slice(0, 10)}`,
-      patch: () => {}, notice: text => frame.notices.push(text), copy: text => frame.copied.push(text),
-      style: css => frame.styles.push(css), sheet: (html, opts) => { frame.sheet = { html, ...opts }; return element(); },
-      closeSheet: () => { frame.sheet = null; },
+      esc, patch, relDay: iso => String(iso).slice(0, 10), ago: iso => `since ${String(iso).slice(0, 10)}`,
+      notice: text => frame.notices.push(text), copy: text => frame.copied.push(text), style: css => frame.styles.push(css),
+      sheet: (html, { label, onClose } = {}) => {
+        if (!frame.sheet) {
+          const scrim = doc.createElement('div');
+          const box = doc.createElement('div');
+          box.className = 'td-dialog plug-sheet';
+          scrim.append(box);
+          doc.body.append(scrim);
+          frame.sheet = { box, back: doc.activeElement };
+        }
+        Object.assign(frame.sheet, { html, label, onClose });
+        patch(frame.sheet.box, html);
+        frame.sheet.box.querySelector('a[href],button,input')?.focus();
+        return frame.sheet.box;
+      },
+      closeSheet: () => closeSheet(false),
     },
   };
-  function place(id, route = '') {
-    at = frame.activities.find(a => a.id === id);
-    where = { view: `codemie:${id}`, section: '', route };
-    at.render();
+
+  // ---------------------------------------------------------------- what a test does
+  /** The drawn element that carries `data-<by>=name` and these `data-…` values. */
+  function drawn(by, name, data) {
+    const all = doc.querySelectorAll(`[data-${by}=${name}]`);
+    const el = all.find(x => Object.entries(data).every(([k, v]) => x.dataset[k] === String(v)));
+    assert.ok(el, `nothing on screen has data-${by}="${name}" with ${JSON.stringify(data)}`);
+    return el;
   }
-  frame.html = () => at.render();
-  frame.show = async (id, route) => { place(id, route); await settle(); return frame.html(); };
-  frame.section = async (id = 'main') => { where = { view: 'settings', section: `codemie:${id}`, route: '' }; for (let i = 0; i < 3; i += 1) { frame.sections[id].render(); await settle(); } return frame.sections[id].render(); };
-  frame.hide = async () => { leave(); await settle(); };
-  frame.click = async (name, data = {}, value = '') => { dispatch(name, element(data, value), { preventDefault() {}, stopPropagation() {} }); await settle(); return at?.render() ?? ''; };
-  frame.type = frame.change = (name, value, data = {}) => frame.click(name, data, value);
-  t.after(() => { for (const fn of unload) fn(); });
+  frame.find = (name, data = {}) => drawn('act', name, data);
+  const rest = async () => { await settle(); check(); return last; };
+  frame.html = () => { check(); return last; };
+  frame.menu = () => doc.querySelector('.pop')?.innerHTML ?? '';
+  frame.show = (id, route) => { place(id, route); return rest(); };
+  frame.section = (id = 'main') => { show(frame.sections[id], { view: 'settings', section: `codemie:${id}`, route: '' }); return rest(); };
+  frame.hide = () => { show(null, { view: '', section: '', route: '' }); return rest(); };
+  frame.scroll = top => { doc.scrollingElement.scrollTop = top; doc.fire('scroll', doc.body); };
+  const press = async (el, type, value) => {
+    el.focus();
+    if (value !== undefined) el.value = value;
+    if (type === 'click') doc.fire('mousedown', el);
+    if (!el.disabled) doc.fire(type, el);
+    return rest();
+  };
+  frame.click = (name, data = {}) => press(drawn('act', name, data), 'click');
+  frame.change = (name, value, data = {}) => press(drawn('act', name, data), 'change', value);
+  frame.type = (name, value, data = {}) => press(drawn('input', name, data), 'input', value);
+  frame.follow = words => {
+    const el = doc.querySelectorAll('a[href]').find(a => a.textContent.includes(words));
+    assert.ok(el, `no link on screen says “${words}”`);
+    return press(el, 'click');
+  };
+  frame.key = async (key, more = {}) => { const event = doc.fire('keydown', doc.activeElement, { key, ...more }); await rest(); return event; };
+
+  t.after(() => {
+    for (const fn of own) fn();
+    assert.deepEqual(frame.errors, [], 'every page could be drawn');
+  });
   await apply(ctx);
   await settle();
   return frame;

@@ -1,0 +1,147 @@
+// The CodeMie plugin and the account: whose data is on the pages, what Settings offers, the project
+// menu, and the addresses of CodeMie's own pages.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { S } from '../plugins/codemie/ui/kit.js';
+import { codemieUrl, webLink } from '../plugins/codemie/ui/account.js';
+import { assistant, fakeCodemie, ORIGIN } from './helpers/fake-codemie.mjs';
+import { openFrame, settle } from './helpers/fake-frame.mjs';
+
+const start = async (t, opts) => { const codemie = fakeCodemie(t, opts); return { codemie, frame: await openFrame(t, { codemie }) }; };
+const read = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('another server with the same name: nothing of the first stays', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.section();
+  await frame.show('assistants');
+  S.assistants.q = 'tide';
+  S.draft = { text: 'about the first server' };
+  codemie.data.account.state = 'expired';
+  await frame.click('tab', { page: 'assistants', id: 'marketplace' });
+  codemie.person = { origin: 'https://tides.example.com' };
+  codemie.data.assistants = [assistant('as-new', { name: 'Reef guide', favorite: true })];
+  codemie.data.market = [];
+  const html = await frame.click('sign-in');
+  assert.match(html, /tides\.example\.com[\s\S]*Reef guide/);
+  assert.doesNotMatch(html, /Ledger reader|Lamp keeper/);
+  assert.deepEqual([S.assistants.q, S.draft], ['', null]);
+  const settings = await frame.section();
+  assert.match(settings, /Reef guide/);
+  assert.doesNotMatch(settings, /Ledger reader/);
+});
+
+test('an ended session that comes without a name: the pages live with it, and somebody else starts afresh', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('assistants');
+  S.assistants.q = 'tide';
+  codemie.data.account = { state: 'expired', name: 'Mira Holt', origin: ORIGIN, role: null, projects: [], features: {} };
+  await frame.click('tab', { page: 'assistants', id: 'marketplace' });
+  for (const id of ['chat', 'assistants', 'skills', 'analytics']) assert.match(await frame.show(id), /sign-in has ended/, id);
+  assert.match(await frame.section(), /sign-in has ended/);
+  await frame.show('assistants');
+  assert.equal(S.assistants.q, 'tide', 'taken as the same person until somebody signs in');
+  codemie.person = { username: 'oskar.lind', name: 'Oskar Lind' };
+  await frame.click('sign-in');
+  assert.equal(S.assistants.q, '');
+});
+
+test('settings: signing in and out from there', async t => {
+  const { frame } = await start(t, { state: 'out' });
+  assert.match(await frame.section(), /Not signed in/);
+  const html = await frame.click('sign-in');
+  assert.match(html, /Mira Holt/);
+  assert.match(html, /<option value="as-ledger">Ledger reader/, 'and what it offers is read');
+  const out = await frame.click('sign-out');
+  assert.match(out, /Not signed in/);
+  assert.doesNotMatch(out, /Mira Holt|Ledger reader/);
+});
+
+test('settings: the assistants offered are read each time, and a failed read is said', async t => {
+  const { codemie, frame } = await start(t);
+  assert.doesNotMatch(await frame.section(), /Tide planner/);
+  await frame.show('assistants');
+  await frame.click('fav', { page: 'assistants', id: 'as-tides' });
+  assert.match(await frame.section(), /<option value="as-tides">Tide planner/);
+  await frame.hide();
+  codemie.fail('assistants.list', 'offline');
+  const failed = await frame.section();
+  assert.match(failed, /couldn’t be read/);
+  assert.match(failed, /Tide planner/, 'what was read stays');
+  codemie.heal('assistants.list');
+  codemie.data.assistants[1].favorite = false;
+  const again = await frame.click('again');
+  assert.doesNotMatch(again, /couldn’t be read|Tide planner/);
+});
+
+test('addresses of CodeMie’s own pages', async t => {
+  await start(t);
+  S.account = { state: 'in', origin: ORIGIN };
+  assert.equal(codemieUrl(), `${ORIGIN}/`);
+  assert.equal(codemieUrl('assistants', 'as-ledger', 'edit'), `${ORIGIN}/assistants/as-ledger/edit`);
+  assert.equal(codemieUrl('chats', 'a/../b?c#d'), `${ORIGIN}/chats/a%2F..%2Fb%3Fc%23d`);
+  assert.equal(codemieUrl('analytics'), `${ORIGIN}/analytics`);
+  for (const origin of [null, 'http://localhost:8080', 'javascript:alert(1)']) {
+    S.account = { state: 'in', origin };
+    assert.equal(codemieUrl('analytics'), '', 'Connect opens https only');
+    assert.equal(webLink('Open', 'Open', 'analytics'), '');
+  }
+});
+
+/** An admin's project menu, open; `find` types in it and lets the wait for the typing pass. */
+async function projectMenu(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { codemie, frame } = await start(t, { role: 'admin' });
+  await frame.show('assistants');
+  await frame.click('pick-project', { page: 'assistants' });
+  const words = () => read(frame.menu());
+  const wait = async () => { t.mock.timers.tick(300); await settle(); };
+  return { codemie, frame, words, wait, find: async q => { await frame.type('find-project', q); await wait(); } };
+}
+
+test('the project menu of an admin says that it looks, finds nothing, or could not look', async t => {
+  const { codemie, frame, words, wait, find } = await projectMenu(t);
+  const held = codemie.hold('projects.search');
+  await frame.type('find-project', 'orch');
+  assert.match(words(), /Looking for more projects…/);
+  assert.doesNotMatch(words(), /No project by that name/);
+  await wait();
+  assert.match(words(), /Looking for more projects…/);
+  held.release();
+  await settle();
+  assert.match(words(), /Orchard/);
+  assert.doesNotMatch(words(), /Looking/);
+  await find('zzz');
+  assert.match(words(), /No project by that name/);
+  codemie.fail('projects.search', 'offline');
+  await find('lan');
+  assert.match(words(), /couldn’t be read/);
+  assert.doesNotMatch(words(), /No project by that name/);
+  codemie.heal('projects.search');
+  await frame.click('find-project-again');
+  await wait();
+  assert.match(words(), /Lantern/);
+});
+
+test('a late project search is drawn in no other menu', async t => {
+  const { codemie, frame, words, find } = await projectMenu(t);
+  const held = codemie.hold('projects.search');
+  await find('orch');
+  assert.equal(codemie.asked('projects.search').length, 1, 'it is on its way');
+  await frame.key('Escape');
+  await frame.show('assistants', 'as-ledger');
+  await frame.click('assistant-menu');
+  assert.match(words(), /new chats/);
+  held.release();
+  await settle();
+  assert.match(words(), /new chats/);
+  assert.doesNotMatch(words(), /Orchard|All projects/);
+});
+
+test('a project search still waiting when the menu closes is not asked', async t => {
+  const { codemie, frame, wait } = await projectMenu(t);
+  await frame.type('find-project', 'orch');
+  await frame.key('Escape');
+  await wait();
+  assert.equal(codemie.asked('projects.search').length, 0);
+  assert.deepEqual(frame.notices, []);
+});

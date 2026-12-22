@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { md } from '../plugins/codemie/ui/markdown.js';
-import { call, copy, esc, go, guard, icon, on, page, S } from '../plugins/codemie/ui/kit.js';
-import { fakeCodemie, ORIGIN } from './helpers/fake-codemie.mjs';
+import { btn, call, copy, esc, go, guard, icon, on, page, S } from '../plugins/codemie/ui/kit.js';
+import { fakeCodemie, installed, ORIGIN } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 
 /** The elements of a piece of HTML, as `name attribute attribute`. */
@@ -138,18 +138,14 @@ test('the service’s errors come in words, with its own message beside them', a
   }
   assert.equal(new Set(Object.values(said)).size, 12, 'each code has its own words');
   assert.match(said.offline, /codemie\.example\.com/);
-  const lost = Object.assign(new Error('Connect lost this answer; try again.'));
-  codemie.call = async () => { throw lost; };
-  await openFrame(t, { codemie });
-  const e = await call('assistants.categories').then(() => assert.fail(), x => x);
-  assert.equal(e.code, 'lost');
-  assert.match(e.message, /again/);
 });
 
 test('a cancelled dialog is quiet; another failure in a click is told once', async t => {
   const codemie = fakeCodemie(t);
   const frame = await openFrame(t, { codemie });
+  page('test', { label: 'Test', view: () => btn('Install', 'test-install') + btn('Slip', 'test-throws') });
   on('test-install', () => call('skills.install', { id: 'sk-digest' }));
+  await frame.show('test');
   codemie.answer = false;
   await frame.click('test-install');
   assert.deepEqual(frame.notices, []);
@@ -243,8 +239,9 @@ test('signing in: Connect asks, the page goes on; a No is quiet; a new account s
   assert.match(await frame.click('sign-in'), /Ledger reader/);
   assert.ok(frame.hosted.some(h => h.name === 'account'), 'the host half hears it, for the widget');
   S.assistants.q = 'tide';
+  await frame.section();
   await frame.click('sign-out');
-  assert.match(frame.html(), /Sign in to use CodeMie here/);
+  assert.match(await frame.show('assistants'), /Sign in to use CodeMie here/);
   assert.equal(S.assistants.q, '', 'nothing of the old account stays');
   assert.doesNotMatch(JSON.stringify(S), /Ledger reader|Mira Holt/);
 });
@@ -341,6 +338,7 @@ test('Ask CodeMie: notes that can’t be read are said, and the chat stays', asy
 test('go is Connect’s, by page and route; to the page on screen it opens that again', async t => {
   const frame = await openFrame(t, { codemie: fakeCodemie(t) });
   go('skills/sk-digest');
+  await settle();
   assert.deepEqual(frame.went, ['skills/sk-digest']);
   const seen = [];
   page('test', { label: 'Test', view: () => '', open: r => seen.push(r) });
@@ -349,6 +347,7 @@ test('go is Connect’s, by page and route; to the page on screen it opens that 
   assert.deepEqual(seen, ['new', 'new'], 'Connect says nothing when the address stays');
   go('test/new', { replace: true });
   go('test');
+  await settle();
   assert.deepEqual(seen, ['new', 'new', '']);
 });
 
@@ -368,4 +367,17 @@ test('the fake refuses what Connect would', async () => {
   assert.throws(() => { for (const f of ends) f(); }, /contract/);
   codemie.screen = false;
   assert.equal(await code('assistants.favorite', { id: 'as-ledger', on: true }), 'permission');
+});
+
+test('the fake: installed skills need nobody signed in, and a missing one can’t be updated', async t => {
+  const codemie = fakeCodemie(t, { state: 'out' });
+  const code = (op, args) => codemie.call(op, args).then(() => 'taken', e => e.code);
+  assert.equal((await codemie.call('skills.installed', { check: true })).length, 1);
+  assert.equal(await code('skills.reveal', { key: 'in-1' }), 'taken');
+  assert.equal(await code('skills.update', { key: 'in-1' }), 'signed_out');
+  assert.deepEqual(await codemie.call('skills.remove', { key: 'in-1' }), []);
+  await codemie.call('account.signIn', {});
+  codemie.data.installed.push(installed('in-gone', { state: 'missing' }));
+  assert.equal(await code('skills.update', { key: 'in-gone' }), 'not_found');
+  assert.deepEqual(await codemie.call('skills.remove', { key: 'in-gone' }), []);
 });

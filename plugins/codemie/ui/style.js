@@ -31,6 +31,9 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx a.btn{text-decoration:none}
 .cmx .btn .ic{width:14px;height:14px}
 .cmx .btn.sm .ic{width:13px;height:13px}
+.cmx [aria-disabled=true]{opacity:.5;cursor:default}
+/* It still takes the click, so that it doesn't fall through to the card under it. */
+.cmx .btn[aria-disabled=true]{pointer-events:auto}
 .cmx .icon-btn.sm{width:24px;height:24px}
 .cmx .icon-btn.sm .ic{width:14px;height:14px}
 .cmx .icon-btn.on{color:var(--accent-ink)}

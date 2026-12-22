@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, on, once, openMenu, paintMenu, pick, redraw, reopen, S, search, SEPARATOR, waiting,
+  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, S, search, section, SEPARATOR, waiting,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -10,13 +10,14 @@ const FRESH = 60_000;
 const reads = guard();
 let asked = null;
 let checked = 0;
-let offered = null;
+/** Whose data the pages hold: `{origin, username}`, or null. */
+let owner = null;
 
 /** Begins with nothing known; called once, when the plugin starts. */
 export function startAccount() {
   reads.drop();
   asked = null;
-  offered = null;
+  owner = null;
   loadSettings();
 }
 /** Reads the account when it isn't known or a minute old; true when somebody is signed in. */
@@ -43,9 +44,12 @@ function read() {
 /** The account as Connect told it. Of another account nothing stays, and the page on screen opens
  *  again; true when that happened. */
 function take(account) {
-  const known = S.account.username ?? null;
-  const other = known !== null && (account.username ?? null) !== known;
+  const { state, origin, username } = account;
+  // A name is one server's own. An ended session may come without one: the same person's, then.
+  const other = owner !== null && (state === 'out' || origin !== owner.origin || (username ?? owner.username) !== owner.username);
   if (other) forget();
+  if (state === 'out') owner = null;
+  else if (username) owner = { origin, username };
   S.account = account;
   checked = Date.now();
   if (other) reopen(); else redraw();
@@ -71,7 +75,7 @@ export function gate() {
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
   if (state === 'trouble') return trouble(fault);
   if (state === 'expired') return blank('lock', 'Your CodeMie sign-in has ended', 'Sign in again to load this page. Nothing you installed is affected.', signInButton() + mac());
-  return `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton())}
+  return `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton() + mac())}
     <p class="under">${icon('shield')}The plugin never sees your password or your sign-in.</p>`;
 }
 
@@ -87,11 +91,13 @@ export function trouble(fault, { back, title, text } = {}) {
 on('sign-in', () => once('sign-in', () => change('account.signIn')));
 on('sign-out', () => once('sign-in', () => change('account.signOut')));
 
-/** A link to CodeMie in the browser: Connect asks before it opens one, and takes `https:` only. */
-export const codemieUrl = () => (String(S.account.origin).startsWith('https://') ? `${S.account.origin}/` : '');
-export const webLink = (label, title) => (codemieUrl() ? `<a class="btn" href="${esc(codemieUrl())}" title="${esc(title)}">${icon('external')}<span>${esc(label)}</span></a>` : '');
-/** The same as a menu's row. */
-export const webItem = (label, words) => (codemieUrl() ? item(label, '', { ic: 'external', note: words, href: codemieUrl() }) : '');
+/** The address of a page of CodeMie's own: `codemieUrl('assistants', id, 'edit')`. '' when there is
+ *  none to open: Connect takes `https:` only, and asks the user before it opens one. */
+export const codemieUrl = (...path) => (String(S.account.origin).startsWith('https://') ? `${S.account.origin}/${path.map(encodeURIComponent).join('/')}` : '');
+/** A button that opens such a page in the browser. */
+export const webLink = (label, title, ...path) => (codemieUrl() ? `<a class="btn" href="${esc(codemieUrl(...path))}" title="${esc(title)}">${icon('external')}<span>${esc(label)}</span></a>` : '');
+/** The same as a menu's row; `words` is its second line. */
+export const webItem = (label, words, ...path) => (codemieUrl() ? item(label, '', { ic: 'external', note: words, href: codemieUrl(...path) }) : '');
 
 // ---------------------------------------------------------------- the project menu
 const titleOf = p => p.title || p.name;
@@ -101,7 +107,7 @@ export const projectTitle = name => titleOf(S.account.projects?.find(p => p.name
 export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}" aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}"><span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
 
 /** Own projects first; an admin sees every project, so the server looks for those too. */
-const find = { page: '', q: '', more: [], turn: guard(), timer: null };
+const find = { page: '', q: '', more: [], state: '', el: null, turn: guard(), timer: null };
 function projectRows() {
   const value = S[find.page]?.project ?? '';
   const q = find.q.trim().toLowerCase();
@@ -109,24 +115,30 @@ function projectRows() {
   const all = [...own, ...find.more.filter(p => !own.some(o => o.name === p.name))];
   const row = (name, label) => item(label, 'project', { on: value === name, data: { page: find.page, name } });
   return `${(S.account.projects ?? []).length > 7 || S.account.role === 'admin' ? search('find-project', 'Find a project', find.q) : ''}
-    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${q && !all.length ? '<p class="pop-none">No project by that name.</p>' : ''}</div>`;
+    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${q && !all.length && !find.state ? '<p class="pop-none">No project by that name.</p>' : ''}
+      ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>`;
 }
+const paintProjects = () => paintMenu(find.el, projectRows());
 on('pick-project', el => {
-  Object.assign(find, { page: el.dataset.page, q: '', more: [] });
-  openMenu(el, projectRows(), { label: 'Project', role: 'dialog', width: 280 });
+  Object.assign(find, { page: el.dataset.page, q: '', more: [], state: '' });
+  find.el = openMenu(el, projectRows(), { label: 'Project', role: 'dialog', width: 280, onClose: () => { clearTimeout(find.timer); find.turn.drop(); } });
 });
-on('find-project', el => {
-  find.q = el.value;
-  find.more = [];
-  paintMenu(projectRows());
+function look() {
   clearTimeout(find.timer);
   const mine = find.turn.take();
-  if (S.account.role !== 'admin' || !find.q.trim()) return;
+  const q = find.q.trim();
+  find.state = S.account.role === 'admin' && q ? 'looking' : '';
+  paintProjects();
+  if (!find.state) return;
   find.timer = setTimeout(async () => {
-    const more = await call('projects.search', { search: find.q.trim() }).catch(() => []);
-    if (mine()) { find.more = more; paintMenu(projectRows()); }
+    const more = await call('projects.search', { search: q }).catch(() => null);
+    if (!mine()) return;
+    Object.assign(find, more ? { more, state: '' } : { state: 'failed' });
+    paintProjects();
   }, 250);
-});
+}
+on('find-project', el => { find.q = el.value; find.more = []; look(); });
+on('find-project-again', () => { find.el?.querySelector('input')?.focus(); look(); });
 
 // ---------------------------------------------------------------- Settings
 const ROLES = { member: 'Member', project_admin: 'Project admin', admin: 'Admin' };
@@ -153,42 +165,51 @@ on('setting', async el => {
 /** The assistants a new chat may start with: the favorites, and the one chosen now. */
 function choices() {
   const chosen = S.settings.assistant;
-  const list = [...(offered?.list ?? [])];
-  if (chosen && !list.some(a => a.id === chosen)) list.unshift({ id: chosen, name: offered?.name ?? 'The one you chose' });
+  const list = [...S.main.offered];
+  if (chosen && !list.some(a => a.id === chosen)) list.unshift({ id: chosen, name: S.main.name ?? 'The one you chose' });
   return [['', 'The one you used last'], ...list.map(a => [a.id, a.name || 'Untitled'])];
 }
+const offers = guard();
+/** Reads them each time the section opens: a star may have changed. */
 async function offer() {
-  offered = { of: S.account, list: [], name: null };
-  const mine = offered;
-  const { items } = await call('assistants.list', S.account.features?.favorites ? { scope: 'favorites' } : { scope: 'project' }).catch(() => ({ items: [] }));
-  mine.list = items;
-  const chosen = S.settings.assistant;
-  if (chosen && !items.some(a => a.id === chosen)) mine.name = (await call('assistants.get', { id: chosen }).catch(() => null))?.name;
-  redraw();
+  const mine = offers.take();
+  const s = S.main;
+  if (!(await ready()) || !mine()) return;
+  try {
+    const { items } = await call('assistants.list', { scope: starred() ? 'favorites' : 'project' });
+    const chosen = S.settings.assistant;
+    const name = chosen && !items.some(a => a.id === chosen) ? (await call('assistants.get', { id: chosen }).catch(() => null))?.name ?? null : null;
+    if (mine()) Object.assign(s, { offered: items, name, failed: false });
+  } catch {
+    if (mine()) s.failed = true;
+  }
+  if (mine()) redraw();
 }
+const starred = () => S.account.features?.favorites !== false;
 
 function accountRow() {
   const { state, name, role, origin, fault } = S.account;
   const where = origin ? origin.replace(/^https?:\/\//, '') : '';
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
-  if (state === 'trouble') return `<div class="set-line">${icon('alert')}<div class="grow"><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p></div>${btn('Try again', 'account-again')}</div>`;
+  if (state === 'trouble') return `<div class="set-line">${icon('alert')}<div class="grow"><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p></div>${btn('Try again', 'again')}</div>`;
   if (state !== 'in') return `<div class="set-line">${icon('lock')}<div class="grow"><b>${state === 'expired' ? 'Your sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>${signInButton()}</div>`;
   return `<div class="set-line">${face(name, { round: true })}<div class="grow"><b>${esc(name || 'Signed in')}</b><p>${esc([ROLES[role], where].filter(Boolean).join(' · '))}</p></div>${btn('Sign out', 'sign-out', { disabled: busy('sign-in') })}</div>`;
 }
-on('account-again', () => { S.account = { ...S.account, state: 'loading' }; redraw(); return read(); });
 
 /** The plugin's part of Connect's Settings; Connect draws the two notices' switches under it. */
-export const settingsSection = {
-  id: 'main', label: 'Account and chat', settings: [{ key: 'assistant', draw: false }, { key: 'steps', draw: false }, 'notify', 'budget'], settingsAt: 'bottom',
+export const addSettings = () => section('main', {
+  label: 'Account and chat', settings: [{ key: 'assistant', draw: false }, { key: 'steps', draw: false }, 'notify', 'budget'], settingsAt: 'bottom',
   changed: () => loadSettings(),
-  render() {
-    if (S.account.state === 'loading') read();
-    else if (S.account.state === 'in' && offered?.of?.username !== S.account.username) offer();
+  state: () => ({ offered: [], name: null, failed: false }), open: offer, close: () => offers.drop(),
+  view() {
+    const { failed } = S.main;
+    const words = failed ? `${starred() ? 'Your favorites' : 'Your projects’ assistants'} couldn’t be read. ${link('Try again', 'again')}`
+      : starred() ? 'Your favorite assistants are listed here.' : 'Assistants of your projects are listed here.';
     return `<section class="cmx set">
       <div class="panel">${accountRow()}</div>
       <div class="panel">
-        <div class="set-line"><div class="grow"><b>Start a new chat with</b><p>${S.account.features?.favorites === false ? 'Assistants of your projects are listed here.' : 'Your favorite assistants are listed here.'}</p></div>${pick('setting', 'Start a new chat with', choices(), S.settings.assistant, { key: 'assistant' })}</div>
+        <div class="set-line"><div class="grow"><b>Start a new chat with</b><p>${words}</p></div>${pick('setting', 'Start a new chat with', choices(), S.settings.assistant, { key: 'assistant' })}</div>
         <div class="set-line"><div class="grow"><b>What an assistant did before it answered</b><p>The tools it used, in the chat above its answer.</p></div>${pick('setting', 'What an assistant did before it answered', STEPS, S.settings.steps, { key: 'steps' })}</div>
       </div></section>`;
   },
-};
+});

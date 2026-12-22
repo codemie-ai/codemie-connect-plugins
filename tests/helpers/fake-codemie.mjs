@@ -8,6 +8,7 @@
 //   fake.fail('skills.list', 'offline');           // until fake.heal('skills.list')
 //   const held = fake.hold('assistants.get');      // the next call waits for held.release()
 //   fake.screen = false; fake.answer = false;      // off screen; the user says No in Connect's dialog
+//   fake.person = { username: 'oskar.lind' };      // who signs in next, when it is somebody else
 //   const { stream } = await fake.call('chat.send', …); fake.write(stream, 'Hello'); fake.end(stream);
 import assert from 'node:assert/strict';
 import { argProblem, OPS } from './codemie-contract.mjs';
@@ -227,7 +228,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
 
   const answers = {
     'account.get': () => data.account,
-    'account.signIn': () => { Object.assign(data.account, seed(role, 'in', features).account); return data.account; },
+    'account.signIn': () => { Object.assign(data.account, seed(role, 'in', features).account, fake.person); return data.account; },
     'account.signOut': () => { Object.assign(data.account, copy(NOBODY)); return data.account; },
     'projects.search': ({ search }) => data.projects.filter(p => `${p.name} ${p.title}`.toLowerCase().includes(search.toLowerCase())).slice(0, 20),
 
@@ -269,7 +270,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     },
     'chat.next': next,
     'chat.join': ({ chat }) => { const c = chatOf(chat); c.busy = false; return { stream: open(c, c.turns.length - 1) }; },
-    'chat.running': () => [...live].map(([stream, s]) => ({ chat: s.chat, stream, state: s.state })),
+    'chat.running': () => [...live].map(([stream, s]) => ({ chat: s.chat, name: data.chats.find(c => c.id === s.chat)?.name ?? null, stream, state: s.state })),
     'chat.stop': ({ chat }) => { for (const [id, s] of live) if (s.chat === chat && ['running', 'waiting'].includes(s.state)) fake.end(id, 'stopped'); },
     'chat.review': ({ chat }) => goOn(chat, 'running'),
     'chat.deny': ({ chat }) => goOn(chat, 'denied'),
@@ -300,7 +301,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       data.installed.push(installed(`in-${++made}`, { kind: args.id ? 'skill' : 'assistant', id: what.id, name: what.name }));
       return data.installed;
     },
-    'skills.update': ({ key }) => { keyed(key).state = 'ok'; return data.installed; },
+    'skills.update': ({ key }) => { const i = keyed(key); if (i.state === 'missing') throw failure('not_found'); i.state = 'ok'; return data.installed; },
     'skills.remove': ({ key }) => { data.installed.splice(data.installed.indexOf(keyed(key)), 1); return data.installed; },
     'skills.reveal': ({ key }) => { keyed(key); },
 

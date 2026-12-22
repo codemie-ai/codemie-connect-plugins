@@ -64,8 +64,8 @@ export function apply(ctx) {
   let shown = null;
   /** The answers that were told or seen, as `stream state`. */
   let known = [];
-  /** What the widget says beside a chat. */
-  let states = {};
+  /** What the widget says beside a chat, by its id. */
+  let states = new Map();
   let line = Promise.resolve();
   /** One look at a time, in the order they were asked for. */
   const inTurn = f => { const next = line.then(f); line = next.catch(() => {}); return next; };
@@ -80,26 +80,30 @@ export function apply(ctx) {
     }
     const now = [];
     const news = [];
-    const next = {};
-    for (const { chat, stream, state } of running) {
+    const next = new Map();
+    for (const { chat, name, stream, state } of running) {
       const key = `${stream} ${state}`;
       if (state !== 'running') now.push(key);
       const seen = known.includes(key) || chat === shown;
-      if (!seen && ['done', 'waiting', 'error'].includes(state)) news.push({ chat, state });
-      if (state === 'waiting') next[chat] = 'Waits for your OK';
-      else if (state === 'running') next[chat] = 'Answering…';
-      else if (state === 'done' && chat !== shown && (!seen || states[chat] === 'Answer ready')) next[chat] = 'Answer ready';
+      if (!seen && ['done', 'waiting', 'error'].includes(state)) news.push({ chat, name, state });
+      if (state === 'waiting') next.set(chat, 'Waits for your OK');
+      else if (state === 'running') next.set(chat, 'Answering…');
+      else if (state === 'done' && chat !== shown && (!seen || states.get(chat) === 'Answer ready')) next.set(chat, 'Answer ready');
     }
     known = now;
-    const before = JSON.stringify(states);
+    const changed = JSON.stringify([...states]) !== JSON.stringify([...next]);
     states = next;
-    if (before !== JSON.stringify(states) && drawn) ctx.widgets.changed(WIDGET);
+    if (changed && drawn) ctx.widgets.changed(WIDGET);
     if (news.length && setting('notify')) await tell(news);
   }
   async function tell(news) {
-    const names = await call('chat.list').then(list => Object.fromEntries(list.items.map(c => [c.id, c.name])), () => ({}));
+    // A chat the server hadn't named when its answer began may have its name by now.
+    const names = news.every(n => n.name) ? new Map() : await call('chat.list').then(list => new Map(list.items.map(c => [c.id, c.name])), () => new Map());
     const words = { done: 'has its answer', waiting: 'waits for your OK', error: 'stopped with an error' };
-    for (const { chat, state } of news) ctx.notify('CodeMie', `${names[chat] ? `“${cut(names[chat], 100)}”` : 'A chat'} ${words[state]}.`);
+    for (const { chat, name, state } of news) {
+      const known = name || names.get(chat);
+      ctx.notify('CodeMie', `${known ? `“${cut(known, 100)}”` : 'A chat'} ${words[state]}.`);
+    }
   }
 
   // ---------------------------------------------------------------- budgets
@@ -133,14 +137,14 @@ export function apply(ctx) {
   }
 
   // ---------------------------------------------------------------- Today
-  /** What was read last: `{at, state, chats, budget}`. */
+  /** What was read last: `{at, state, chats, budget}`; `at` is when the read ended. */
   let kept = null;
   let drawn = false;
   /** The read under way; a newer one, or another account, takes its place. */
   let reading = null;
   async function read() {
     const mine = reading = {};
-    const next = { at: Date.now(), state: 'offline', chats: null, budget: null };
+    const next = { at: 0, state: 'offline', chats: null, budget: null };
     try {
       const account = await call('account.get');
       next.state = account.state;
@@ -160,7 +164,7 @@ export function apply(ctx) {
     }
     if (mine !== reading) return;
     reading = null;
-    kept = next;
+    kept = { ...next, at: Date.now() };
     ctx.widgets.changed(WIDGET);
   }
 
@@ -179,8 +183,8 @@ export function apply(ctx) {
     if (!kept) return { items: [], empty: 'Getting your chats…' };
     if (onWindows && ['out', 'expired'].includes(kept.state)) return { items: [], empty: 'CodeMie’s pages open on a Mac only for now, and you sign in there.' };
     const chats = (kept.chats ?? []).map(c => ({
-      title: c.name || 'Untitled chat', sub: states[c.id] ?? [c.assistant?.name, day(c.updated)].filter(Boolean).join(' · '),
-      first: ['Waits for your OK', 'Answer ready'].includes(states[c.id]),
+      title: c.name || 'Untitled chat', sub: states.get(c.id) ?? [c.assistant?.name, day(c.updated)].filter(Boolean).join(' · '),
+      first: ['Waits for your OK', 'Answer ready'].includes(states.get(c.id)),
     }));
     const items = [...chats.filter(c => c.first), ...(kept.budget ? [budgetLine(kept.budget)] : []), ...chats.filter(c => !c.first)].map(({ title, sub }) => ({ title, sub }));
     const room = isNumber(fits?.items) && fits.items > 0 ? fits.items : { S: 3, L: 10 }[size] ?? 5;
@@ -212,13 +216,13 @@ export function apply(ctx) {
     if (next === shown) return null;
     if (shown) await look();
     shown = next;
-    if (next) { delete states[next]; await look(); }
+    if (next) { states.delete(next); await look(); }
     return null;
   }));
   /** Somebody signed in or out: what is kept is another person's. */
   ctx.command('account', () => {
     kept = null;
-    states = {};
+    states = new Map();
     reading = null;
     if (drawn) read();
     return null;

@@ -2,7 +2,7 @@
 // Everything about CodeMie goes through `ctx.codemie`; the page has no network of its own.
 import { go, start } from './ui/kit.js';
 import { css } from './ui/style.js';
-import { settingsSection, startAccount } from './ui/account.js';
+import { addSettings, startAccount } from './ui/account.js';
 import { addAssistants, addSkills } from './ui/catalog.js';
 import { addChat } from './ui/chat.js';
 import { addAnalytics } from './ui/analytics.js';
@@ -15,9 +15,9 @@ export function apply(ctx) {
   addAssistants();
   addSkills();
   addAnalytics();
+  addSettings();
   startAccount();
 
-  ctx.settings.section(settingsSection);
   ctx.palette.add({ label: 'New CodeMie chat', keywords: 'ask assistant ai message', run: () => newChat() });
   ctx.palette.add({ label: 'CodeMie assistants', keywords: 'catalogue marketplace', run: () => go('assistants') });
   ctx.palette.add({ label: 'CodeMie skills', keywords: 'install claude code copilot', run: () => go('skills') });

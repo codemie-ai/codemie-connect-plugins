@@ -1,15 +1,15 @@
 // One assistant and one skill, opened: what it does, what it is made of, who sees it, and what the
 // user can do with it. Its state is `S.assistants.one` and `S.skills.one`.
 import {
-  blank, btn, call, compact, copy, count, day, esc, face, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, waiting, busy, ask, closeMenu, toast,
+  ask, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { installButton, placesOf, placeText, stateTag } from './installed.js';
 import { newChat } from './draft.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-/** The most of a file that is drawn. */
-const FILE_MAX = 200_000;
+/** The most of a file or of instructions that is drawn. */
+const LONG_MAX = 200_000;
 const turns = { assistants: guard(), skills: guard() };
 const GONE = { assistants: 'This assistant is gone', skills: 'This skill is gone' };
 const ALL = { assistants: ['All assistants', 'assistants'], skills: ['All skills', 'skills'] };
@@ -21,8 +21,10 @@ export async function openOne(id, route) {
   const s = S[id];
   if (s.one?.id !== which) s.one = { id: which, item: s.list.items.find(x => x.id === which) ?? null, full: false, state: 'loading', fault: null, path: 'SKILL.md', texts: new Map() };
   const { one } = s;
-  if (!ID.test(which)) { Object.assign(one, { state: 'error', fault: { code: 'not_found' } }); return; }
-  Object.assign(one, { state: 'loading', fault: null });
+  const valid = ID.test(which);
+  Object.assign(one, valid ? { state: 'loading', fault: null } : { state: 'error', fault: { code: 'not_found' } });
+  redraw();
+  if (!valid) return;
   try {
     const got = await call(`${id}.get`, { id: which });
     if (mine()) Object.assign(one, { item: got, full: true, state: 'ready' });
@@ -46,6 +48,12 @@ const facts = rows => `<dl class="facts">${rows.filter(([, v]) => v !== null && 
 const known = n => (n === null || n === undefined ? null : compact(n));
 const kits = rows => `<div class="kits">${rows.map(([name, what]) => `<div><b>${esc(name || 'Untitled')}</b>${what ? `<p>${esc(what)}</p>` : ''}</div>`).join('')}</div>`;
 const chips = (id, list) => `<div class="chips">${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
+/** A long text in full view, up to a length that is still drawn at once. */
+const long = text => `<pre class="long" tabindex="0">${esc(text.slice(0, LONG_MAX))}</pre>${text.length > LONG_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
+/** A menu's rows for its page in CodeMie; none when there is no address to open. */
+const inCodeMie = (id, which) => (codemieUrl() ? `${webItem('Open in CodeMie', '', id, which)}${webItem('Edit in CodeMie', 'If you may change it', id, which, 'edit')}
+    ${item('Copy link', 'copy-link', { ic: 'copy', data: { page: id, id: which } })}` : '');
+on('copy-link', el => { closeMenu(); copy(codemieUrl(el.dataset.page, el.dataset.id)); });
 const about = x => panel('What it does', `<p class="prose">${esc(x.about || 'Its author wrote nothing about it.')}</p>`);
 
 /** The page of `S[id].one`: waiting, a failure, or what `draw` makes of it. */
@@ -77,7 +85,7 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
       ${a.variables.length ? note('warn', 'plug', `<b>It uses values of your own.</b> Set them once in CodeMie; Connect never sees them.${kits(a.variables.map(v => [v.key, v.about]))}`) : ''}
       ${about(a)}
       ${a.starters.length ? panel('Start with', `<div class="starters">${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
-      ${a.instructions ? panel('Instructions', `<pre class="long" tabindex="0">${esc(a.instructions.slice(0, FILE_MAX))}</pre>`, btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
+      ${a.instructions ? panel('Instructions', long(a.instructions), btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
     </div><div class="detail-side">
       ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', tools.length ? POLICY[a.policy] : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
     ['Files', a.takesFiles === false ? 'Takes none' : null], ['Categories', a.categories.join(', ')], ['Likes', known(a.likes)], ['People', known(a.users)], ['Copies', known(a.copies)], ['Created', day(a.created)]]))}
@@ -96,7 +104,7 @@ on('assistant-menu', el => {
   const { id } = el.dataset;
   const chosen = S.settings.assistant === id;
   openMenu(el, `${item(chosen ? 'Don’t start new chats with it' : 'Start new chats with it', 'assistant-first', { ic: 'chat', data: { id: chosen ? '' : id } })}
-    ${webItem('Open CodeMie', 'To change or copy it, in your browser')}`, { label: 'More', right: true, width: 270 });
+    ${inCodeMie('assistants', id)}`, { label: 'More', right: true, width: 270 });
 });
 on('assistant-first', async el => {
   closeMenu();
@@ -107,7 +115,7 @@ on('assistant-first', async el => {
 // ---------------------------------------------------------------- a skill
 export const skillDetail = () => detail('skills', (s, full, stale) => {
   const here = placesOf('skill', s.id);
-  const actions = `${star('skills', s)}${codemieUrl() ? more('More', 'skill-menu') : ''}${btn('Use in a chat', 'skill-chat', { ic: 'chat', data: { id: s.id } })}${installButton(s.id, here.length ? 'Install elsewhere…' : 'Install…', 'primary')}`;
+  const actions = `${star('skills', s)}${codemieUrl() ? more('More', 'skill-menu', { data: { id: s.id } }) : ''}${btn('Use in a chat', 'skill-chat', { ic: 'chat', data: { id: s.id } })}${installButton(s.id, here.length ? 'Install elsewhere…' : 'Install…', 'primary')}`;
   const top = `${head(mark('skill', 'l'), s, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(s)}${waiting('Loading the rest…')}</div></div>`;
   const needs = [...s.kits, ...s.mcp];
@@ -136,7 +144,7 @@ function files(s) {
   const body = !got ? waiting('Loading the file…')
     : got.fault ? `<div class="file-note">${icon('alert')}<span>${esc(got.fault.message)}</span>${btn('Try again', 'file-text', { cls: 'sm', data: { path } })}</div>`
       : got.binary ? `<div class="file-note">${icon('file')}<span>This file is not text, so it can’t be shown here.</span></div>`
-        : `<pre class="long" tabindex="0">${esc(got.text.slice(0, FILE_MAX) || 'Empty.')}</pre>${got.text.length > FILE_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
+        : long(got.text || 'Empty.');
   return `<section class="panel files-panel"><div class="panel-head"><h3>${esc(count(list.length, 'file'))}</h3>${got?.text ? btn('Copy', 'copy-file', { ic: 'copy', cls: 'ghost sm' }) : ''}</div><div class="file-rows">${list.map(row).join('')}</div>${body}</section>`;
 }
 on('file-text', async el => {
@@ -152,5 +160,5 @@ on('file-text', async el => {
   redraw();
 });
 on('copy-file', () => { const text = shownFile()?.text; if (text) copy(text); });
-on('skill-menu', el => openMenu(el, webItem('Open CodeMie', 'To change it or give it to an assistant'), { label: 'More', right: true, width: 270 }));
+on('skill-menu', el => openMenu(el, inCodeMie('skills', el.dataset.id), { label: 'More', right: true, width: 270 }));
 on('skill-chat', el => { const { one } = S.skills; newChat({ skills: [{ id: el.dataset.id, name: one?.item?.name || 'Skill' }] }); });

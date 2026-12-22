@@ -11,7 +11,7 @@ import { settle } from './helpers/fake-frame.mjs';
 const PLUGIN = fileURLToPath(new URL('../plugins/codemie/', import.meta.url));
 const manifest = JSON.parse(readFileSync(`${PLUGIN}plugin.json`, 'utf8'));
 
-async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Map(), root = '/Users/mira/Connect/plugins/codemie/store', sources = {} } = {}) {
+async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Map(), root = '/Users/mira/Connect/plugins/codemie/store', sources = {}, now } = {}) {
   const values = { ...Object.fromEntries(manifest.settings.map(s => [s.key, s.default])), ...settings };
   const half = { codemie, store, commands: {}, timers: [], notices: [], widgets: {}, changed: [], reads: [], settings: values };
   const ctx = {
@@ -31,7 +31,7 @@ async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Ma
     log: () => {},
   };
   const source = readFileSync(`${PLUGIN}main.js`, 'utf8').replace(/^export function apply\(/m, 'function apply(');
-  vm.runInContext(`${source}\n;apply`, vm.createContext({}))(ctx);
+  vm.runInContext(`${now ? 'Date.now = now;' : ''}${source}\n;apply`, vm.createContext(now ? { now } : {}))(ctx);
   half.tick = async () => { for (const fn of half.timers) await fn(); await settle(); };
   half.widget = (more = {}) => half.widgets[manifest.widgets[0].id]({ size: 'M', height: 1, fits: { items: 5 }, params: {}, ...more });
   return half;
@@ -111,8 +111,33 @@ test('an answer that waits for the user, one that failed, and a stopped one', as
   assert.equal(half.notices.length, 2, 'the user stopped it');
 });
 
+test('the running answer says its chat’s name; the list is asked only when it has none', async t => {
+  const codemie = fakeCodemie(t);
+  codemie.fail('chat.list', 'offline');
+  const half = await load(t, { codemie, settings: { budget: false } });
+  codemie.end((await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'x' })).stream);
+  await half.tick();
+  assert.deepEqual(half.notices, [['CodeMie', '“Autumn figures” has its answer.']]);
+  assert.equal(codemie.asked('chat.list').length, 0);
+});
+
+test('chats by any id: no name of JavaScript’s own gets in', async t => {
+  const codemie = fakeCodemie(t);
+  for (const id of ['constructor', '__proto__']) codemie.data.chats.push({ ...codemie.data.chats[1], id, name: null });
+  const half = await load(t, { codemie, settings: { budget: false } });
+  const all = { fits: { items: 9 } };
+  assert.deepEqual(Array.from((await drawn(half, all)).items.slice(-2), i => i.sub), ['Tide planner · 19 Dec', 'Tide planner · 19 Dec']);
+  codemie.end((await codemie.call('chat.send', { chat: '__proto__', assistant: 'as-tides', text: 'x' })).stream, 'waiting');
+  codemie.end((await codemie.call('chat.send', { chat: 'constructor', assistant: 'as-tides', text: 'x' })).stream);
+  codemie.fail('chat.list', 'offline');
+  await half.tick();
+  assert.deepEqual(half.notices.map(n => n[1]), ['A chat waits for your OK.', 'A chat has its answer.']);
+  assert.deepEqual(Array.from(half.widget(all).items.slice(0, 2), i => i.sub), ['Answer ready', 'Waits for your OK']);
+});
+
 test('a chat whose name can’t be read is told without one; with the setting off nothing is asked', async t => {
   const codemie = fakeCodemie(t);
+  codemie.data.chats[0].name = null;
   const half = await load(t, { codemie, settings: { budget: false } });
   const { stream } = await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'x' });
   codemie.end(stream);
@@ -255,4 +280,23 @@ test('Today asked twice reads once', async t => {
   await settle();
   assert.equal(codemie.asked('chat.list').length, 1);
   assert.equal(half.changed.length, 1);
+});
+
+test('Today: a read that took over a minute is not started again at once', async t => {
+  const codemie = fakeCodemie(t);
+  let at = 1_000_000;
+  const half = await load(t, { codemie, now: () => at });
+  const held = codemie.hold('chat.list');
+  half.widget();
+  await settle();
+  at += 90_000;
+  held.release();
+  await settle();
+  half.widget();
+  await settle();
+  assert.equal(codemie.asked('chat.list').length, 1);
+  at += 61_000;
+  half.widget();
+  await settle();
+  assert.equal(codemie.asked('chat.list').length, 2, 'a minute later it is');
 });

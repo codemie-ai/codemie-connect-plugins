@@ -12,9 +12,12 @@ export const S = {};
 let ctx = null;
 const pages = new Map();
 const handlers = new Map();
-/** The page on screen, as `{id, route}`; null while Connect shows something else. */
+/** The page on screen, as `{id, route, top}` (`top`: where it is scrolled to); null while Connect
+ *  shows something else. */
 let here = null;
 let moved = false;
+/** The new page's title still has to get the focus: `{had}`, the element that had it before. */
+let title = null;
 const scrolled = new Map();
 const hasPage = () => typeof document !== 'undefined';
 
@@ -22,7 +25,8 @@ const hasPage = () => typeof document !== 'undefined';
 /**
  * A page of the plugin in Connect's sidebar.
  *   label            its name there
- *   state()          its own state at the start, kept in `S[id]`
+ *   state(was)       its own state at the start, kept in `S[id]`; `was`: the one before, when
+ *                    another account signed in
  *   view(route)      its HTML from the state; called at each redraw, so it only reads
  *   open(route)      it came on screen, or its route changed: load what is missing
  *   close()          it left the screen: drop what runs, stop timers
@@ -31,22 +35,26 @@ const hasPage = () => typeof document !== 'undefined';
  *   badge()          a count or a mark beside its name
  */
 export function page(id, def) {
+  ctx.activities.add({ ...drawn(id, def), ...(def.editing ? { editing: def.editing } : {}), ...(def.badge ? { badge: def.badge } : {}) });
+}
+/** A section of the plugin's in Connect's Settings: as `page`, without a route, with Connect's
+ *  own `settings`, `settingsAt` and `changed(key)`. */
+export function section(id, { settings, settingsAt, changed, ...def }) {
+  ctx.settings.section({ ...drawn(id, { ...def, section: true }), settings, settingsAt, changed });
+}
+function drawn(id, def) {
   S[id] = def.state?.() ?? {};
   pages.set(id, def);
-  ctx.activities.add({
-    id, label: def.label, render: () => show(id),
-    after: main => { settled(main); def.after?.(main); },
-    ...(def.editing ? { editing: def.editing } : {}), ...(def.badge ? { badge: def.badge } : {}),
-  });
+  return { id, label: def.label, render: () => show(id), after: main => { settled(main); def.after?.(main); } };
 }
 
 function show(id) {
-  const route = String(ctx.where().route || '');
   const def = pages.get(id);
+  const route = def.section ? '' : String(ctx.where().route || '');
   if (here?.id !== id || here.route !== route) {
     const left = here;
     remember();
-    here = { id, route };
+    here = { id, route, top: 0 };
     moved = true;
     closeMenu();
     if (left && left.id !== id) pages.get(left.id)?.close?.();
@@ -59,7 +67,9 @@ function show(id) {
 export function leave() {
   if (!here) return;
   const left = here;
+  remember();
   here = null;
+  title = null;
   closeMenu();
   pages.get(left.id)?.close?.();
 }
@@ -71,7 +81,7 @@ export function reopen() {
 }
 /** Every page's state as at the start: nothing of one account stays for the next. */
 export function forget() {
-  for (const [id, def] of pages) { def.close?.(); S[id] = def.state?.() ?? {}; }
+  for (const [id, def] of pages) { def.close?.(); S[id] = def.state?.(S[id]) ?? {}; }
   S.draft = null;
 }
 /** Draws the page on screen again, soon; only what differs is changed in it. */
@@ -89,20 +99,29 @@ export function go(route, opts) {
   if (same && !opts?.replace) reopen();
 }
 
-/** Where each page was scrolled to, so “back” finds the place again. */
+/** Where each page was scrolled to, so “back” finds the place again. It is kept while the page
+ *  scrolls: when the page hears that it left, Connect has emptied it already. */
 function remember() {
-  if (hasPage() && here) scrolled.set(`${here.id}/${here.route}`, document.scrollingElement?.scrollTop ?? 0);
+  if (here) scrolled.set(`${here.id}/${here.route}`, here.top);
   if (scrolled.size > 50) scrolled.delete(scrolled.keys().next().value);
 }
 function settled(main) {
   if (menu) {
     if (menu.anchor.isConnected) menu.anchor.setAttribute('aria-expanded', 'true'); else closeMenu();
   }
-  if (!moved || !here || !hasPage()) return;
-  moved = false;
-  if (document.scrollingElement) document.scrollingElement.scrollTop = scrolled.get(`${here.id}/${here.route}`) ?? 0;
-  // The button that led here is gone: the keyboard goes on from the new page's title.
-  if (document.hasFocus() && (document.activeElement === document.body || main.contains(document.activeElement))) main.querySelector('h1[tabindex]')?.focus({ preventScroll: true });
+  if (!here || !hasPage()) return;
+  const now = document.activeElement;
+  if (moved) {
+    moved = false;
+    here.top = scrolled.get(`${here.id}/${here.route}`) ?? 0;
+    if (document.scrollingElement) document.scrollingElement.scrollTop = here.top;
+    // The button that led here is gone: the keyboard goes on from the new page's title.
+    title = document.hasFocus() && !pages.get(here.id).section && (now === document.body || main.contains(now)) ? { had: now } : null;
+  }
+  // The title may come with a later answer; who went on by themselves meanwhile stays there.
+  if (title && now !== document.body && now !== title.had) title = null;
+  const h1 = title && main.querySelector('h1[tabindex]');
+  if (h1) { title = null; h1.focus({ preventScroll: true }); }
 }
 
 // ---------------------------------------------------------------- actions
@@ -119,24 +138,32 @@ export function dispatch(name, el, event) {
 /** Says a failure once; a dialog the user cancelled needs no words. */
 export function told(e) {
   const f = e instanceof Fault ? e : new Fault(e?.code, e?.message);
+  if (f !== e && f.code === 'unknown') report('an action', e);
   if (f.code !== 'cancelled') toast(f.message);
 }
+/** Passes on a failure that has no words of its own. One that came with a code came through
+ *  Connect: only its code is named, since its text may be CodeMie's. */
+const report = (where, e) => console.error('CodeMie plugin:', where, e?.code ? `failed with “${String(e.code).slice(0, 60)}”` : e);
 
 const FIELD = 'select,textarea,input:not([type=button])';
 function listen() {
   ctx.listen('click', event => {
     const el = event.target.closest?.('[data-act]');
-    if (el && !el.matches(FIELD) && !el.disabled) dispatch(el.dataset.act, el, event);
+    if (el && !el.matches(FIELD) && el.getAttribute('aria-disabled') !== 'true') dispatch(el.dataset.act, el, event);
   });
+  // A link in a menu: Connect has its address by now, and its dialog opens over the page.
+  ctx.listenWindow('click', event => { if (menu?.el.contains(event.target) && event.target.closest('a[href]')) closeMenu(); });
   ctx.listen('change', event => { const el = event.target.closest?.('[data-act]'); if (el?.matches(FIELD)) dispatch(el.dataset.act, el, event); });
   ctx.listen('input', event => { const el = event.target.closest?.('[data-input]'); if (el) dispatch(el.dataset.input, el, event); });
   ctx.listen('mousedown', event => { if (menu && !menu.el.contains(event.target) && !menu.anchor.contains(event.target)) closeMenu(); });
-  ctx.listen('keydown', keys, true);
+  // On the window, before Connect's own listener: Escape in a menu is not for the sheet under it.
+  ctx.listenWindow('keydown', keys, true);
+  ctx.listen('scroll', () => { if (here) here.top = document.scrollingElement?.scrollTop ?? 0; });
   ctx.listenWindow('resize', () => closeMenu());
   ctx.listen('visibilitychange', tellShown);
   if (typeof MutationObserver === 'undefined') return;
   // Connect empties a hidden page and tells it nothing else: the frame's `data-view` says so.
-  const watch = new MutationObserver(() => { if (document.body.getAttribute('data-view') !== 'activity') leave(); });
+  const watch = new MutationObserver(() => { if (here && document.body.getAttribute('data-view') !== (pages.get(here.id).section ? 'section' : 'activity')) leave(); });
   watch.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
   ctx.onUnload(() => watch.disconnect());
 }
@@ -175,12 +202,14 @@ const WORDS = {
   cancelled: () => ['Cancelled', 'Nothing was changed.'],
   bad: () => ['Connect didn’t take this request', 'Try again. If it stays, update the plugin and Connect.'],
   server: () => ['CodeMie had a problem', 'The server couldn’t answer. Try again in a moment.'],
-  lost: () => ['The answer got lost', 'Connect started this page again. Try again.'],
+  unknown: () => ['That didn’t work', 'Try again. If it stays, restart Connect.'],
 };
+/** The host half's own codes that the service has another word for. */
+const HOST_CODES = { timeout: 'slow' };
 /** A failure in words: `code`, `title`, `text`, `message` (both), and `detail`, the service's own. */
 export class Fault extends Error {
   constructor(code, detail = '') {
-    const known = Object.hasOwn(WORDS, code) ? code : 'lost';
+    const known = Object.hasOwn(WORDS, code) ? code : Object.hasOwn(HOST_CODES, code) ? HOST_CODES[code] : 'unknown';
     const [title, text] = WORDS[known]();
     super(`${title}. ${text}`);
     Object.assign(this, { code: known, title, text, detail: String(detail ?? '').slice(0, 300) });
@@ -193,6 +222,7 @@ export async function call(op, args = {}) {
     return await ctx.codemie.call(op, args);
   } catch (e) {
     const fault = new Fault(e?.code, e?.message);
+    if (fault.code === 'unknown') report(op, e);
     const state = { signed_out: 'out', expired: 'expired' }[fault.code];
     if (state && S.account.state === 'in') { S.account = { ...S.account, state }; redraw(); }
     throw fault;
@@ -254,11 +284,12 @@ export function sheet(title, body, { foot = '', onClose } = {}) {
 export const closeSheet = () => ctx.ui.closeSheet();
 on('close-sheet', closeSheet);
 
-/** The open menu: `{el, anchor, opts}`. One at a time. */
+/** The open menu: `{el, anchor, right, above, onClose}`. One at a time. */
 let menu = null;
 /** Opens a menu of `html` (rows from `item()`) at the button `anchor`; the same button closes it.
- *  `right` lines it up with the button's right edge, `above` puts it over the button. */
-export function openMenu(anchor, html, { label = 'Menu', width = 240, right = false, above = false, role = 'menu' } = {}) {
+ *  `right` lines it up with the button's right edge, `above` puts it over the button, `onClose`
+ *  hears that it closed. Gives the menu's element, for `paintMenu`. */
+export function openMenu(anchor, html, { label = 'Menu', width = 240, right = false, above = false, role = 'menu', onClose } = {}) {
   const same = menu?.anchor === anchor;
   closeMenu();
   if (same || !hasPage()) return null;
@@ -270,18 +301,19 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
-  menu = { el, anchor, right, above };
+  menu = { el, anchor, right, above, onClose };
   place();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
   return el;
 }
-/** Draws the open menu anew, where it is. */
-export function paintMenu(html) { if (menu) { ctx.ui.patch(menu.el, html); place(); } }
+/** Draws the menu `el` anew, where it is, if it is still the open one. */
+export function paintMenu(el, html) { if (menu && menu.el === el) { ctx.ui.patch(el, html); place(); } }
 export function closeMenu(focus = false) {
   if (!menu) return;
-  const { el, anchor } = menu;
+  const { el, anchor, onClose } = menu;
   menu = null;
+  onClose?.();
   const inside = el.contains(document.activeElement);
   el.remove();
   anchor.removeAttribute('aria-expanded');
@@ -311,6 +343,8 @@ export function start(context) {
   here = null;
   shown = null;
   menu = null;
+  title = null;
+  scrolled.clear();
   listen();
   tellShown();
 }

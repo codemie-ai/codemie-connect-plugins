@@ -26,7 +26,8 @@ test('assistants: the projects’ own first, with who made them and who sees the
   assert.match(read(second), /Only you/);
   assert.match(html, /aria-selected="true"[^>]*data-id="project"|data-id="project"[^>]*aria-selected="true"/);
   assert.match(html, /<input[^>]*type="search"[^>]*aria-label="Search assistants"/);
-  assert.ok(html.includes(`<a class="btn" href="${ORIGIN}/"`), 'a new one is made in CodeMie, in the browser');
+  assert.ok(html.includes(`<a class="btn" href="${ORIGIN}/assistants/new"`), 'a new one is made in CodeMie, in the browser');
+  assert.ok((await frame.show('skills')).includes(`<a class="btn" href="${ORIGIN}/skills/new"`));
 });
 
 test('assistants: tabs, filters and sorting ask the service for what they say', async t => {
@@ -150,6 +151,55 @@ test('assistant details: what it does, what it may do, what it needs', async t =
   assert.deepEqual([S.draft.assistant, S.draft.text, S.draft.send], ['as-ledger', 'What changed this week?', true]);
 });
 
+test('details: open and edit in CodeMie, and copy the link', async t => {
+  const { frame } = await start(t);
+  for (const [page, id, menu] of [['assistants', 'as-ledger', 'assistant-menu'], ['skills', 'sk-digest', 'skill-menu']]) {
+    await frame.show(page, id);
+    for (const [words, address] of [['Open in CodeMie', `${ORIGIN}/${page}/${id}`], ['Edit in CodeMie', `${ORIGIN}/${page}/${id}/edit`]]) {
+      await frame.click(menu);
+      await frame.follow(words);
+      assert.equal(frame.opened.at(-1), address);
+      assert.equal(frame.menu(), '', 'the menu doesn’t wait behind Connect’s dialog');
+    }
+    await frame.click(menu);
+    await frame.click('copy-link');
+    assert.equal(frame.copied.at(-1), `${ORIGIN}/${page}/${id}`);
+    assert.equal(frame.menu(), '');
+  }
+});
+
+test('assistant details: what its card said shows at once', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('assistants');
+  const held = codemie.hold('assistants.get');
+  await frame.click('open', { page: 'assistants', id: 'as-tides' });
+  await settle();
+  assert.match(read(frame.html()), /Tide planner.*Loading the rest/);
+  held.release();
+  await settle();
+  assert.match(read(frame.html()), /Answer in short sentences/);
+});
+
+test('assistant details: where it is on this Mac, without a visit to Skills', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.installed = [installed('in-a', { kind: 'assistant', id: 'as-ledger', name: 'Ledger reader' })];
+  assert.match(read(await frame.show('assistants', 'as-ledger')), /On this Mac Claude Code · all projects/);
+});
+
+test('assistant details: very long instructions are cut, and that is said', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.assistants[0].instructions = 'y'.repeat(300_000);
+  const html = await frame.show('assistants', 'as-ledger');
+  assert.ok(html.length < 250_000);
+  assert.match(read(html), /Only the beginning is shown/);
+});
+
+test('an address no id has is told at once', async t => {
+  const { frame } = await start(t);
+  await frame.show('assistants');
+  assert.match(read(await frame.show('assistants', '../../secret')), /This assistant is gone/);
+});
+
 test('assistant details: gone, not allowed, ids nobody has, and a route opened directly', async t => {
   const { codemie, frame } = await start(t);
   assert.match(read(await frame.show('assistants', 'as-nobody')), /This assistant is gone/);
@@ -190,7 +240,10 @@ test('a server without favorites, a member, a project admin and an admin', async
   const { frame, codemie } = await start(t, { role: 'member' });
   const own = await frame.show('assistants');
   assert.match(own, /data-act="pick-project"/);
+  await frame.click('pick-project', { page: 'assistants' });
+  assert.doesNotMatch(frame.menu(), /Orchard/);
   await frame.click('project', { page: 'assistants', name: 'lantern' });
+  assert.equal(frame.menu(), '');
   assert.deepEqual(codemie.asked('assistants.list').at(-1), { scope: 'project', project: 'lantern', page: 0 });
   assert.match(read(frame.html()), /Lantern/);
   assert.equal(codemie.asked('projects.search').length, 0, 'a member has their own projects only');
@@ -246,6 +299,7 @@ test('skills: cards say what is installed; Install asks Connect', async t => {
   assert.deepEqual(codemie.asked('skills.install'), [{ id: 'sk-knots' }, { id: 'sk-knots' }]);
   assert.match(read(cards(html)[1]), /Install elsewhere/);
   assert.equal(frame.notices.length, 1);
+  await frame.show('assistants', 'as-ledger');
   await frame.click('install-assistant', { id: 'as-ledger' });
   assert.deepEqual(codemie.asked('skills.install').at(-1), { assistant: 'as-ledger' });
 });
@@ -279,7 +333,12 @@ test('on this Mac: the four states, where each went, and what can be done', asyn
   assert.doesNotMatch(html, /data-act="skill-update" data-key="in-ok"/);
   await frame.click('skill-update', { key: 'in-update' });
   assert.equal(codemie.data.installed[2].state, 'ok');
+  await frame.click('installed-menu', { key: 'in-ok' });
   await frame.click('skill-reveal', { key: 'in-ok' });
+  assert.deepEqual(codemie.asked('skills.reveal'), [{ key: 'in-ok' }]);
+  await frame.click('installed-menu', { key: 'in-missing' });
+  assert.match(frame.menu(), /Install again…/);
+  assert.doesNotMatch(frame.menu(), /skill-reveal|skill-update/, 'there is no folder to show or update');
   const left = await frame.click('skill-remove', { key: 'in-missing' });
   assert.doesNotMatch(read(left), /four/);
   codemie.data.installed = [];
@@ -303,6 +362,31 @@ test('on this Mac works offline and signed out', async t => {
   assert.deepEqual(out.codemie.asked('skills.installed').at(-1), {}, 'nothing to check with');
 });
 
+test('on this Mac, with nobody signed in', async t => {
+  const { frame } = await start(t, { state: 'out' });
+  assert.match(await frame.show('skills'), /Sign in to use CodeMie here[\s\S]*data-act="on-this-mac"/);
+  const html = await frame.click('on-this-mac');
+  assert.match(read(html), /meeting-digest/);
+  assert.match(html, /data-act="sign-in"/);
+  await frame.click('tab', { page: 'skills', id: 'project' });
+  assert.match(frame.html(), /Sign in to use CodeMie here/);
+  await frame.click('tab', { page: 'skills', id: 'installed' });
+  assert.match(read(frame.html()), /meeting-digest/, 'both ways');
+  await frame.show('assistants');
+  await frame.click('on-this-mac');
+  await settle();
+  assert.match(read(frame.html()), /meeting-digest/);
+});
+
+test('on this Mac stays open when the user signs out', async t => {
+  const { frame } = await start(t);
+  await frame.show('skills');
+  await frame.click('tab', { page: 'skills', id: 'installed' });
+  await frame.section();
+  await frame.click('sign-out');
+  assert.match(read(await frame.show('skills')), /You are not signed in.*meeting-digest/);
+});
+
 test('on this Mac, asked for on the skills page itself', async t => {
   const { frame } = await start(t, { state: 'expired' });
   assert.match(await frame.show('skills'), /data-act="on-this-mac"/);
@@ -322,6 +406,7 @@ test('a search still waiting when the tab changes is not asked for there', async
 test('a file by any name can be opened', async t => {
   const { codemie, frame } = await start(t);
   codemie.fail('skills.file', 'slow');
+  codemie.data.skills[0].files.push({ path: '__proto__', size: 3, script: false });
   await frame.show('skills', 'sk-digest');
   assert.match(read(await frame.click('file-text', { path: '__proto__' })), /too long/);
 });
@@ -342,8 +427,7 @@ test('skill details: its files, read one at a time', async t => {
   await frame.show('skills', 'sk-lamps');
   html = await frame.click('file-text', { path: 'template.md' });
   assert.match(html, /too long/);
-  await frame.click('copy-file');
-  assert.equal(frame.copied.length, 0, 'nothing to copy yet');
+  assert.doesNotMatch(html, /data-act="copy-file"/, 'nothing to copy yet');
   await frame.click('file-text', { path: 'SKILL.md' });
   await frame.click('copy-file');
   assert.match(frame.copied[0], /# sk-lamps/);

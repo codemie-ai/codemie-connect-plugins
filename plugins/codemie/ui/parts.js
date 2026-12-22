@@ -11,12 +11,14 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 /** `data-…` attributes; a value of null or undefined leaves its attribute out. */
 export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${esc(v)}"`)).join('');
 
+/** A button that is off for now: it keeps the focus (`disabled` would drop it), and kit.js ignores it. */
+const off = disabled => (disabled ? ' aria-disabled="true"' : '');
 /** A button. `ic` goes before its words, `title` says more, `data` are its `data-…` values. */
 export const btn = (label, act, { ic, cls = '', data: d = {}, title, disabled } = {}) =>
-  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${disabled ? ' disabled' : ''}>${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`;
+  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`;
 /** A button that is an icon: `label` is what it says to a screen reader and on hover. `on` makes it a toggle. */
 export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, disabled } = {}) =>
-  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${on === undefined ? '' : ` aria-pressed="${!!on}"`}${disabled ? ' disabled' : ''}>${icon(ic)}</button>`;
+  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${on === undefined ? '' : ` aria-pressed="${!!on}"`}${off(disabled)}>${icon(ic)}</button>`;
 /** An icon button that opens a menu. */
 export const more = (label, act, opts = {}) => ibtn('dots', label, act, opts).replace(' title=', ' aria-haspopup="menu" title=');
 /** Words that act like a link inside the plugin. */

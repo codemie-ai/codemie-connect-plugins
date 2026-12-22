@@ -77,6 +77,7 @@ function open(id) {
     }
     if (!mine() || S[id] !== s) return;
     if (id === 'skills') loadInstalled({ check: !route && s.tab === 'installed' });
+    else if (route && !S.skills.installed.items) loadInstalled();
     if (route) { openOne(id, route); return; }
     closeOne(id);
     if (s.tab === 'installed') return;
@@ -135,13 +136,14 @@ function listPage(id) {
   const s = S[id];
   const words = WORDS[id];
   const mac = s.tab === 'installed';
-  const top = heading(words.title, words.intro, webLink(words.add, 'Opens CodeMie in your browser'));
+  const top = heading(words.title, words.intro, webLink(words.add, 'Opens CodeMie in your browser', id, 'new'));
   const all = [['project', 'My projects'], ['marketplace', 'Marketplace'], ...(S.account.features?.favorites === false ? [] : [['favorites', 'Favorites']]), ...(id === 'skills' ? [['installed', 'On this Mac']] : [])]
     .map(([tab, label]) => [tab, label, tab === 'installed' ? S.skills.installed.items?.length : tab === s.tab ? s.list.total : null]);
   const bar = tabs('tab', words.title, all, s.tab, { page: id });
   const closed = gate();
   if (mac) return frame(`${top}${bar}${installedTab()}`);
-  if (closed) return frame(`${top}${closed}`);
+  // What is on this Mac stays in reach with nobody signed in.
+  if (closed) return frame(`${top}${id === 'skills' ? bar : ''}${closed}`);
   return frame(`${top}${bar}
     <div class="filters">${search('find', words.find, s.q, { page: id })}
       ${s.tab === 'marketplace' ? '' : projectButton(id, s.project)}
@@ -154,7 +156,9 @@ const view = (id, detail) => route => (route ? frame(gate() || detail()) : listP
 
 export const addAssistants = () => page('assistants', { label: 'Assistants', state: fresh, view: view('assistants', assistantDetail), open: open('assistants'), close: close('assistants') });
 export const addSkills = () => page('skills', {
-  label: 'Skills', state: () => ({ ...fresh(), installed: { items: null, state: 'idle', fault: null } }), view: view('skills', skillDetail), open: open('skills'), close: close('skills'),
+  label: 'Skills', view: view('skills', skillDetail), open: open('skills'), close: close('skills'),
+  // “On this Mac” is the computer's, whoever signs in or out.
+  state: was => ({ ...fresh(), tab: was?.tab === 'installed' ? 'installed' : 'project', installed: { items: null, state: 'idle', fault: null } }),
 });
 
 // ---------------------------------------------------------------- what a click does
