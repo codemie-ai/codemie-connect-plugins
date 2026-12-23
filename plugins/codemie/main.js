@@ -115,17 +115,18 @@ export function apply(ctx) {
   }
 
   // ---------------------------------------------------------------- the account and its budgets
-  const whoIs = ({ origin, username, name }) => `${origin} ${username ?? name}`;
+  /** Only a user name says who somebody is; null without one. */
+  const whoIs = ({ origin, username }) => (username ? `${origin} ${username}` : null);
   /** Which budgets were told, and to whom, from the store's text; one that can't be read tells again once. */
   function toldIn(text) {
     try { const { who, budgets } = JSON.parse(text ?? '{}'); return { who, budgets: budgets ?? {} }; } catch { return { budgets: {} }; }
   }
   /** The account as it is now. The told budgets name people and projects: they go once nobody, or
-   *  somebody else, is signed in. */
+   *  somebody else, is signed in, or somebody who can't be told from others. */
   async function account() {
     const now = await call('account.get');
     const text = ctx.store.read(TOLD);
-    if (text !== null && (now.state === 'out' || (now.state === 'in' && toldIn(text).who !== whoIs(now)))) ctx.store.remove(TOLD);
+    if (text !== null && (now.state === 'out' || (now.state === 'in' && (!whoIs(now) || toldIn(text).who !== whoIs(now))))) ctx.store.remove(TOLD);
     return now;
   }
   async function watchBudgets() {
@@ -134,8 +135,9 @@ export function apply(ctx) {
     let past;
     try {
       const now = await account();
-      if (now.state !== 'in') return;
       who = whoIs(now);
+      // Without a user name nobody knows whose budgets were told already: silence, and not a notice each time.
+      if (now.state !== 'in' || !who) return;
       past = budgetsOf(await call('analytics.get', { report: 'budgets' }), now).filter(b => b.percent !== null && b.percent >= TOLD_AT);
     } catch {
       return;

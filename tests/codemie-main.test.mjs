@@ -205,6 +205,18 @@ test('which budgets were told is kept for the one who is signed in, and for nobo
     await settle();
     assert.deepEqual([...store], [], JSON.stringify(other));
   }
+  // Somebody the server gives no user name for may be anybody: nothing is kept for them, and nothing told.
+  for (const name of ['Mira Holt', null]) {
+    store = await told();
+    const { half } = await begin(store, a => Object.assign(a, { username: null, name }));
+    await half.commands.account({});
+    await settle();
+    assert.deepEqual([...store], [], String(name));
+    rows.push(budget('harbor', 900, 1000));
+    for (let i = 0; i < 3; i += 1) await half.tick();
+    rows.pop();
+    assert.deepEqual([[...store], half.notices], [[], []]);
+  }
   // An ended session is still theirs, and so is an account that can't be read.
   store = await told();
   await (await begin(store, a => Object.assign(a, { state: 'expired' }))).half.tick();

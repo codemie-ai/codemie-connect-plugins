@@ -70,6 +70,49 @@ test('somebody else whose server knows only their name: nothing of the first sta
   assert.equal(S.assistants.q, '');
 });
 
+test('somebody whose server tells no user name is never taken for the one before: nothing stays, whatever is told of either', async t => {
+  const NONE = { username: null, name: null };
+  const ways = {
+    'neither has names': [NONE, NONE], 'only the second has none': [{}, NONE], 'the same name': [{ name: 'Mira Holt' }, { username: null, name: 'Mira Holt' }],
+    'the same name, and never a user name': [{ username: null, name: 'Mira Holt' }, { username: null, name: 'Mira Holt' }], 'only the first has none': [NONE, { username: 'oskar.lind', name: 'Oskar Lind' }],
+    'an empty one': [{ username: '', name: '' }, { username: '', name: '' }],
+  };
+  // The second one signs in here, or in another window of Connect.
+  for (const [name, [first, second]] of Object.entries(ways)) {
+    for (const isHere of [true, false]) {
+      const codemie = fakeCodemie(t);
+      Object.assign(codemie.data.account, first);
+      const frame = await openFrame(t, { codemie });
+      await frame.show('chat', 'new');
+      await frame.write('a secret of the first person');
+      codemie.data.account.state = 'expired';
+      await frame.hide();
+      await frame.show('chat', 'ch-1');
+      codemie.data.chats = codemie.data.chats.slice(1);
+      codemie.person = second;
+      if (isHere) await frame.click('sign-in'); else Object.assign(codemie.data.account, second, { state: 'in' });
+      const heard = frame.hosted.filter(h => h.name === 'account').length;
+      await frame.show('chat', 'ch-2');
+      await frame.show('chat', 'new');
+      assert.doesNotMatch(frame.main.innerHTML, /secret|Autumn/, `${name}, ${isHere ? 'here' : 'elsewhere'}`);
+      assert.equal(frame.doc.querySelector('.composer textarea').value, '', name);
+      if (!isHere) assert.equal(frame.hosted.filter(h => h.name === 'account').length, heard + 1, 'the host half hears of it');
+    }
+  }
+});
+
+test('while a sign-in without a user name has ended, what is here stays readable', async t => {
+  const { codemie, frame } = await start(t);
+  Object.assign(codemie.data.account, { username: null, name: null });
+  await frame.show('chat', 'ch-1');
+  await frame.write('half a thought');
+  codemie.data.account.state = 'expired';
+  await frame.click('answer-again');
+  await frame.show('chat', 'ch-1');
+  assert.equal(frame.doc.querySelector('.composer textarea').value, 'half a thought');
+  assert.match(read(frame.html()), /Your CodeMie sign-in has ended\. What you typed is kept/);
+});
+
 test('the host half hears of every change of the account, whoever finds it, and once', async t => {
   const { codemie, frame } = await start(t);
   const heard = () => frame.hosted.filter(h => h.name === 'account').length;

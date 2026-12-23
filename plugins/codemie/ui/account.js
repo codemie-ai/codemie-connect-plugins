@@ -10,7 +10,8 @@ const FRESH = 60_000;
 const reads = guard();
 let asked = null;
 let checked = 0;
-/** Whose data the pages hold: `{origin, person}`, or null for nobody's. */
+/** Whose data the pages hold: `{origin, person}`, `person` being a user name or, where the server gives none,
+ *  null; or null for nobody's. */
 let owner = null;
 /** The account as the host half knows it, in one line; null before the first answer. */
 let heard = null;
@@ -49,18 +50,21 @@ function read() {
 /** The account as Connect told it. Of another account nothing stays, and the page on screen opens
  *  again; true when that happened. `byUser`: the user just answered Connect's dialog. */
 function take(account, byUser = false) {
-  const { state, origin, username, name } = account;
-  // A name is one server's own. An ended session may come without one: the same person's, then.
-  const person = username ?? (state === 'in' ? name : null);
-  const other = owner !== null && (state === 'out' || origin !== owner.origin || (person ?? owner.person) !== owner.person);
+  const { state, origin, username } = account;
+  // Only a user name says who somebody is, and it is one server's own. Who signs in without one may be
+  // anybody, so they are never taken for the one before. An ended session may come without one: the same
+  // person's, then.
+  const person = username || null;
+  const isSame = () => origin === owner.origin && (state === 'in' ? person !== null && person === owner.person : person === null || person === owner.person);
+  const other = owner !== null && (state === 'out' || !isSame());
   if (other) { forget(); owner = null; }
-  if (state !== 'out' && person) owner = { origin, person };
+  if (state === 'in' || (state !== 'out' && person)) owner = { origin, person };
   if (S.account.state === 'in' && state !== 'in') signInEnded();
   S.account = account;
   checked = Date.now();
   // The host half reads the account itself at the start; what changes later it hears from here.
   const now = JSON.stringify([state, origin, owner?.person]);
-  if (byUser || (heard !== null && heard !== now)) ask('account').catch(() => {});
+  if (byUser || (heard !== null && (other || heard !== now))) ask('account').catch(() => {});
   heard = now;
   if (other) reopen(); else redraw();
   return other;
