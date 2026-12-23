@@ -53,7 +53,7 @@ const long = text => `<pre class="long" tabindex="0">${esc(text.slice(0, LONG_MA
 /** A menu's rows for its page in CodeMie; none when there is no address to open. An assistant that is
  *  reached over A2A has a form of its own there. */
 const inCodeMie = (id, which, type) => (codemieUrl() ? `${webItem('Open in CodeMie', '', id, which)}
-    ${webItem('Edit in CodeMie', 'If you may change it', id, ...(type === 'a2a' ? ['remote'] : []), which, 'edit')}
+    ${webItem('Edit in CodeMie', 'If you may change it', id, ...(type === 'A2A' ? ['remote'] : []), which, 'edit')}
     ${item('Copy link', 'copy-link', { ic: 'copy', data: { page: id, id: which } })}` : '');
 on('copy-link', el => { closeMenu(); copy(codemieUrl(el.dataset.page, el.dataset.id)); });
 const about = x => panel('What it does', `<p class="prose">${esc(x.about || 'Its author wrote nothing about it.')}</p>`);

@@ -154,7 +154,7 @@ test('assistant details: one without tools of its own may still run some, and sa
   const plain = await says({});
   assert.match(plain, /Tools None listed\./);
   assert.doesNotMatch(plain, /Asks before|without asking|only reads/, 'nothing that could ask');
-  const outside = await says({ type: 'a2a' });
+  const outside = await says({ type: 'A2A' });
   assert.match(outside, /Tools It runs outside CodeMie\. Its tools aren’t known here and run without asking\./);
   assert.match(outside, /Tools Uses its tools without asking/, 'and in the overview');
   for (const more of [{ skills: [{ id: 'sk-digest', name: 'meeting-digest' }] }, { helpers: [{ id: 'as-ledger', name: 'Ledger reader' }] }]) {
@@ -196,7 +196,7 @@ test('details: open and edit in CodeMie, and copy the link', async t => {
 
 test('details: one that runs outside CodeMie over A2A has a form of its own there', async t => {
   const { codemie, frame } = await start(t);
-  codemie.data.assistants[1].type = 'a2a';
+  codemie.data.assistants[1].type = 'A2A';
   await frame.show('assistants', 'as-tides');
   for (const [words, address] of [['Open in CodeMie', 'as-tides'], ['Edit in CodeMie', 'remote/as-tides/edit']]) {
     await frame.click('assistant-menu');

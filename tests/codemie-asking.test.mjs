@@ -214,7 +214,7 @@ test('a chat that was told to ask is deleted under a message before it was read 
 const LESS = [
   ['fixed “never”', fixed('auto'), 'Tools of Tide planner run without asking, and that can’t be changed here.'],
   ['fixed “changes”', fixed('smart'), 'Tools of Tide planner ask before changes only, and that can’t be changed here.'],
-  ['outside', f => { f.data.assistants[1].type = 'a2a'; }, 'Tide planner runs outside CodeMie: its tools run without asking.'],
+  ['outside', f => { f.data.assistants[1].type = 'A2A'; }, 'Tide planner runs outside CodeMie: its tools run without asking.'],
   ['its model', f => { free(f); f.data.assistants[1].model = 'Deep model'; }, '“Ask before every tool” can’t be kept with Deep model: its tools run without asking.'],
 ];
 test('an assistant that asks less, in a chat that asks: one line under the box as soon as it is the one who answers, and the same in the panel', async t => {
