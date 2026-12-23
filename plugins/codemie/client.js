@@ -3,6 +3,7 @@
 import { go, start } from './ui/kit.js';
 import { css } from './ui/style.js';
 import { chatCss } from './ui/chat-style.js';
+import { analyticsCss } from './ui/analytics-style.js';
 import { addSettings, startAccount } from './ui/account.js';
 import { addAssistants, addSkills } from './ui/catalog.js';
 import { addChat } from './ui/chat.js';
@@ -12,6 +13,7 @@ import { newChat, notesOf } from './ui/draft.js';
 export function apply(ctx) {
   ctx.ui.style(css);
   ctx.ui.style(chatCss);
+  ctx.ui.style(analyticsCss);
   start(ctx);
   addChat();
   addAssistants();

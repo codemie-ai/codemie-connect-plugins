@@ -19,6 +19,9 @@ const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const maybe = is => Object.assign(v => v === undefined || v === null || is(v), { optional: true });
 /** `null` means “not attributed” here, so it is a value of its own. */
 const named = Object.assign(v => v === undefined || v === null || words(v), { optional: true });
+/** One of several names in a value: the server parts them at commas. */
+const oneName = v => words(v) && !v.includes(',');
+const listed = Object.assign(v => v === undefined || v === null || oneName(v), { optional: true });
 
 const PERIODS = ['last_24_hours', 'last_7_days', 'last_30_days', 'last_60_days', 'last_year'];
 const page = maybe(count);
@@ -29,23 +32,24 @@ export const REPORTS = {
   'assistants.top': { page }, mcp: { page }, 'savings.routing': {}, 'savings.tokens': {},
   'cli.agents': { page }, 'cli.depth': { page }, 'cli.tools': { page }, 'cli.weekdays': { page }, 'cli.hours': { page },
   'cli.people': { by: oneOf('country', 'city', 'job-title', 'primary-skill') },
-  'ai.overview': { page }, 'ai.people': { page }, 'ai.projects': { page, search: maybe(text) }, 'ai.tools': { page },
-  'ai.activity': { page, zone: maybe(words) }, 'ai.efficiency': { page },
-  'ai.repositories': { page, search: maybe(text), project: named },
-  'ai.branches': { page, repository: v => v === null || words(v), project: named },
+  'ai.overview': {}, 'ai.people': { page }, 'ai.projects': { page, search: maybe(text) }, 'ai.tools': {},
+  'ai.activity': { zone: maybe(words) }, 'ai.efficiency': {},
+  'ai.repositories': { page, search: maybe(text), project: listed },
+  'ai.branches': { page, repository: words, project: listed },
   'ai.sessions': {
-    page, search: maybe(text), project: named, repository: named, branch: named, framework: maybe(words),
+    page, search: maybe(text), project: listed, repository: listed, branch: named, framework: maybe(words),
     sort: maybe(oneOf('recent', 'cost', 'context')),
   },
-  'ai.frameworks': { filters: false }, 'ai.session': { session: words },
+  'ai.frameworks': { filters: false }, 'ai.session': { session: isId },
 };
 
 function filterProblem(f) {
   if (!isObject(f)) return '“filters” is missing';
   const wrong = shapeProblem(f, {
-    period: maybe(oneOf(...PERIODS)), from: maybe(day), to: maybe(day), projects: maybe(listOf(words)), people: maybe(listOf(isId)),
+    period: maybe(oneOf(...PERIODS)), from: maybe(day), to: maybe(day), projects: maybe(listOf(oneName, 200)), people: maybe(listOf(oneName, 200)),
   });
   if (wrong) return `filters: ${wrong}`;
+  if (f.from && f.to && f.from > f.to) return 'filters: “from” is after “to”';
   return f.period && (f.from || f.to) ? 'filters: a period or dates, never both' : '';
 }
 
@@ -55,6 +59,7 @@ function reportProblem(args) {
   const { filters, ...takes } = extra;
   const shape = { report: words, refresh: maybe(bool), ...takes };
   if (filters === false) return shapeProblem(args, shape);
+  if (args.branch === null && !words(args.repository)) return 'a “branch” of null needs a “repository”';
   return filterProblem(args.filters) || shapeProblem(args, { ...shape, filters: () => true });
 }
 

@@ -113,7 +113,8 @@ function seed(role, state, features) {
     files: [{ file: 'ZmlsZS0x', name: 'figures.csv', type: 'text/csv', picture: false }],
     picture: 'data:image/png;base64,iVBORw0KGgo=',
     people: [{ id: 'user-2', name: 'Dana Ruiz', email: 'dana@example.com' }],
-    /** What `analytics.get` answers, by report: `{data, meta, page}`. Others give an empty table. */
+    /** What `analytics.get` answers, by report: `{data, meta, page}`, or a function of the call's
+     *  arguments that gives it (or throws). Others give an empty table. */
     reports: {
       budgets: { data: { columns: [], rows: [budget('mira.holt', 41.2, 150), budget('mira.holt (cli)', 10, 50), budget('harbor', 300, 1000, { is_shared_limit: true })] }, meta: {}, page: null },
       summary: { data: { metrics: [{ id: 'total_money_spent', label: 'Money spent', type: 'number', format: 'currency', value: 51.2 }] }, meta: {}, page: null },
@@ -362,7 +363,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'skills.remove': ({ key }) => { data.installed.splice(data.installed.indexOf(keyed(key)), 1); return data.installed; },
     'skills.reveal': ({ key }) => { keyed(key); },
 
-    'analytics.get': ({ report }) => data.reports[report] ?? { data: { columns: [], rows: [] }, meta: {}, page: null },
+    'analytics.get': args => (typeof data.reports[args.report] === 'function' ? data.reports[args.report](args) : data.reports[args.report]) ?? { data: { columns: [], rows: [] }, meta: {}, page: null },
     'analytics.people': ({ search }) => data.people.filter(p => `${p.name} ${p.email}`.toLowerCase().includes(search.toLowerCase())),
   };
   const keyed = key => data.installed.find(i => i.key === key) ?? (() => { throw failure('not_found'); })();

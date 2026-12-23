@@ -280,7 +280,7 @@ test('another account, seen when a page opens: nothing of the first stays, and t
 });
 
 test('chat and analytics opened first: the account is read there too', async t => {
-  for (const [id, shown] of [['chat', /data-input="draft"/], ['analytics', /next version/]]) {
+  for (const [id, shown] of [['chat', /data-input="draft"/], ['analytics', /data-act="an-period"/]]) {
     assert.match(await (await openFrame(t, { codemie: fakeCodemie(t) })).show(id), shown, id);
     const frame = await openFrame(t, { codemie: fakeCodemie(t, { state: 'out' }) });
     assert.match(await frame.show(id), /data-act="sign-in"/, id);
@@ -317,9 +317,8 @@ test('⌘K, a meeting’s menu and the pages: what the plugin adds to Connect', 
   for (const item of frame.palette) item.run();
   assert.deepEqual(frame.went, ['chat/new', 'assistants', 'skills', 'analytics']);
   for (const id of ['chat', 'assistants', 'skills', 'analytics']) assert.match(await frame.show(id), /<h1/, id);
-  assert.match(await frame.show('analytics'), /next version/, 'a placeholder until its own change');
-  assert.equal(frame.styles.length, 2);
-  assert.ok(frame.styles.every(css => css.includes('.cmx')), 'the base styles and the chat’s');
+  assert.equal(frame.styles.length, 3);
+  assert.ok(frame.styles.every(css => css.includes('.cmx')), 'the base styles, the chat’s and the analytics’');
 });
 
 test('Ask CodeMie: a new chat with the meeting’s notes as a file', async t => {
