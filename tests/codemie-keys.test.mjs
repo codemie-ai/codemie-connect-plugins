@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { btn, call, item, on, openMenu, page, paintMenu, sheet } from '../plugins/codemie/ui/kit.js';
 import { assistant, fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 const start = async t => { const codemie = fakeCodemie(t); return { codemie, frame: await openFrame(t, { codemie }) }; };
 
@@ -47,7 +48,7 @@ test('who went on by themselves while the page loads keeps their place', async t
   held.release();
   await settle();
   assert.match(frame.html(), /meeting-digest/);
-  assert.ok(frame.doc.activeElement === elsewhere);
+  same(frame.doc.activeElement, elsewhere);
 });
 
 test('Escape in a menu closes that, not the sheet under it', async t => {
@@ -62,9 +63,9 @@ test('Escape in a menu closes that, not the sheet under it', async t => {
   await frame.key('Escape');
   assert.equal(frame.menu(), '');
   assert.ok(frame.sheet, 'the sheet is still open');
-  assert.ok(frame.doc.activeElement === frame.find('test-menu'));
+  same(frame.doc.activeElement, frame.find('test-menu'));
   await frame.key('Escape');
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
 });
 
 test('a menu that closed is not drawn in the next one', async t => {
@@ -89,13 +90,13 @@ test('the arrow keys go through a menu’s rows and a page’s tabs', async t =>
   await frame.key('ArrowDown');
   assert.ok(frame.doc.activeElement !== first);
   await frame.key('ArrowUp');
-  assert.ok(frame.doc.activeElement === first);
+  same(frame.doc.activeElement, first);
   await frame.key('Escape');
   await frame.show('assistants');
   frame.find('tab', { id: 'project' }).focus();
   await frame.key('ArrowRight');
   assert.equal(codemie.asked('assistants.list').at(-1).scope, 'marketplace');
-  assert.ok(frame.doc.activeElement === frame.find('tab', { id: 'marketplace' }));
+  same(frame.doc.activeElement, frame.find('tab', { id: 'marketplace' }));
 });
 
 test('a button that waits keeps the focus and answers nothing', async t => {
@@ -104,14 +105,14 @@ test('a button that waits keeps the focus and answers nothing', async t => {
   const held = codemie.hold('skills.install');
   await frame.click('install');
   const button = frame.find('install');
-  assert.ok(frame.doc.activeElement === button);
+  same(frame.doc.activeElement, button);
   assert.equal(button.getAttribute('aria-disabled'), 'true');
   await frame.click('install');
   assert.equal(codemie.asked('skills.install').length, 1);
   held.release();
   await settle();
   assert.equal(frame.find('install').hasAttribute('aria-disabled'), false);
-  assert.ok(frame.doc.activeElement === button);
+  same(frame.doc.activeElement, button);
 });
 
 test('Show more, pressed again while it loads, asks once', async t => {

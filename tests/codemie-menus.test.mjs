@@ -10,6 +10,7 @@ import { open as openChat } from './helpers/chat-page.mjs';
 import { installed } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 import { again, at, cards, chats, enter, start } from './helpers/keyboard.mjs';
+import { same } from './helpers/same.mjs';
 
 /** A button of the panel “Chat settings”; the message box has some of the same. */
 const inPanel = (frame, kind) => frame.doc.querySelector(`.config [data-act=open-picker][data-kind=${kind}]`);
@@ -34,7 +35,7 @@ for (const [kind, act, ids, list] of [['source', 'pick-source', ['src-0', 'src-1
     }
     assert.deepEqual(picksOf()[list].map(x => x.id), ids);
     await frame.key('Escape');
-    assert.ok(frame.doc.activeElement === inPanel(frame, kind), 'and Escape puts the keyboard there');
+    same(frame.doc.activeElement, inPanel(frame, kind), 'and Escape puts the keyboard there');
   });
 
   test(`Chat settings: “Remove” of a ${kind} leaves the keyboard where a second Return removes nothing`, async t => {
@@ -47,7 +48,7 @@ for (const [kind, act, ids, list] of [['source', 'pick-source', ['src-0', 'src-1
       frame.doc.querySelector('.config .chosen button').focus();
       await enter(frame);
       assert.equal(picksOf()[list].length, left);
-      assert.ok(frame.doc.activeElement === inPanel(frame, kind), `${left} left`);
+      same(frame.doc.activeElement, inPanel(frame, kind), `${left} left`);
       assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true, 'nor does a Return that is held down open the menu');
     }
   });
@@ -83,7 +84,7 @@ test('what takes the keyboard outside of a list doesn’t scroll the page', asyn
   frame.find('more').focus();
   await enter(frame);
   assert.equal(at(frame), 'Helper 24');
-  assert.deepEqual(frame.doc.brought, []);
+  assert.equal(frame.doc.brought.length, 0);
 });
 
 test('buttons that differ only by their kind: a menu goes along with its own, or closes', async t => {

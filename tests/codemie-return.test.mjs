@@ -8,6 +8,7 @@ import { settle } from './helpers/fake-frame.mjs';
 import { analytics, wait, words } from './helpers/analytics-page.mjs';
 import { open as openChat, send } from './helpers/chat-page.mjs';
 import { at, cards, press, start } from './helpers/keyboard.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- Return in a menu's search
 /** Each menu with a search: how it opens, what it finds for whom, and what is chosen. */
@@ -175,7 +176,7 @@ test('Return held down does one thing: the button under the closed menu isn’t 
   await settle();
   const first = await frame.key('Enter');
   assert.deepEqual([frame.menu(), S.assistants.project, first.defaultPrevented], ['', 'orchard', true]);
-  assert.equal(frame.doc.activeElement, frame.find('pick-project'));
+  same(frame.doc.activeElement, frame.find('pick-project'));
   assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true, 'still held');
   assert.equal((await frame.key('Enter')).defaultPrevented, false, 'pressed anew');
   assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, false, 'no menu began this one');

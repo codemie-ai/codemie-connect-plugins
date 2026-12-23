@@ -8,6 +8,7 @@ import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { analytics, asked, drawn, last, part, plain, wait, words } from './helpers/analytics-page.mjs';
 import { ai, kpis, metrics, overview, place, places, refuse, reports, session, session1, sessions, table } from './helpers/codemie-reports.mjs';
+import { same } from './helpers/same.mjs';
 
 process.env.TZ = 'UTC';
 const figures = () => import('../plugins/codemie/ui/figures.js');
@@ -379,13 +380,13 @@ test('a chart has text for each value, by mouse, by keyboard and as a table, and
   frame.doc.fire('mouseover', marks[2]);
   assert.match(words(frame.doc.querySelector('.an-tip').innerHTML), /\$1\.25 Assistants \$4\.80 Coding agents/);
   frame.doc.fire('mouseout', marks[2]);
-  assert.equal(frame.doc.querySelector('.an-tip'), null);
+  same(frame.doc.querySelector('.an-tip'), null);
   marks[0].focus();
   frame.doc.fire('focusin', marks[0]);
   frame.doc.fire('keydown', marks[0], { key: 'ArrowRight' });
-  assert.equal(frame.doc.activeElement, marks[1]);
+  same(frame.doc.activeElement, marks[1]);
   frame.doc.fire('keydown', marks[1], { key: 'End' });
-  assert.equal(frame.doc.activeElement, marks[7]);
+  same(frame.doc.activeElement, marks[7]);
   await settle();
   assert.equal(frame.draws, draws);
   assert.match(frame.html(), /Assistants[\s\S]*Coding agents[\s\S]*Other/, 'a legend for more than one series');

@@ -6,6 +6,7 @@ import { take, unheard } from '../plugins/codemie/ui/stream.js';
 import { last, news, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- the state of a stream
 test('a stream: text is put in at “from”, counted as a string counts it', () => {
@@ -54,14 +55,14 @@ test('an answer arrives: only its article is drawn, once a frame, and it is kept
   await settle();
   assert.equal(frame.draws, draws, 'the page isn’t drawn again for a token');
   assert.match(frame.main.querySelector('#cm-a-1').innerHTML, /<p>Colder\.<\/p>.*Much colder than autumn\./s);
-  assert.equal(frame.main.querySelector('#cm-a-1 .md p'), block, 'a finished block stays the element it is');
+  same(frame.main.querySelector('#cm-a-1 .md p'), block, 'a finished block stays the element it is');
   fake.write(stream, '\n\nAnd wetter.\n\nSo');
   await settle();
   assert.deepEqual(frame.main.querySelectorAll('#cm-a-1 .md p').map(p => p.textContent), ['Colder.', 'Much colder than autumn.', 'And wetter.', 'So'], 'each block once, as it is finished');
   fake.end(stream);
   const html = await settle().then(() => frame.html());
   assert.match(html, /cm-a-1.*Much colder than autumn\./s);
-  assert.ok(frame.main.querySelector('#cm-a-0') === first);
+  same(frame.main.querySelector('#cm-a-0'), first);
   assert.equal(fake.waiting(stream), 0, 'nobody asks for an answer that ended');
   assert.doesNotMatch(html, /aria-busy="true"/);
 });

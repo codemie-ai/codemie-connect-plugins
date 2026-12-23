@@ -9,6 +9,7 @@ import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { analytics, wait, words } from './helpers/analytics-page.mjs';
 import { open as openChat } from './helpers/chat-page.mjs';
 import { again, at, away, cards, chats, point, press, start } from './helpers/keyboard.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- who moved on
 test('“Show more” takes the keyboard from nobody who moved on', async t => {
@@ -222,7 +223,7 @@ test('a wide table can be scrolled with the keyboard, and says what it is', asyn
     assert.deepEqual(['tabindex', 'role', 'aria-label'].map(k => wrap.getAttribute(k)), ['0', 'group', label]);
     wrap.focus();
     await again();
-    assert.ok(frame.doc.activeElement === wrap, 'and keeps the keyboard');
+    same(frame.doc.activeElement, wrap, 'and keeps the keyboard');
     assert.equal((await frame.key('ArrowRight')).defaultPrevented, false, 'the arrows are the browser’s');
   }
 });
@@ -301,7 +302,7 @@ test('the list of chats takes the keyboard from no other window, and has it righ
   await refreshChats();
   await settle();
   assert.equal(had.dataset.id, 'ch-1', 'another row has its place');
-  assert.ok(frame.doc.activeElement === had);
+  same(frame.doc.activeElement, had);
   frame.doc.hasFocus = () => true;
   frame.doc.fire('focus');
   assert.equal(frame.doc.activeElement.dataset.id, 'ch-2', 'before the first key');

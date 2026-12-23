@@ -5,6 +5,7 @@ import test from 'node:test';
 import { boxOf, HOSTILE, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- one chat after the other
 test('chats opened quickly one after the other: only the last one is on screen', async t => {
@@ -70,7 +71,7 @@ test('older turns join the list once, above, and the ones that are here stay as 
   await settle();
   frame.html();
   assert.deepEqual(questions(), Array.from({ length: 60 }, (_, i) => i + 5));
-  assert.equal(frame.doc.querySelector('#cm-a-64'), last);
+  same(frame.doc.querySelector('#cm-a-64'), last);
   assert.deepEqual(fake.asked('chat.get').at(-1), { chat: 'ch-1', before: 35 });
   await frame.click('earlier');
   assert.deepEqual(questions(), Array.from({ length: 65 }, (_, i) => i));
@@ -204,13 +205,13 @@ test('thumbs: shown at once, taken back when CodeMie refuses, and down asks for 
   await frame.click('rate', { mark: 'down' });
   assert.equal(frame.find('rate', { mark: 'down' }).getAttribute('aria-pressed'), 'false');
   assert.equal(frame.notices.at(-1), 'the service says permission.');
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
   fake.heal('chat.rate');
   await frame.click('rate', { mark: 'down' });
   frame.doc.querySelector('.plug-sheet textarea').value = 'It missed two figures';
   await frame.click('send-comment');
   assert.deepEqual(fake.asked('chat.rate').at(-1), { chat: 'ch-1', turn: 0, answer: 0, mark: 'down', comment: 'It missed two figures' });
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
 });
 
 // ---------------------------------------------------------------- what comes from CodeMie
@@ -273,7 +274,7 @@ test('files: a picture opens here, any other file is saved; a wrong picture isnâ
   await frame.key('Escape');
   held.release();
   await settle();
-  assert.equal(frame.sheet, null, 'closed before it came: it stays closed');
+  same(frame.sheet, null, 'closed before it came: it stays closed');
 });
 
 // ---------------------------------------------------------------- rarer ways it goes
@@ -477,32 +478,32 @@ test('the keyboard stays in the chat: after Send, Review, Donâ€™t allow, Answer 
   const slot = frame.doc.querySelector('.go-slot button');
   const held = fake.hold('chat.send');
   await frame.click('send');
-  assert.ok(frame.doc.querySelector('.go-slot button') === slot, 'one button, whatever it says');
+  same(frame.doc.querySelector('.go-slot button'), slot, 'one button, whatever it says');
   assert.equal(slot.getAttribute('aria-disabled'), 'true');
   held.release();
   await settle();
-  assert.ok(frame.doc.querySelector('.go-slot button') === slot);
-  assert.ok(at() === boxOf(frame));
+  same(frame.doc.querySelector('.go-slot button'), slot);
+  same(at(), boxOf(frame));
   const { stream } = (await fake.call('chat.running')).at(-1);
   for (const [act, id] of [['review', 's-1'], ['deny', 's-2']]) {
     fake.step(stream, { id, name: 'send_mail', state: 'waiting' });
     fake.end(stream, 'waiting');
     await settle();
     fake.answer = false;
-    if (act === 'review') { await frame.click(act); assert.ok(at() === frame.find('review'), 'the dialog was closed: the button is still there'); }
+    if (act === 'review') { await frame.click(act); same(at(), frame.find('review'), 'the dialog was closed: the button is still there'); }
     fake.answer = true;
     await frame.click(act);
-    assert.ok(at() === boxOf(frame), act);
+    same(at(), boxOf(frame), act);
   }
   fake.end(stream);
   await settle();
   await frame.click('answer-again');
-  assert.ok(at() === boxOf(frame));
+  same(at(), boxOf(frame));
   fake.end((await fake.call('chat.running')).at(-1).stream);
   await settle();
   await frame.show('chat', 'new/as-ledger');
   await frame.click('say');
-  assert.ok(at() === boxOf(frame));
+  same(at(), boxOf(frame));
   await frame.click('toggle-panel');
   const close = frame.doc.querySelector('.config header [data-act=toggle-panel]');
   close.focus();

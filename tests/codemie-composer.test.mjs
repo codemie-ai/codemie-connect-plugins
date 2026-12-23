@@ -4,13 +4,14 @@ import test from 'node:test';
 import { begin, boxOf as box, chips, choose, endAll, hint, last, listed, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 const png = (name, size = 12) => ({ name, type: 'image/png', size, arrayBuffer: async () => new TextEncoder().encode('a picture').buffer });
 
 // ---------------------------------------------------------------- what sends
 test('Return sends once; Shift+Return, an input method’s Return and an empty box don’t', async t => {
   const { fake, frame } = await open(t);
-  assert.ok(frame.doc.activeElement === box(frame), 'an opened chat is ready to write in');
+  same(frame.doc.activeElement, box(frame), 'an opened chat is ready to write in');
   await frame.key('Enter');
   await frame.write('   ');
   await frame.key('Enter');
@@ -30,7 +31,7 @@ test('Return sends once; Shift+Return, an input method’s Return and an empty b
   frame.html();
   assert.deepEqual(sent(fake).map(a => a.text), ['冬は？'], 'a double Return sends once');
   assert.equal(box(frame).value, '');
-  assert.ok(frame.doc.activeElement === box(frame));
+  same(frame.doc.activeElement, box(frame));
   fake.end(await last(fake));
   await settle();
 });

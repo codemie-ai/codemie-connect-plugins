@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { begin, boxOf as box, endAll, hint, last, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- who answers, skills, model, data
 test('@ picks who answers this one message, with the keyboard', async t => {
@@ -14,7 +15,7 @@ test('@ picks who answers this one message, with the keyboard', async t => {
   assert.match(words(frame.menu()), /Tide planner.*Lamp keeper/);
   await frame.key('Escape');
   assert.equal(frame.menu(), '');
-  assert.ok(frame.doc.activeElement === box(frame));
+  same(frame.doc.activeElement, box(frame));
   await frame.write('Ask @');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await frame.type('find-pick', 'tide');
@@ -23,7 +24,7 @@ test('@ picks who answers this one message, with the keyboard', async t => {
   await frame.key('Enter');
   assert.equal(frame.menu(), '');
   assert.equal(box(frame).value, 'Ask ', 'the character that opened it is gone');
-  assert.ok(frame.doc.activeElement === box(frame));
+  same(frame.doc.activeElement, box(frame));
   assert.match(words(frame.html()), /Tide planner answers this message/);
   await frame.write('Ask about Friday');
   await frame.key('Enter');

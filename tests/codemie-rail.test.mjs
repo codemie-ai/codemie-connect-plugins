@@ -6,6 +6,7 @@ import { byDay, refreshChats } from '../plugins/codemie/ui/rail.js';
 import { begin, boxOf, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 // ---------------------------------------------------------------- the list of chats
 test('the list: pinned, folders and days; a folder opens; more on request', async t => {
@@ -287,7 +288,7 @@ test('a name that CodeMie doesn’t take stays in its field', async t => {
   assert.match(words(listed(frame)), /Low tide on Friday/);
   fake.heal('chat.rename');
   await frame.click('save-name');
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
   assert.match(words(listed(frame)), /Tides/);
   fake.fail('chat.newFolder', 'offline');
   await frame.click('new-folder');
@@ -301,7 +302,7 @@ test('a name that CodeMie doesn’t take stays in its field', async t => {
   await frame.click('save-folder');
   held.release();
   await settle();
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
   assert.deepEqual(fake.data.folders, ['Planning', 'Sea']);
 });
 test('a name saved late doesn’t close another sheet', async t => {
@@ -331,7 +332,7 @@ test('a comment about an answer isn’t lost: not when CodeMie refuses it, nor w
   S.chat.kept.delete('ch-1');
   await frame.click('send-comment');
   assert.deepEqual(fake.asked('chat.rate').at(-1), { chat: 'ch-1', turn: 0, answer: 0, mark: 'down', comment: 'It missed two issues' });
-  assert.equal(frame.sheet, null);
+  same(frame.sheet, null);
 });
 test('odd messages don’t stop the list, the files of a chat or its bar', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns = [{ index: 0, user: null, answers: [answer('To nobody.', { files: null })] }, { index: 1, user: { text: null, files: null, date: null }, answers: null }]; } });
@@ -452,7 +453,7 @@ test('a chat that is listed twice keeps the keyboard on the row that had it; a l
   rows()[1].focus();
   await refreshChats();
   await settle();
-  assert.ok(frame.doc.activeElement === rows()[1]);
+  same(frame.doc.activeElement, rows()[1]);
   fake.fail('chat.search', 'offline');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await frame.type('find-chat', 'zzz');

@@ -39,17 +39,22 @@ const matches = (el, selector) => selector.split(',').some(one => {
 });
 
 // ---------------------------------------------------------------- nodes
+/** Links from one node to others aren't printed: a node that is should stay small, and its page is large. */
+const link = (node, links) => { for (const [name, value] of Object.entries(links)) Object.defineProperty(node, name, { value, writable: true, enumerable: false }); };
+let made = 0;
 class Text {
-  constructor(text) { this.nodeType = 3; this.nodeName = '#text'; this.nodeValue = text; this.parentNode = null; }
+  constructor(text) { this.nodeType = 3; this.nodeName = '#text'; this.nodeValue = text; link(this, { parentNode: null }); }
   get textContent() { return this.nodeValue; }
   remove() { this.parentNode?.removeChild(this); }
 }
 class Element {
   constructor(doc, tag) {
-    Object.assign(this, { ownerDocument: doc, nodeType: 1, tagName: tag.toUpperCase(), nodeName: tag.toUpperCase(), map: new Map(), childNodes: [], parentNode: null, style: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetWidth: 0, offsetHeight: 0 });
-    this.dataset = new Proxy({}, {
+    link(this, { ownerDocument: doc, parentNode: null, childNodes: [] });
+    // `made` tells two elements apart whose attributes are the same, in a comparison that goes by them.
+    Object.assign(this, { made: ++made, nodeType: 1, tagName: tag.toUpperCase(), nodeName: tag.toUpperCase(), map: new Map(), style: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetWidth: 0, offsetHeight: 0 });
+    link(this, { dataset: new Proxy({}, {
       get: (_, k) => (typeof k === 'string' ? this.getAttribute(`data-${k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`) ?? undefined : undefined),
-    });
+    }) });
   }
   getAttribute(name) { return this.map.get(name) ?? null; }
   hasAttribute(name) { return this.map.has(name); }
@@ -178,7 +183,7 @@ export function createPage() {
       return event;
     },
   };
-  doc.body = new Element(doc, 'body');
+  link(doc, { body: new Element(doc, 'body') });
   class MutationObserver {
     constructor(fn) { this.fn = fn; }
     observe(el, { attributeFilter }) { this.watch = { el, names: attributeFilter, fn: this.fn }; watchers.push(this.watch); }
