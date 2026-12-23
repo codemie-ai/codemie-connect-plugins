@@ -1,11 +1,12 @@
 // Analytics → Insights: the budgets, what CodeMie costs, and what the money goes on.
-import { clock, count as counted, esc, icon, link, on, S } from './kit.js';
+import { clock, count as counted, esc, link, on, S } from './kit.js';
 import { projectTitle } from './account.js';
-import { addUp, dash, dayAt, dayName, fig, isPart, isZero, listOf, metric, readTable, say, share, show, today } from './figures.js';
+import { budgetPanel, startAgain } from './budgets.js';
+import { addUp, dash, dayAt, fig, isZero, metric, readTable, say, share, show } from './figures.js';
 import { columns, tiles, twin } from './charts.js';
 import { during, filters, narrowed, only, seesOthers } from './filters.js';
 import { grid, pagesOf, ranking, rewind } from './grid.js';
-import { update } from './reports.js';
+import { answerTo, update } from './reports.js';
 
 /** A sentence in place of a chart or a list. */
 export const words = text => `<p class="an-empty">${esc(text)}</p>`;
@@ -29,38 +30,10 @@ export const seg = (act, label, list, value) => `<div class="seg" role="group" a
   + `${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${esc(id)}">${esc(words)}</button>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- budgets
-const KINDS = { cli: 'CLI ', premium: 'premium ' };
-/** A row as a budget. Its kind is in its name only: `<who>`, `<who> (cli)`, `<who> (premium)`,
- *  where `who` is the user or a project. */
-function budgetOf(r) {
-  const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
-  const mine = !!S.account.username && who === S.account.username;
-  const spent = fig(r.current_spending, 'money', { partial: isPart(r) });
-  const limit = fig(r.budget_limit, 'money');
-  // A shared limit is measured on everybody's spending, which only the server knows.
-  const own = !r.is_shared_limit && spent.value !== null && limit.value > 0 ? spent.value / limit.value * 100 : null;
-  const used = fig(fig(r.total).value ?? own, 'percent', { partial: !r.is_shared_limit && spent.partial });
-  const name = mine ? `Your ${KINDS[kind] ?? ''}budget` : `${projectTitle(who)}${kind ? ` ${KINDS[kind].trim()}` : ''}`;
-  return { mine, name, spent, limit, used, shared: r.is_shared_limit === true, reset: typeof r.budget_reset_at === 'string' && r.budget_reset_at.slice(0, 10) >= today() ? dayName(r.budget_reset_at.slice(0, 10)) : '' };
-}
-function budgetCard({ name, spent, limit, used, shared, reset }) {
-  const known = used.value !== null;
-  const tone = used.value >= 100 ? ' an-over' : used.value >= 80 ? ' an-near' : '';
-  // Below the warning by what is known, and perhaps past it by what isn't.
-  const unsure = known && !tone && used.partial;
-  const about = [shared && known ? '' : known ? `${show(used)} used` : 'How much is used isn’t known', reset && `starts again on ${esc(reset)}`].filter(Boolean).join(', ');
-  return `<div class="an-budget${tone}"><span class="an-label">${esc(name)}</span>`
-    + `<p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
-    ${known ? `<div class="an-meter" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100"`
-      + ` aria-valuenow="${Math.round(Math.min(Math.max(used.value, 0), 100))}" aria-valuetext="${esc(say(used))} used">`
-      + `<i style="width:${Math.min(Math.max(used.value, 0), 100)}%"></i></div>` : ''}
-    <p class="an-sub">${tone || unsure ? icon('alert') : ''}<span>${about.replace(/^s/, 'S')}${shared ? `${about ? '. ' : ''}You spent ${show(spent)}` : ''}${unsure ? '. Some spending isn’t known, so it may be past 80% already.' : ''}</span></p></div>`;
-}
-function budgets(answer) {
-  if (!Array.isArray(answer.data?.rows)) return unknown();
-  const list = listOf(answer.data.rows).filter(r => typeof r.project_name === 'string').map(budgetOf);
-  return list.length ? `<div class="an-budgets">${[...list.filter(b => b.mine), ...list.filter(b => !b.mine)].map(budgetCard).join('')}</div>` : words('CodeMie lists no budget for you.');
-}
+const BUDGETS = ['budgets', {}];
+const budgets = a => (Array.isArray(a.data?.rows) ? budgetPanel(a.data.rows) || words('CodeMie lists no budget for you.') : unknown());
+/** The day the budgets start again belongs to all of them, so it stands under the title. */
+const about = () => `As they stand now, whatever the filters. ${startAgain(answerTo(BUDGETS)?.data?.rows)}`.trim();
 
 // ---------------------------------------------------------------- figures
 /** How many people spent something: the rows come by cost. How long a cut list is says nothing: it
@@ -180,7 +153,7 @@ export function insights() {
     ...(features?.headroom === false ? [] : [{ id: 'shortening', bare: true, asks: [['savings.tokens', f]], draw: shortening }]),
   ];
   return [
-    { title: 'Your budgets', sub: 'As they stand now, whatever the filters.', parts: [{ id: 'budgets', bare: true, asks: [['budgets', {}]], draw: budgets }] },
+    { title: 'Your budgets', sub: about(), parts: [{ id: 'budgets', bare: true, asks: [BUDGETS], draw: budgets }] },
     { title: 'Summary', sub: `What CodeMie was used for ${during()}${narrowed()}.`, parts: [{ id: 'summary', bare: true, asks: [['summary', f], ['mcp', f], ...(seesOthers() ? [['spend.people', f]] : [])], draw: summary }] },
     { parts: [
       { ...week, asks: [['spend.week', f]] },

@@ -30,17 +30,22 @@ export const dash = why => `<span class="an-none" title="${esc(why)}"><span aria
 /** A figure stays in one line. */
 const oneLine = text => text.replaceAll(' ', '\u00a0');
 /** A figure as `[what goes before it, itself]`. What is under a limit and a part besides is only
- *  known to be more than nothing; “over” says by itself that there may be more. */
+ *  known to be more than nothing; “over” says by itself that there may be more; “at least” nothing
+ *  would say nothing. */
 function written({ value, kind, partial }) {
   const text = WRITE[kind](value);
   if (!partial || text.startsWith('over ')) return ['', oneLine(text)];
+  if (value === 0) return ['so far', oneLine(text)];
   return text.startsWith('under ') ? ['more than', oneLine(WRITE[kind](0))] : ['at least', oneLine(text)];
 }
 /** A short count of tokens has its whole number on hover. */
 const whole = (f, text) => (f.kind === 'tokens' && Math.abs(f.value) >= 1000 ? `<span title="${num(f.value)}">${text}</span>` : text);
+/** A figure of which a part is missing, with a quiet mark in place of “at least”. */
+export const marked = f => show({ ...f, partial: false }) + (f.partial ? '<span class="an-star" title="CodeMie doesn’t know all of it yet"><span aria-hidden="true">*</span><span class="sr"> (not all known)</span></span>' : '');
 /** A figure as HTML. */
 export function show(f) {
   if (f.value === null) return dash(f.why);
+  if (f.value === 0 && f.partial) return marked(f);
   const [before, text] = written(f);
   return `${before && `<span class="an-least">${before}</span> `}${whole(f, text)}`;
 }

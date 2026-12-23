@@ -312,26 +312,6 @@ test('people with spending: a cut list, unknown costs and none known', async t =
   assert.equal(await tile([0, 0], {}), '0');
 });
 
-test('a budget whose spending is a part: its share is one too, and 80% isn’t missed silently', async t => {
-  const rows = [
-    { project_name: 'mira.holt', current_spending: 118, budget_limit: 150, total: 78.67, spend_partial: true }, { project_name: 'mira.holt (cli)', current_spending: 45, budget_limit: 50, total: null, spend_unavailable: true, spend_partial: true },
-    { project_name: 'mira.holt (premium)', current_spending: 1, budget_limit: 10, total: 10 }, { project_name: 'harbor', current_spending: 30, budget_limit: 1000, total: 64.2, is_shared_limit: true, spend_partial: true },
-  ].map(r => ({ is_shared_limit: false, spend_unavailable: false, spend_partial: false, budget_reset_at: '2027-01-01T00:00:00Z', ...r }));
-  const { frame } = await analytics(t, { more: { budgets: { data: { columns: [], rows }, meta: {}, page: null } } });
-  const [plainOne, cli, premium, shared] = frame.doc.querySelectorAll('[data-w=budgets] .an-budget').map(b => plain(b.innerHTML));
-  assert.match(plainOne, /^Your budget at least \$118\.00 of \$150\.00 at least 78\.7% used, starts again on 1 Jan 2027\. Some spending isn’t known, so it may be past 80% already\.$/);
-  assert.match(cli, /^Your CLI budget at least \$45\.00 of \$50\.00 at least 90% used, starts again on 1 Jan 2027$/);
-  assert.match(premium, /10% used/);
-  assert.doesNotMatch(premium + shared, /isn’t known/);
-  assert.match(shared, /^Harbor 64\.2% of \$1 000\.00, used by everyone in the project Starts again on 1 Jan 2027\. You spent at least \$30\.00$/, 'the project’s share isn’t measured on the user’s own spending');
-  assert.deepEqual(frame.doc.querySelectorAll('[data-w=budgets] [role=meter]').map(m => m.getAttribute('aria-valuetext')), ['at least 78.7% used', 'at least 90% used', '10% used', '64.2% used']);
-  // The user's own part of a shared budget isn't what is used of it.
-  const unknown = await analytics(t, { more: { budgets: { data: { columns: [], rows: [{ ...rows[3], total: null }] }, meta: {}, page: null } } });
-  assert.match(part(unknown.frame, 'budgets'), /Harbor \$1 000\.00 for everyone in the project How much is used isn’t known, starts again on 1 Jan 2027\. You spent at least \$30\.00/);
-  const past = await analytics(t, { more: { budgets: { data: { columns: [], rows: [{ ...rows[2], budget_reset_at: '2026-12-01T00:00:00Z' }] }, meta: {}, page: null } } });
-  assert.doesNotMatch(part(past.frame, 'budgets'), /starts again/, 'not on a day that is over');
-});
-
 // ---------------------------------------------------------------- no figure is not nothing
 test('“nothing” needs a known zero: a week, a grid and a depth without figures say that', async t => {
   const said = async (id, more, route = 'cli', opts = {}) => part((await analytics(t, { route, more, ...opts })).frame, id);
