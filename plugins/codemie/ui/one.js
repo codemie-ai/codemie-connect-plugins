@@ -108,7 +108,7 @@ const TOOLS = 20;
 function spans(s) {
   const list = listOf(s.dispatches);
   const ends = list.map(d => (d.start_offset_ms ?? 0) + (d.duration_ms ?? 0));
-  const whole = list.find(d => d.kind === 'session')?.duration_ms || s.duration_ms || Math.max(...ends, 1);
+  const whole = list.find(d => d.kind === 'session')?.duration_ms || s.duration_ms || ends.reduce((a, b) => Math.max(a, b), 1);
   const hold = v => Math.min(Math.max(v / whole * 100, 0), 100);
   return {
     whole,

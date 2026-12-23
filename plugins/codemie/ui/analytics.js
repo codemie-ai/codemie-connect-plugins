@@ -3,7 +3,7 @@
 //
 //   analytics/insights · analytics/cli · analytics/ai/overview|people|repositories|sessions
 //   analytics/ai/person/<id> · analytics/ai/session/<id>
-import { blank, btn, esc, Fault, frame, go, guard, heading, note, on, page, redraw, S, tabPanel, tabs } from './kit.js';
+import { blank, btn, esc, Fault, frame, go, guard, heading, isId, note, on, page, redraw, S, tabPanel, tabs } from './kit.js';
 import { gate, ready } from './account.js';
 import { checkTip, hideTip, startTips } from './charts.js';
 import { dayName } from './figures.js';
@@ -28,7 +28,7 @@ function placeOf(route) {
   const [first, sub, id] = String(route || '').split('/');
   const tab = TABS.some(t => t[0] === first) ? first : offered()[0]?.[0] ?? 'insights';
   if (tab !== 'ai') return { tab };
-  if (sub === 'session' && /^[A-Za-z0-9_-]{1,128}$/.test(id ?? '')) return { tab, sub, id };
+  if (sub === 'session' && isId(id)) return { tab, sub, id };
   // A member sees nobody else, whatever the address says.
   if (sub === 'person' && id && seesOthers()) return { tab, sub, id };
   return { tab, sub: SUBS.some(s => s[0] === sub) && (sub !== 'people' || seesOthers()) ? sub : 'overview' };

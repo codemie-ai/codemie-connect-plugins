@@ -3,7 +3,7 @@
 // one loop for a stream, whoever asks for it, and it ends with the answer or when nobody looks.
 import { call, Fault } from './kit.js';
 
-export const isEnded = state => ['done', 'stopped', 'error'].includes(state);
+const isEnded = state => ['done', 'stopped', 'error'].includes(state);
 /** What is known of an answer before its first word. */
 export const unheard = () => ({ version: 0, epoch: 0, text: '', steps: [], state: 'running', error: null, turn: null });
 

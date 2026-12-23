@@ -185,7 +185,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 /* ---------------------------------------------------------------- words in any script */
 /* A name, a message and each paragraph of an answer run the way their own first letter does. */
 .cmx :is(.cut,.bubble,.card-title>span,.card-about,.prose,.long,.starter>span,.chip>span,.mi-text>span,.link.name,.detail-head h1),
-.cmx .md :is(p,li,h3,h4,h5,h6,th,td){unicode-bidi:plaintext;text-align:start}
+.cmx .md :is(p,li,h3,h4,h5,h6){unicode-bidi:plaintext;text-align:start}
+.cmx .md :is(th,td){text-align:start}
 .cmx .welcome :is(h2,p){unicode-bidi:plaintext}
 .cmx .tab-panel{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
 
@@ -200,7 +201,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 /* ---------------------------------------------------------------- Markdown (ui/markdown.js), inside .md */
 .cmx .md{font-family:var(--sans);font-size:14px;line-height:22px;letter-spacing:0;overflow-wrap:anywhere}
 .cmx .md>*+*{margin-top:10px}
-.cmx .md :is(ul,ol){margin:0;padding-left:22px}
+.cmx .md :is(ul,ol){margin:0;padding:0}
+.cmx .md li{margin-inline-start:22px}
 .cmx .md li>:is(ul,ol,p,.code,blockquote,.tbl-wrap){margin-top:4px}
 .cmx .md>:is(ul,ol)>li+li{margin-top:4px}
 .cmx .md :is(h3,h4,h5,h6){margin:0;font-size:14px;line-height:22px;font-weight:600}

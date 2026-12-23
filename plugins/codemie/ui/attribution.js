@@ -1,7 +1,7 @@
 // Analytics → AI Attribution: what coding agents delivered, for whom, where and at what cost. The
 // way down goes from projects to repositories, branches and sessions; `S.analytics.path` holds the
 // names on it, null for “not attributed”.
-import { data, esc, go, icon, on, pick, S } from './kit.js';
+import { data, esc, go, icon, isId, on, pick, S } from './kit.js';
 import { projectTitle } from './account.js';
 import { addDays, dayAt, dayName, daysBetween, estimate, fig, isDay, isZero, lines, listOf, readList, say, share, show, today, tokensOf, when } from './figures.js';
 import { columns, tiles, twin } from './charts.js';
@@ -183,7 +183,7 @@ export function sessionsPart(id, args, { people = seesOthers(), alone = false, m
         label: 'Sessions', rows: t.rows, fixed: true, cut: t.cut, count: t.count, size: 25, answers,
         columns: [
           { id: 'start', head: 'Started', text: r => when(r.start_time) },
-          { id: 'prompt', head: 'Prompt', text: promptOf, html: r => (/^[A-Za-z0-9_-]{1,128}$/.test(r.trace_id ?? '') ? `<button type="button" class="link name an-prompt" data-act="an-session" data-id="${esc(r.trace_id)}" title="${esc(promptOf(r))}">${esc(promptOf(r))}</button>` : esc(promptOf(r))) },
+          { id: 'prompt', head: 'Prompt', text: promptOf, html: r => (isId(r.trace_id) ? `<button type="button" class="link name an-prompt" data-act="an-session" data-id="${esc(r.trace_id)}" title="${esc(promptOf(r))}">${esc(promptOf(r))}</button>` : esc(promptOf(r))) },
           ...(people ? [{ id: 'person', head: 'Person', text: mailOf }] : []),
           { id: 'repo', head: 'Repository', text: r => r.repository || NOWHERE, html: r => (r.repository ? `${esc(r.repository)}<small>${esc(r.branch || 'no branch')}</small>` : `<span class="muted">${NOWHERE}</span>`) },
           { id: 'cost', head: 'Est. cost', fig: r => estimate(r) },

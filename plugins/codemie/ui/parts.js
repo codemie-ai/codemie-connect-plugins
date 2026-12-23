@@ -13,6 +13,9 @@ const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Igno
  *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
 export const plain = v => String(v ?? '').replace(UNSEEN, c => `\\u{${c.codePointAt(0).toString(16)}}`);
 
+/** Whether something can be an id of CodeMie's, wherever it comes from. */
+export const isId = v => /^[A-Za-z0-9_-]{1,128}$/.test(v ?? '');
+
 /** `data-…` attributes; a value of null or undefined leaves its attribute out. */
 export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${esc(v)}"`)).join('');
 
@@ -49,7 +52,7 @@ export const stat = (ic, n, what) => (n === null || n === undefined ? '' : `<spa
 /** One of six colours, the same for the same text. */
 const hue = text => { let h = 0; for (const c of String(text ?? '')) h = (h * 31 + c.codePointAt(0)) % 9973; return h % 6 + 1; };
 /** The first letters of a name's first two words. */
-export const initials = name => String(name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join('') || '?';
+const initials = name => String(name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join('') || '?';
 /** A square (an assistant) or, with `round`, a circle (a person) with the initials. `size`: s, m or l. */
 export const face = (name, { size = 'm', round, key = name } = {}) => `<span class="face ${size} h${hue(key)}${round ? ' round' : ''}" aria-hidden="true">${esc(initials(name))}</span>`;
 /** The same square with an icon. */

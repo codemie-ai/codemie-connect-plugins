@@ -1,14 +1,13 @@
 // One assistant and one skill, opened: what it does, what it is made of, who sees it, and what the
 // user can do with it. Its state is `S.assistants.one` and `S.skills.one`.
 import {
-  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, UNSURE, waiting,
+  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, isId, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, UNSURE, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { isForeign } from './chat-state.js';
 import { installButton, orGetting, placesOf, placeText, stateTag } from './installed.js';
 import { newChat } from './draft.js';
 
-const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** The most of a file or of instructions that is drawn. */
 const LONG_MAX = 200_000;
 const turns = { assistants: guard(), skills: guard() };
@@ -22,7 +21,7 @@ export async function openOne(id, route) {
   const s = S[id];
   if (s.one?.id !== which) s.one = { id: which, item: s.list.items.find(x => x.id === which) ?? null, full: false, state: 'loading', fault: null, path: 'SKILL.md', texts: new Map() };
   const { one } = s;
-  const valid = ID.test(which);
+  const valid = isId(which);
   Object.assign(one, valid ? { state: 'loading', fault: null } : { state: 'error', fault: { code: 'not_found' } });
   redraw();
   if (!valid) return;

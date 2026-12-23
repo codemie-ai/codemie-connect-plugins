@@ -5,9 +5,7 @@ const r = (x, y, w, h, rx = 2) => `<rect x="${x}" y="${y}" width="${w}" height="
 
 const SHAPES = {
   alert: c(12, 12, 9) + p('M12 7.5v5.5M12 16.4v.1'),
-  archive: r(3.5, 4, 17, 5, 1.5) + p('M5.5 9v9.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4'),
   arrow: p('M5 12h14M13 6l6 6-6 6'),
-  bolt: p('M13 3 5 13.5h6L10.5 21 19 10.5h-6z'),
   branch: c(6.5, 5.5, 2.2) + c(6.5, 18.5, 2.2) + c(17.5, 8.5, 2.2) + p('M6.5 7.7v8.6M17.5 10.7c0 3.3-4 3.6-7.5 4.2'),
   chart: p('M4 4v16h16M8.5 16v-4M13 16V8M17.5 16v-6'),
   chat: p('M4.5 5h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-2A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5z'),
@@ -63,4 +61,3 @@ const SHAPES = {
 export const icon = (name, cls = '') => (Object.hasOwn(SHAPES, name)
   ? `<svg class="ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SHAPES[name]}</svg>`
   : '');
-export const ICONS = Object.keys(SHAPES);

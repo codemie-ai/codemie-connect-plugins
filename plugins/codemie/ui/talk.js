@@ -1,6 +1,6 @@
 // The chats behind the chat page: what is read of one, and the answer that arrives in it. What is
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
-import { call, Fault, go, guard, once, redraw, S, showing } from './kit.js';
+import { call, Fault, go, guard, isId, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
 import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
@@ -9,7 +9,6 @@ import { announce, paintAnswer, paintSides, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
-const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
 const KEPT = 8;
 /** An answer that Connect doesn't keep, though the chat still names it: so often the chat is read again. */
@@ -32,7 +31,7 @@ function placeOf(route, isBack) {
   const [first, second] = route.split('/');
   if (!first) return s.at;
   if (first !== NEW) return { id: first, assistant: null };
-  const assistant = second && ID.test(second) ? second : null;
+  const assistant = second && isId(second) ? second : null;
   // Something else starts a new chat (draft.js). Otherwise who comes back to a new chat finds the
   // message they sent there: still on its way, or in the chat it became.
   if (S.draft) letGo(); else if (isBack && s.born?.assistant === assistant) return { id: s.born.id, assistant: null };
@@ -56,7 +55,7 @@ export async function openChat(route) {
   s.born = null;
   if (s.one && s.one.id !== at.id) leaveOne(s.one);
   s.at = at;
-  s.one = at.id ? s.kept.get(at.id) ?? (ID.test(at.id) ? blankOne(at.id) : blankOne(at.id, { state: 'error', fault: new Fault('not_found') })) : null;
+  s.one = at.id ? s.kept.get(at.id) ?? (isId(at.id) ? blankOne(at.id) : blankOne(at.id, { state: 'error', fault: new Fault('not_found') })) : null;
   if (s.one) keep(s.one);
   toEnd();
   showing(at.id);
@@ -71,7 +70,7 @@ export async function openChat(route) {
   if (mine() && S.chat === s) begin();
 }
 async function openOne(one) {
-  if (!ID.test(one.id)) return;
+  if (!isId(one.id)) return;
   // The chat a message has just made is all here.
   if (one.isNew) { one.isNew = false; attach(one); } else await readOne(one);
   if (isShown(one)) learn(one.assistants[0]?.id);

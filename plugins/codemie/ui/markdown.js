@@ -47,7 +47,7 @@ export function growing() {
 }
 
 /** An address that may be opened: `https:`, and not one that hides its host behind a name. */
-export function webAddress(raw) {
+function webAddress(raw) {
   if (raw.length > ADDRESS || !/^https:\/\/[^\s<>"`\\]+$/i.test(raw)) return null;
   try {
     const url = new URL(raw);
@@ -167,6 +167,9 @@ function title(text) {
 }
 const code = (text, lang) => `<div class="code"><div class="code-head"><span>${esc(lang || 'text')}</span><button type="button" class="link" data-act="copy-code">Copy</button></div><pre><code>${esc(text)}</code></pre></div>`;
 
+/** For a list item or a table whose words begin from the right. `dir="auto"` would have the browser
+ *  lay a long table out anew with every piece of the answer. */
+const side = text => (/^\P{L}*(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(text) ? ' dir="rtl"' : '');
 /** The list that starts at `at`: its HTML and the line after it. A line that is indented under an
  *  item belongs to it, and so does the next line of its paragraph. */
 function list(lines, at, first, files, depth) {
@@ -194,7 +197,7 @@ function list(lines, at, first, files, depth) {
   return [`<${tag}${from}>${items.map(body => {
     const box = /^\[([ xX])\][ \t]/.exec(body[0]);
     if (box) body[0] = `${box[1] === ' ' ? '☐' : '☑'} ${body[0].slice(4)}`;
-    return `<li>${blocks(body, files, depth + 1, true).join('')}</li>`;
+    return `<li${side(body[0])}>${blocks(body, files, depth + 1, true).join('')}</li>`;
   }).join('')}</${tag}>`, i];
 }
 
@@ -224,7 +227,7 @@ function table(lines, at, end, files) {
   const row = (list, tag) => `<tr>${list.slice(0, head.length).map((c, n) => `<${tag}${right[n] ? ' class="r"' : ''}>${inline(c, files)}</${tag}>`).join('')}</tr>`;
   const body = [];
   for (let i = at + 2; i < end; i += 1) body.push(row(cells(lines[i]), 'td'));
-  return `<div class="tbl-wrap"><table class="tbl"><thead>${row(head, 'th')}</thead><tbody>${body.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="tbl"${side(head.join(' '))}><thead>${row(head, 'th')}</thead><tbody>${body.join('')}</tbody></table></div>`;
 }
 
 // ---------------------------------------------------------------- inside a line

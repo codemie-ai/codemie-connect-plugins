@@ -26,7 +26,7 @@ export async function listOf(key, read) {
 }
 const sourcesKey = () => `sources:${projectOf()}`;
 export const models = () => S.chat.lists.get(modelsKey(projectOf()));
-export const loadModels = () => listOf(modelsKey(projectOf()), () => call('models.list', projectOf() ? { project: projectOf() } : {}));
+const loadModels = () => listOf(modelsKey(projectOf()), () => call('models.list', projectOf() ? { project: projectOf() } : {}));
 /** The models that make pictures; `[]` when CodeMie has none. */
 const makersKey = () => `makers:${projectOf() ?? ''}`;
 const loadMakers = () => listOf(makersKey(), () => call('models.list', { ...(projectOf() ? { project: projectOf() } : {}), makes: 'images' }));

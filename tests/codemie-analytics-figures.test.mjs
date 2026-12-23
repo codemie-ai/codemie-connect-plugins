@@ -158,6 +158,8 @@ test('one session: what ran when, by place, length and words', async t => {
   const shorter = await rowsAt({ dispatches: [explore, { ...explore, label: 'Second' }] });
   assert.equal(shorter.list[0][2], 'left:25%;width:50%', 'without such a row, the session’s figures');
   assert.match((await rowsAt({ dispatches: Array(70).fill(explore) })).text, /The first 60 of 70\./);
+  const huge = await rowsAt({ duration_ms: null, dispatches: Array(200_000).fill(explore) });
+  assert.equal(huge.list.length, 60, 'more of them than a call takes arguments');
 });
 
 test('one session: its curves count every kind of token, in the unit of their axis', async t => {
