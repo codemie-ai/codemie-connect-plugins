@@ -135,7 +135,7 @@ export function takeDraft() {
   for (const c of s.coming.filter(x => !x.given.reading)) {
     s.coming = s.coming.filter(x => x !== c);
     if (c.given.trouble) toast(c.given.trouble);
-    if (c.given.files.length) put(nowOf(c.unit).draft, c.given.files);
+    if (c.given.files.length) put(nowOf(c.unit), c.given.files);
     isChanged = true;
   }
   if (isChanged) { showDraft(); redraw(); }

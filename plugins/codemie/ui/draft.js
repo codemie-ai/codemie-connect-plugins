@@ -23,15 +23,15 @@ export function newChat({ assistant = null, text = '', send = false, skills = []
     .finally(() => { draft.reading = false; redraw(); });
 }
 
-/** Text as base64 of its UTF-8 bytes. */
-export function base64(text) {
-  let bytes = '';
-  for (const byte of new TextEncoder().encode(text)) bytes += String.fromCharCode(byte);
-  return btoa(bytes);
+/** Bytes as base64, a piece at a time: a call takes only so many arguments. */
+export function base64(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+  return btoa(text);
 }
 /** A meeting's notes as a file for a message, read by the host half. */
 export async function notesOf(meeting) {
   const { title, text } = await ask('notes', { folder: meeting.name });
   const name = String(title || meeting.title || 'Meeting').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').slice(0, 100).trim();
-  return [{ name: `${name || 'Meeting'}.md`, type: 'text/markdown', data: base64(text) }];
+  return [{ name: `${name || 'Meeting'}.md`, type: 'text/markdown', data: base64(new TextEncoder().encode(text)) }];
 }

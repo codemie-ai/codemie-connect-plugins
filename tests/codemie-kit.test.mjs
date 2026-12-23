@@ -354,6 +354,9 @@ test('Ask CodeMie: a new chat with the meeting’s notes as a file', async t => 
   assert.equal(S.draft.reading, true);
   await settle();
   assert.equal(S.draft, null, 'the chat page took it');
+  assert.equal(codemie.asked('files.paste').length, 0, 'nothing leaves the computer before the message does');
+  await frame.write('What did we choose?');
+  await frame.key('Enter');
   assert.deepEqual(codemie.asked('files.paste').map(f => [f.name, f.type, Buffer.from(f.data, 'base64').toString('utf8')]), [['Tides-2026- 2026-12-20_100000 Tides.md', 'text/markdown', 'We chose ☕.']]);
 });
 

@@ -2,7 +2,7 @@
 // when CodeMie has taken it or hasn't. A message is sent from the unit it was written in (unsent.js)
 // and touches no other, whatever is opened or chosen meanwhile. The chats themselves are in talk.js.
 import { call, go, redraw, S, showing, told, whyOf } from './kit.js';
-import { MOST_FILES } from './attach.js';
+import { bringUp, MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
 import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
@@ -120,7 +120,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   const last = one?.turns.at(-1);
   const words = takesWords(assistant);
   const args = {
-    ...(one ? { chat: one.id } : {}), assistant: assistant.id, ...(text === null ? {} : { text, files: files.map(f => f.file) }), ...(again && !own ? { turn: again.index } : {}),
+    ...(one ? { chat: one.id } : {}), assistant: assistant.id, ...(text === null ? {} : { text }), ...(again && !own ? { turn: again.index } : {}),
     ...(p.model && !words ? { model: p.model } : {}), ...(p.skills.length && !words ? { skills: p.skills.map(x => x.id) } : {}), ...(p.sources.length ? { sources: p.sources.map(x => x.id) } : {}),
     ...(words ? {} : Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]]))), ...(p.ask ? { ask: true } : {}),
   };
@@ -129,7 +129,10 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   redraw();
   let got;
   try {
-    got = await call('chat.send', args);
+    await bringUp(files ?? []);
+    // Another account signed in meanwhile: this message isn't its own.
+    if (S.chat !== s) return;
+    got = await call('chat.send', { ...args, ...(text === null ? {} : { files: files.map(f => f.file) }) });
   } catch (fault) {
     if (S.chat !== s) return;
     const isDeleted = !!one && s.units.get(one.id) !== unit;

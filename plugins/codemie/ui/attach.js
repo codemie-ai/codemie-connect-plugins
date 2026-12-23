@@ -1,7 +1,9 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, toast, whyOf } from './kit.js';
+import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, redraw, toast, whyOf } from './kit.js';
 import { offerBox } from './box.js';
+import { noFiles } from './chat-state.js';
+import { base64 } from './draft.js';
 import { draftOf, nowOf, unitOf } from './unsent.js';
 
 export const MOST_FILES = 20;
@@ -10,8 +12,8 @@ const MOST_BYTES = 100 * 1_048_576;
 const MOST_PASTED = 8 * 1_048_576;
 let made = 0;
 
-/** A file in the message box, `{key, name, size, state, message}`: `up` (on its way), `ready` (with
- *  `file`, its token) or `bad` (it can't go, `message` says why). `again` is the call that uploads
+/** A file in the message box, `{key, name, size, state, message}`: `kept` (here until the message
+ *  is sent), `up` (on its way), `ready` (with `file`, its token) or `bad` (it can't go, `message` says why). `again` is the call that uploads
  *  it alone, for as long as that makes sense. */
 const chip = (name, size, more) => ({ key: `f-${made += 1}`, name, size, state: 'up', ...more });
 /** Adds chips to a draft as far as a message takes them, and says when some are left out. */
@@ -63,12 +65,6 @@ on('attach', () => {
   });
 });
 
-/** Bytes as base64, a piece at a time: a call takes only so many arguments. */
-function base64(bytes) {
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
-  return btoa(text);
-}
 const picturesOf = event => [...event.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
 /** Whether a paste brings pictures. A copied text wins: a table is copied as both. */
 export const hasPictures = event => picturesOf(event).length > 0 && !event.clipboardData.getData('text/plain');
@@ -85,13 +81,30 @@ export function paste(event) {
       await upload([c], ...c.again);
     }));
 }
-/** Files that came as text already, `[{name, type, data}]`: a meeting's notes. */
-export const put = (d, files) => Promise.all(files.map(f => {
-  const [c] = add(d, [chip(f.name, null, { again: ['files.paste', f] })]);
-  return c && upload([c], ...c.again);
-}));
+/** A meeting's notes, `[{name, type, data}]`. The user handed over no file, so they stay in the page until the
+ *  message is sent. Whoever answers there takes no files: said at once; another one may take them. */
+export function put({ assistant, draft: d }, files) {
+  add(d, files.map(f => chip(f.name, null, { state: 'kept', again: ['files.paste', f] })));
+  d.held = !!noFiles(d.to ?? { id: assistant });
+}
+/** Uploads the kept ones among a message's files, before it is sent; fails when one of them can't go. */
+export async function bringUp(files) {
+  for (const c of files.filter(f => f.state === 'kept')) {
+    c.state = 'up';
+    redraw();
+    try {
+      const { files: [file], failed: [bad] } = await call(...c.again);
+      const message = bad?.message || 'CodeMie didn’t take the notes';
+      Object.assign(c, file ? { ...file, state: 'ready' } : { state: 'bad', message }, { again: null });
+      if (!file) throw new Fault('bad', message);
+    } finally {
+      // Nothing came of it: the next Send tries again.
+      if (c.state === 'up') c.state = 'kept';
+    }
+  }
+}
 
 on('drop-file', el => { const d = draftOf(); d.files = d.files.filter(f => f.key !== el.dataset.key); d.held = false; offerBox(); redraw(); });
 
-export const chipHtml = f => `<span class="file ${f.state}">${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
+export const chipHtml = f => `<span class="file ${f.state}">${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'kept' ? 'Uploaded when you send' : f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
 export const picking = () => busy('attach');

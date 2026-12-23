@@ -127,7 +127,7 @@ test('the notes of a meeting stay with the assistant they came for', async t => 
   assert.deepEqual(chips(frame), [], 'they are for Ledger reader');
   assert.match(words(listed(frame)), /Not sent.*Planning\.md/);
   await frame.click('new-with', { id: 'as-ledger' });
-  assert.match(chips(frame)[0].join(' '), /^ready Planning\.md/);
+  assert.match(chips(frame)[0].join(' '), /^kept Planning\.md/);
 });
 test('two messages that became one may have more files than a message takes: it says so, and nothing is thrown away', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger');
@@ -346,7 +346,7 @@ test('notes are read for a new chat that is still empty when a refused message c
   assert.equal(sent(fake).length, 1, 'not without them');
   give({ title: 'Planning', text: 'Tea.' });
   await settle();
-  assert.match(chips(frame)[0].join(' '), /^ready Planning\.md/);
+  assert.match(chips(frame)[0].join(' '), /^kept Planning\.md/);
 });
 test('a message on its way is asked for again by its address: it is still that one, whoever was used last by now', async t => {
   const { fake, frame } = await open(t, 'new');

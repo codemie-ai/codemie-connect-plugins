@@ -32,7 +32,7 @@ own: it asks Connect for a fixed list of things.
 Before anything is shared, deleted or installed, Connect asks you in its own window. Connect asks before a tool that can
 change something runs, unless you chose “Never ask”. Some assistants and models can't be made to wait: Connect tells you
 before you write to them, and then their tools run without asking. A message you send can carry what the plugin can read
-(a meeting's notes too) to an assistant somebody else made.
+(a meeting's notes too) to an assistant somebody else made; the notes leave your computer when you press Send.
 
 Skills it installed stay where they are when you remove the plugin; take them off under **On this Mac** first if you
 don't want them.
