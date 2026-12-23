@@ -121,6 +121,8 @@ export async function readRest() {
 }
 
 // ---------------------------------------------------------------- changing them
+/** What a chat is called until CodeMie has named it: the first words of its first message. */
+export const firstWords = text => String(text ?? '').trim().split('\n')[0].slice(0, 80);
 const rowOf = ({ name, folder, pinned, assistants: [first] }, known) => ({
   assistant: first ? { id: first.id, name: (first.name ?? nameOf(first.id)) || null } : known?.assistant ?? null, name: name ?? known?.name ?? null, folder, pinned,
 });
@@ -128,7 +130,7 @@ const rowOf = ({ name, folder, pinned, assistants: [first] }, known) => ({
 export function noteChat(one, { now = false } = {}) {
   const { rail } = S.chat;
   const known = itemOf(one.id);
-  const words = String(one.turns[0]?.user?.text ?? '').trim().split('\n')[0].slice(0, 80) || known?.words || '';
+  const words = firstWords(one.turns[0]?.user?.text) || known?.words || '';
   if (!known && !now) return;
   const next = { ...(known ?? { id: one.id, isNew: true, updated: null }), ...rowOf(one, known), words, ...(now ? { updated: new Date().toISOString(), change: ++changes } : {}) };
   if (known) Object.assign(known, next);

@@ -4,6 +4,7 @@
 import { btn, esc, listenTo, paint, redraw, S } from './kit.js';
 import { isGoing } from './chat-state.js';
 import { growing, md } from './markdown.js';
+import { seen } from './onway.js';
 
 // ---------------------------------------------------------------- an answer's text
 const texts = new WeakMap();
@@ -149,7 +150,7 @@ export function stay() {
   lookBelow();
 }
 /** The way to the end of an answer that is being written, for a reader who went up. */
-export const newestHtml = () => (S.chat.below && isGoing(S.chat.one) ? btn('Newest', 'newest', { ic: 'chevron-down', cls: 'sm' }) : '');
+export const newestHtml = () => (S.chat.below && isGoing(seen()) ? btn('Newest', 'newest', { ic: 'chevron-down', cls: 'sm' }) : '');
 function lookBelow() {
   const below = !stick && last.height - last.view - last.top > NEAR;
   if (below === S.chat.below) return;

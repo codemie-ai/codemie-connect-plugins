@@ -12,6 +12,7 @@ import test from 'node:test';
 import { main } from '../plugins/codemie/ui/chat-state.js';
 import { dispatch, S } from '../plugins/codemie/ui/kit.js';
 import { boxOf, endAll, hint, listed, open, sent, words } from './helpers/chat-page.mjs';
+import { unitOf } from '../plugins/codemie/ui/unsent.js';
 import { settle } from './helpers/fake-frame.mjs';
 
 const WHO = { L: { id: 'as-ledger', name: 'Ledger reader', model: 'deep', skill: 'sk-digest' }, T: { id: 'as-tides', name: 'Tide planner', model: 'plain', skill: 'sk-knots' } };
@@ -40,9 +41,14 @@ const begun = (ask, before) => async (t, most) => {
   const w = await begin(t, most, before);
   w.made.set('ask', new Set(['L', 'T']));
   if (ask) await w.frame.click('policy', { id: 'ask' });
-  // An older reading of the chat, held back once it is read.
+  // An older reading of the chat, held back once it is read; and CodeMie's reply to a message it has.
   const { call } = w.fake;
-  w.fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get' && w.slow) { w.slow = false; await new Promise(go => { w.late = go; }); } return got; };
+  w.fake.call = async (op, args) => {
+    const got = await call(op, args);
+    if (op === 'chat.get' && w.slow) { w.slow = false; await new Promise(go => { w.late = go; }); }
+    if (op === 'chat.send' && w.isSlow) { w.isSlow = false; await new Promise(go => { w.reply = go; }); }
+    return got;
+  };
   w.read = () => call('chat.get', { chat: w.chat });
   for (const [word, who] of [['w9', 'L'], ['w8', 'T']]) {
     w.words.set(word, { who, ask });
@@ -73,7 +79,7 @@ const setting = (who, id) => ({ can: w => isBegun(w) && policyOf(w, who, id)?.ge
   if (id === 'ask') assert.equal(begunOf(w).policy, 'ask');
 } });
 const boxText = w => boxOf(w.frame)?.value ?? '';
-const isSending = w => w.frame.doc.querySelector('.go-slot .spin') !== null;
+const isSending = w => w.frame.doc.querySelector('.go-slot .stop') !== null;
 const asks = w => LESS.test(hint(w.frame)) || w.frame.doc.querySelectorAll('[data-act=policy]').some(b => b.dataset.id === 'ask' && b.getAttribute('aria-pressed') === 'true');
 /** Something is sent by `go`. In a chat that asks before every tool, one who asks less is named under the box
  *  before anything goes there; and nobody else ever is. */
@@ -181,11 +187,19 @@ const STEPS = {
     await w.frame.show('chat', w.chat);
   } },
   arrive: { can: w => !!w.late, async go(w) { w.late(); w.late = null; await settle(); } },
-  // With nothing in the box but what is on its way: other words go with their chat.
-  drop: { can: w => isBegun(w) && (!!S.chat.units.get(w.chat).draft.sending || !boxText(w).trim()), async go(w) {
+  // CodeMie has the message, and its reply takes longer than its answer or another reading of the chat.
+  has: { can: w => isBegun(w) && w.held.length === 1 && !w.reply, async go(w) { w.isSlow = true; w.held.shift().release(); await settle(); } },
+  over: { can: w => !!w.reply, async go(w) { await endAll(w.fake); } },
+  reply: { can: w => !!w.reply, async go(w) { w.reply(); w.reply = null; await settle(); await endAll(w.fake); } },
+  // With nothing in the box, or a message on its way that comes back if CodeMie doesn’t take it: other words go
+  // with their chat, and “Answer again” has none to bring back.
+  drop: { can: w => isBegun(w) && !w.reply && (!!S.chat.units.get(w.chat).draft.sending?.text || !boxText(w).trim()), async go(w) {
     for (const x of begunOf(w).turns.flatMap(y => wordsIn(y.user.text))) w.words.delete(x);
     // Until CodeMie has said no to them they are nowhere.
-    w.flying = wordsIn(boxText(w));
+    const { sending } = S.chat.units.get(w.chat).draft;
+    w.flying = [...wordsIn(boxText(w)), ...wordsIn(sending?.text)];
+    // Then they come back in one box, to who the message was for; the box says so.
+    for (const x of w.flying) w.words.get(x).who = sending.assistant.id === 'as-tides' ? 'T' : 'L';
     await w.frame.click('head-menu');
     await w.frame.click('delete-chat');
     await settle();
@@ -232,22 +246,26 @@ async function check(w) {
     for (const x of [args.model, ...(args.skills ?? []), args.ask && 'ask']) if (x) assert.ok(w.made.get(x)?.has(who), `${x} was chosen for the other one`);
   }
   w.checked = sent(w.fake).length;
-  // Each word and file is in one box or in one chat of CodeMie's.
-  const boxes = units().flatMap(u => [...wordsIn(u.draft.text), ...u.draft.files.flatMap(f => wordsIn(f.name))]);
+  // Each word and file is in one box, on its way or in one chat of CodeMie's.
+  const onWay = u => (w.reply ? [] : [u.draft.sending].filter(Boolean));
+  const boxes = units().flatMap(u => [u.draft, ...onWay(u)].flatMap(x => [...wordsIn(x.text), ...x.files.flatMap(f => wordsIn(f.name))]));
   const chats = w.fake.data.chats.flatMap(c => c.turns.flatMap(x => [...wordsIn(x.user.text), ...x.user.files.flatMap(f => wordsIn(f.name))]));
-  const starting = units().filter(u => u.draft.sending === STARTER && !u.draft.text.includes(STARTER)).map(() => STARTER);
-  const all = [...boxes, ...chats, ...starting, ...w.flying];
+  const all = [...boxes, ...chats, ...w.flying];
   for (const x of w.words.keys()) assert.equal(count(all, x), 1, `${x} is there ${count(all, x)} times`);
+  // And once on screen: in the thread, on its way or not, or in the box.
+  const shown = [...w.frame.doc.querySelectorAll('.msgs .bubble').flatMap(b => wordsIn(b.textContent)), ...wordsIn(boxText(w))];
+  for (const x of w.words.keys()) assert.ok(count(shown, x) < 2, `${x} is on screen ${count(shown, x)} times`);
+  if (isNewHere(w) || isBegun(w)) for (const x of [...wordsIn(unitOf().draft.sending?.text), ...wordsIn(unitOf().draft.text)]) assert.equal(count(shown, x), 1, `${x} isn’t on screen`);
 }
 /** What can still make a difference, as text: the words that aren't sent yet are named by their order,
  *  and a chat with nothing left in its box is like any other. */
 function signature(w) {
   const left = units().filter(u => u.assistant || u.draft.text.trim() || u.draft.files.length);
   const text = JSON.stringify([w.at, w.did, w.held.length, S.chat.at.id ? '' : S.chat.at.assistant, S.chat.aside.length, S.chat.born?.assistant,
-    left.map(({ assistant, draft: d, picks: p }) => [assistant, d.text.trim(), d.files.map(f => f.name), d.sending, p.model, p.skills.map(x => x.id), p.ask])]);
+    left.map(({ assistant, draft: d, picks: p }) => [assistant, d.text.trim(), d.files.map(f => f.name), d.sending && [d.sending.text, d.sending.files.map(f => f.name)], p.model, p.skills.map(x => x.id), p.ask])]);
   const c = w.chat && begunOf(w);
   const { draft: d, picks: p } = (c && S.chat.units.get(c.id)) ?? {};
-  const chat = JSON.stringify([!!w.late, c && [c.policy, c.notes, c.assistant.id, c.turns.length, c.turns.at(-1).answers.at(-1)?.assistant, d?.to?.id, d?.sending, d?.text.trim(), p?.ask]]);
+  const chat = JSON.stringify([!!w.late, !!w.reply, c && [c.policy, c.notes, c.assistant.id, c.turns.length, c.turns.at(-1).answers.at(-1)?.assistant, d?.to?.id, d?.sending && [d.sending.text, !!d.sending.again], d?.text.trim(), p?.ask]]);
   const names = new Map();
   return `${text}${w.chat ? chat : ''}`.replace(/w\d/g, x => { if (!names.has(x)) names.set(x, `${w.words.get(x).who}${w.words.get(x).ask ? '!' : ''}#${names.size}`); return names.get(x); });
 }
@@ -256,6 +274,8 @@ function signature(w) {
 async function sendAll(w) {
   for (const h of w.held.splice(0)) h.release();
   w.late?.();
+  w.reply?.();
+  w.reply = null;
   await settle();
   w.flying = [];
   await endAll(w.fake);
@@ -315,7 +335,7 @@ async function walkAll(t, most, enough = 700, start = begin) {
       states.get(now).led.set(step, now = look());
     }
     const end = signature(w);
-    if (ends.has(end)) { for (const h of w.held) h.release(); w.late?.(); await settle(); return; }
+    if (ends.has(end)) { for (const h of w.held) h.release(); w.late?.(); w.reply?.(); await settle(); return; }
     ends.add(end);
     way.push('send all');
     await said(() => sendAll(w));
@@ -347,3 +367,6 @@ test(`a chat that has begun with “ask”, and one who never asks, in whatever 
 test(`a chat without a policy of its own, set for either of two, whoever CodeMie names first: ${KEEPS}`, t => walkAll(t, {
   ...often('ok0', 'swap', 'arrive'), write: 1, send: 1, askL: 1, askT: 1, lessL: 1, lessT: 1, fails: 1, reopen: 1, drop: 1, ...(IS_ALL ? { to: 1, again: 1 } : {}),
 }, 900, begun(false)));
+test('a message that CodeMie has while its reply is late, in whatever order with leaving, coming back and the end of the answer: it is there once', t => walkAll(t, {
+  ...often('ok0', 'offline0', 'back', 'leave', 'reply'), write: 2, send: 2, again: 1, has: 2, over: 1,
+}, 700, begun(false)));

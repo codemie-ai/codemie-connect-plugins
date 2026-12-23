@@ -25,7 +25,7 @@ test('Return sends once; Shift+Return, an input method’s Return and an empty b
   assert.equal(sent(fake).length, 0);
   const held = fake.hold('chat.send');
   assert.equal((await frame.key('Enter')).defaultPrevented, true);
-  assert.equal(box(frame).value, '冬は？', 'it stays until CodeMie has it');
+  assert.equal(box(frame).value, '', 'it is in the thread, on its way');
   await frame.key('Enter');
   held.release();
   await settle();
@@ -44,7 +44,7 @@ test('what is typed while a message is on its way is the next one', async t => {
   await frame.write('First, and then more');
   held.release();
   await settle();
-  assert.equal(box(frame).value, ', and then more');
+  assert.equal(box(frame).value, 'First, and then more', 'also when it begins with the same words');
   fake.end(await last(fake));
   await settle();
 });

@@ -235,7 +235,7 @@ on('pick-assistant', el => {
   if (!picked()) closeMenu(true);
   learn(id);
   // While the first message is on its way, the choice is for the one after it.
-  if (!s.at.id && draftOf().sending === null) { takeAlong(id, name); showDraft(); go(`chat/${NEW}/${id}`, { replace: true }); return; }
+  if (!s.at.id && !draftOf().sending) { takeAlong(id, name); showDraft(); go(`chat/${NEW}/${id}`, { replace: true }); return; }
   draftOf().to = id === main()?.id ? null : { id, name };
   redraw();
 });

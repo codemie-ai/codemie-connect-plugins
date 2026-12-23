@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { begin, boxOf as box, chips, choose, endAll, hint, last, notice, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { dispatch } from '../plugins/codemie/ui/kit.js';
 
 // ---------------------------------------------------------------- whose draft and choices
 test('each chat has its own draft; a new chat’s goes along when it gets its id', async t => {
@@ -19,7 +20,7 @@ test('each chat has its own draft; a new chat’s goes along when it gets its id
   await frame.write('When is high tide?');
   const held = fake.hold('chat.send');
   await frame.key('Enter');
-  await frame.write('When is high tide? And low?');
+  await frame.write('And low?');
   held.release();
   await settle();
   assert.equal(frame.went.at(-1), 'chat/ch-new-1');
@@ -133,8 +134,7 @@ test('a first message was taken while the page was closed, and then a new chat i
 test('another assistant chosen while a message is on its way is for the next one', async t => {
   const { fake, frame } = await open(t);
   const held = await begin(fake, frame, 'First');
-  await frame.write('First@');
-  await frame.write('First @');
+  await frame.write('@');
   await frame.click('pick-assistant', { id: 'as-tides' });
   held.release();
   await settle();
@@ -144,8 +144,7 @@ test('another assistant chosen while a message is on its way is for the next one
 test('the first message is on its way when another assistant is chosen: that one is for the next message', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger');
   const held = await begin(fake, frame, 'First');
-  await frame.write('First ');
-  await frame.write('First @');
+  await frame.write('@');
   await frame.click('pick-assistant', { id: 'as-tides' });
   held.release();
   await settle();
@@ -166,7 +165,7 @@ test('a new chat keeps the assistant it began with, whoever answers elsewhere me
 });
 test('a message that isn’t taken after the user went elsewhere: they hear of it, and where it is', async t => {
   const { fake, frame } = await open(t);
-  for (const [from, to, where] of [['ch-1', ['chat', 'ch-2'], 'still in the message box of its chat'], ['ch-1', ['assistants'], 'still in the message box of its chat'], ['new/as-ledger', ['chat', 'ch-2'], 'back in the new chat with Ledger reader, under “Not sent”']]) {
+  for (const [from, to, where] of [['ch-1', ['chat', 'ch-2'], 'back in the message box of its chat'], ['ch-1', ['assistants'], 'back in the message box of its chat'], ['new/as-ledger', ['chat', 'ch-2'], 'back in the new chat with Ledger reader, under “Not sent”']]) {
     await frame.show('chat', from);
     const held = await begin(fake, frame, 'Hello');
     fake.fail('chat.send', 'offline');
@@ -273,7 +272,7 @@ test('a meeting’s notes leave the computer with the message; when they can’t
   fake.heal('files.paste');
   const held = fake.hold('files.paste');
   await frame.key('Enter');
-  assert.match(chips(frame)[0].join(' '), /^up Planning\.md.*Uploading/);
+  assert.deepEqual([chips(frame), words(frame.doc.querySelector('.msg.user .files').innerHTML).trim()], [[], 'Planning.md']);
   assert.equal(sent(fake).length, 0);
   held.release();
   await settle();
@@ -282,7 +281,7 @@ test('a meeting’s notes leave the computer with the message; when they can’t
   assert.deepEqual(chips(frame), []);
   await endAll(fake);
 });
-test('what is taken out while others go up stays here: notes, a file, and the one that is on its way', async t => {
+test('what is taken out before a message goes stays out; the files it goes with come back with it', async t => {
   const notes = ({ name }) => ({ title: name, text: `What ${name} was about.` });
   const begun = async () => {
     const { fake, frame } = await open(t, 'new', { commands: { notes } });
@@ -290,53 +289,39 @@ test('what is taken out while others go up stays here: notes, a file, and the on
     await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
     assert.deepEqual(chips(frame).map(c => c[0]).sort(), ['kept', 'kept', 'ready']);
     await frame.write('What did we decide?');
+    frame.doc.querySelectorAll('.composer .files .file').find(x => x.textContent.includes('Salaries')).querySelector('[data-act=drop-file]').click();
+    await settle();
     const held = fake.hold('files.paste');
     await frame.key('Enter');
-    const out = async name => { const f = frame.doc.querySelectorAll('.composer .files .file').find(x => x.textContent.includes(name)); f.querySelector('[data-act=drop-file]').click(); await settle(); };
-    return { fake, frame, held, out };
+    assert.deepEqual(chips(frame), [], 'nothing of a message that goes can be taken out');
+    return { fake, frame, held };
   };
   const names = fake => [fake.asked('files.paste').map(f => f.name), sent(fake).map(m => m.files.length)];
-  const shown = frame => frame.doc.querySelectorAll('.msg.user .file').map(f => f.textContent.trim());
-  // Notes that wait for their turn, and a file that was uploaded before.
+  const left = frame => chips(frame).map(c => c[1].split('.')[0]).sort();
   const one = await begun();
-  await one.out('Salaries');
-  await one.out('h-1');
   one.held.release();
   await settle();
-  assert.deepEqual(names(one.fake), [['Planning.md'], [1]]);
-  assert.match(shown(one.frame).join(), /^Planning\.md[^,]*$/);
+  assert.deepEqual(names(one.fake), [['Planning.md'], [2]]);
   await endAll(one.fake);
-  // What is going up can't be called back, but the message goes without it, also when it was refused.
+  // The message is refused: what it had comes back, and goes with it the next time, without another upload.
   const two = await begun();
-  two.fake.refused.set('Planning.md', 'CodeMie takes no Markdown');
-  await two.out('Planning');
+  two.fake.fail('chat.send', 'offline');
   two.held.release();
   await settle();
-  assert.deepEqual(names(two.fake), [['Planning.md', 'Salaries.md'], [2]]);
+  assert.deepEqual(left(two.frame), ['Planning', 'h-1']);
+  two.fake.heal('chat.send');
+  await two.frame.key('Enter');
+  assert.deepEqual(names(two.fake), [['Planning.md'], [2, 2]]);
   await endAll(two.fake);
-  // The message is refused: only what it had comes back, and goes with it the next time.
+  // The upload fails; a file that was added meanwhile is the next message's, and comes after them.
   const three = await begun();
-  await three.out('Salaries');
-  three.fake.fail('chat.send', 'offline');
-  const late = three.fake.hold('chat.send');
+  await three.frame.dropFiles([{ file: 'h-2', name: 'map.pdf', size: 900 }]);
+  three.fake.fail('files.paste', 'offline');
   three.held.release();
   await settle();
-  await three.out('h-1');
-  late.release();
-  await settle();
-  assert.deepEqual(chips(three.frame).map(c => c[1].split('.')[0]).sort(), ['Planning', 'h-1']);
-  three.fake.heal('chat.send');
-  await three.frame.key('Enter');
-  assert.deepEqual(names(three.fake), [['Planning.md'], [2, 2]]);
-  await endAll(three.fake);
-  // The upload fails: what was taken out doesn't come back either.
-  const four = await begun();
-  four.fake.fail('files.paste', 'offline');
-  await four.out('Salaries');
-  four.held.release();
-  await settle();
-  assert.match(hint(four.frame), /^Not sent\./);
-  assert.deepEqual(chips(four.frame).map(c => c[1].split('.')[0]).sort(), ['Planning', 'h-1']);
+  assert.match(hint(three.frame), /^Not sent\./);
+  assert.deepEqual(left(three.frame), ['Planning', 'h-1', 'h-2']);
+  assert.match(chips(three.frame).at(-1)[1], /^h-2/);
 });
 test('the file a message wasn’t sent for is taken out: nothing is said of it any more', async t => {
   const { fake, frame } = await open(t, 'new');
@@ -460,8 +445,11 @@ test('a starter from an assistant’s page is sent at once', async t => {
 test('a double click on a starter sends it once and leaves nothing in the box', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger');
   const held = fake.hold('chat.send');
+  const { text } = frame.find('say').dataset;
   await frame.click('say');
-  await frame.click('say');
+  // The starter is gone from the page by now; the second click was on its way to it.
+  dispatch('say', { dataset: { text } });
+  await settle();
   held.release();
   await settle();
   frame.html();
@@ -481,7 +469,7 @@ test('Up in an empty box edits the last message, Escape gives it up', async t =>
   await frame.key('ArrowUp');
   assert.equal(box(frame).value, 'Words');
 });
-test('Edit: the thought it stood in front of comes back, joined with what was typed meanwhile', async t => {
+test('Edit: the thought it stood in front of is back as soon as the change goes, and is written on meanwhile', async t => {
   const { fake, frame } = await open(t);
   await frame.write('Half a thought');
   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
@@ -489,10 +477,11 @@ test('Edit: the thought it stood in front of comes back, joined with what was ty
   await frame.write('How did winter go?');
   const held = fake.hold('chat.send');
   await frame.key('Enter');
-  await frame.write('How did winter go? !');
+  assert.equal(box(frame).value, 'Half a thought');
+  await frame.write('Half a thought !');
   held.release();
   await settle();
-  assert.equal(box(frame).value, 'Half a thought\n\n!');
+  assert.equal(box(frame).value, 'Half a thought !');
   assert.equal(chips(frame).length, 1);
   assert.doesNotMatch(words(frame.html()), /changing your last message/);
   await endAll(fake);
@@ -502,8 +491,7 @@ test('Edit does nothing while a message is on its way', async t => {
   await frame.write('And winter?');
   const held = fake.hold('chat.send');
   await frame.key('Enter');
-  assert.equal(frame.find('edit-question').getAttribute('aria-disabled'), 'true');
-  await frame.write('');
+  assert.equal(frame.doc.querySelectorAll('[data-act=edit-question]').length, 0);
   await frame.key('ArrowUp');
   assert.equal(box(frame).value, '');
   held.release();
@@ -532,7 +520,7 @@ test('Clear messages ends an edit; what was changed stays in the box, what wasn�
   }
 });
 test('a message that isn’t taken is in the box, whatever happened to the box meanwhile', async t => {
-  // The changed question is on its way: the change can’t be given up any more.
+  // The changed question is on its way: Escape doesn't give it up.
   const one = await open(t);
   await one.frame.write('Half a thought');
   await one.frame.click('edit-question');
@@ -540,7 +528,7 @@ test('a message that isn’t taken is in the box, whatever happened to the box m
   const held = one.fake.hold('chat.send');
   await one.frame.key('Enter');
   await one.frame.key('Escape');
-  assert.equal(one.frame.find('end-edit').getAttribute('aria-disabled'), 'true');
+  assert.equal(box(one.frame).value, 'Half a thought');
   one.fake.fail('chat.send', 'offline');
   held.release();
   await settle();
@@ -554,25 +542,24 @@ test('a message that isn’t taken is in the box, whatever happened to the box m
   await two.frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
   const other = await begin(two.fake, two.frame, 'First');
   await two.frame.write('Other');
-  await two.frame.click('drop-file');
   two.fake.fail('chat.send', 'offline');
   other.release();
   await settle();
   assert.equal(box(two.frame).value, 'First\n\nOther');
   assert.equal(chips(two.frame).length, 1);
   assert.match(hint(two.frame), /Your message is still here/);
-  // Some of it was taken out.
+  // The same words were typed once more: they are the next message.
   const three = await open(t);
   const cut = await begin(three.fake, three.frame, 'First of all');
   await three.frame.write('First');
   three.fake.fail('chat.send', 'offline');
   cut.release();
   await settle();
-  assert.equal(box(three.frame).value, 'First of all');
+  assert.equal(box(three.frame).value, 'First of all\n\nFirst');
 });
 test('what isn’t taken says why in the service’s own words: “Answer again”, here and after the user left, and a message', async t => {
   const why = 'Your budget for this month is used up';
-  for (const [how, isAway, says] of [['again', false, `${why}.`], ['again', true, `“Autumn figures” didn’t get another answer. ${why}.`], ['message', true, `Your message to Ledger reader wasn’t sent. ${why}. It is still in the message box of its chat.`]]) {
+  for (const [how, isAway, says] of [['again', false, `${why}.`], ['again', true, `“Autumn figures” didn’t get another answer. ${why}.`], ['message', true, `Your message to Ledger reader wasn’t sent. ${why}. It is back in the message box of its chat.`]]) {
     const { fake, frame } = await open(t);
     const held = fake.hold('chat.send');
     if (how === 'again') await frame.click('answer-again'); else { await frame.write('Hello'); await frame.key('Enter'); }

@@ -37,7 +37,7 @@ function placeOf(route, isBack) {
   // message they sent there: still on its way, or in the chat it became.
   if (S.draft) letGo(); else if (isBack && s.born?.assistant === assistant) return { id: s.born.id, assistant: null };
   const isSame = !s.at.id && s.at.assistant === assistant;
-  return isSame && (assistant || draftOf().sending !== null) ? s.at : { id: null, assistant };
+  return isSame && (assistant || draftOf().sending) ? s.at : { id: null, assistant };
 }
 export function keep(one) {
   const { kept, running } = S.chat;
@@ -54,11 +54,13 @@ export async function openChat(route) {
   const at = placeOf(route, !isOpen);
   isOpen = true;
   s.born = null;
-  if (s.one && s.one.id !== at.id) leaveOne(s.one);
+  const was = s.one;
+  if (was && was.id !== at.id) leaveOne(was);
   s.at = at;
   s.one = at.id ? s.kept.get(at.id) ?? (isId(at.id) ? blankOne(at.id) : blankOne(at.id, { state: 'error', fault: new Fault('not_found') })) : null;
   if (s.one) keep(s.one);
-  toEnd();
+  // A new chat that has just got its address is on screen already, and the reader may have gone up in it.
+  if (!(was?.isNew && was === s.one)) toEnd();
   showing(at.id);
   if (at.id && route.split('/')[0] === NEW) go(`chat/${at.id}`, { replace: true });
   if (!(await ready()) || !mine() || S.chat !== s) return;

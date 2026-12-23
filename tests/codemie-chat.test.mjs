@@ -480,7 +480,7 @@ test('the keyboard stays in the chat: after Send, Review, Don’t allow, Answer 
   const held = fake.hold('chat.send');
   await frame.click('send');
   same(frame.doc.querySelector('.go-slot button'), slot, 'one button, whatever it says');
-  assert.equal(slot.getAttribute('aria-disabled'), 'true');
+  assert.equal(slot.dataset.act, 'stop');
   held.release();
   await settle();
   same(frame.doc.querySelector('.go-slot button'), slot);

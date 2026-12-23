@@ -9,9 +9,10 @@ import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf, usedLately }
 import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, stay, textOf, toEnd } from './live.js';
 import { askHtml, stepsHtml } from './steps.js';
-import { answerAgain, say } from './send.js';
-import { answerCalls, isShown, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
-import { draftOf, picksOf } from './unsent.js';
+import { seen } from './onway.js';
+import { answerAgain, say, stopAnswer } from './send.js';
+import { answerCalls, isShown, loadEarlier, loadRest, rate, readOne } from './talk.js';
+import { picksOf } from './unsent.js';
 
 /** 14:20, or with its day when that isn't today. */
 const when = iso => clock(iso) && (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${day(iso)}, ${clock(iso)}`);
@@ -68,8 +69,6 @@ function safely(one, id, who, words, draw, more = () => '') {
     return `<article class="msg ${who}" id="${id}"><div class="msg-in"><p class="muted small">${words}</p><div class="msg-acts">${more()}${webLink('Open in CodeMie', 'Opens this chat in your browser', 'chats', one.id)}</div></div></article>`;
   }
 }
-/** A message is on its way: the last question and answer can't be changed under it. */
-const isSending = one => draftOf(one.id).sending !== null;
 /** The question the answer on screen was given to; null when it is the turn's own. */
 const askedOf = (one, turn) => turn.answers[shownOf(one, turn)]?.asked ?? null;
 function question(one, turn, isLast) {
@@ -80,7 +79,7 @@ function question(one, turn, isLast) {
   const again = isLast && !isGoing(one) && before === null;
   return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${text ? `<div class="bubble">${esc(text)}</div>` : ''}
     <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}`
-    + `${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}`
+    + `${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm' }) : ''}`
     + `${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
 /** How an answer that isn't whole ended, in words. */
@@ -124,7 +123,7 @@ function answerHtml(one, turn, isLast) {
     ${going ? '' : `${filesRow(answer.files)}${ending(answer, canAsk)}`}
     ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}`
       + `${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}`
-      + `${canAsk && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}`
+      + `${canAsk && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm' }) : ''}`
       + `${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}`
         + `${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}`
         + `${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}`
@@ -166,8 +165,8 @@ function warning(one) {
     : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
 }
 export function threadHtml() {
-  const { one, at } = S.chat;
-  if (!at.id) return welcome();
+  const one = seen();
+  if (!one && !S.chat.at.id) return welcome();
   if (!one || (one.state === 'loading' && !one.turns.length)) return S.account.state === 'in' ? waiting('Opening the chat…') : blank('lock', 'Sign in to read this chat', 'It hasn’t been opened here yet.');
   if (one.state === 'error') return trouble(one.fault, one.fault.code === 'not_found' ? { title: 'This chat is gone', back: ['New chat', 'chat/new'] } : {});
   const { turns, earlier, assistants } = one;
@@ -179,7 +178,7 @@ export function threadHtml() {
 }
 
 // ---------------------------------------------------------------- what a click does
-const turnOf = el => S.chat.one.turns.find(t => t.index === Number(el.dataset.turn));
+const turnOf = el => seen().turns.find(t => t.index === Number(el.dataset.turn));
 // A button that goes away with its click hands the keyboard on: mostly to the message box.
 on('say', el => { const sent = say(el.dataset.text); offerBox(); return sent; });
 on('earlier', async () => {
@@ -193,7 +192,8 @@ on('read-again', () => { const { one } = S.chat; one.losses = 0; offerBox(); ret
 /** The answer a row of steps belongs to, by its key: `chat:turn:n`, and for a step `/step` after it. */
 const answerOf = key => key.split('/', 1)[0].split(':').slice(1, 3).map(Number);
 on('step-open', el => {
-  const { one, folds } = S.chat;
+  const one = seen();
+  const { folds } = S.chat;
   const { key } = el.dataset;
   const [index, n] = answerOf(key);
   letGo();
@@ -211,9 +211,9 @@ on('step-rest', el => {
 on('review', async () => { await answerCalls(S.chat.one, 'chat.review'); offerBox(); });
 on('deny', async () => { await answerCalls(S.chat.one, 'chat.deny'); offerBox(); });
 // Stop stands where Send was: the second click of a double click isn't meant for it.
-on('stop', (el, event) => (event?.detail > 1 ? undefined : stop(S.chat.one)));
+on('stop', (el, event) => (event?.detail > 1 ? undefined : stopAnswer()));
 on('variant', el => { letGo(); S.chat.variants.set(`${S.chat.one.id}:${el.dataset.turn}`, Number(el.dataset.to)); redraw(); });
-on('copy-question', el => { const turn = turnOf(el); return turn && copy(askedOf(S.chat.one, turn) ?? turn.user.text); });
+on('copy-question', el => { const turn = turnOf(el); return turn && copy(askedOf(seen(), turn) ?? turn.user.text); });
 on('copy-answer', el => copy(turnOf(el)?.answers[Number(el.dataset.n)]?.text));
 on('answer-again', async () => { await answerAgain(S.chat.one); offerBox(); });
 

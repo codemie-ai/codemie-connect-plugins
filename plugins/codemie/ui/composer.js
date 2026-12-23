@@ -1,10 +1,11 @@
-// The message box: what is typed, the files and choices that go with it, and the keys. What is
-// typed stays until CodeMie has taken it, whatever happens on the way.
+// The message box: what is typed, the files and choices that go with it, and the keys. What was sent
+// comes back into it when CodeMie doesn't take it.
 import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { stay } from './live.js';
+import { seen } from './onway.js';
 import { modelName, openPicker, projectOf, sightless, unkept } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
 import { pageOpen } from './talk.js';
@@ -16,25 +17,23 @@ const choice = (label, kind, { ic, n = 0, on: isOn = n > 0, act = 'open-picker',
     + `${kind ? ` data-kind="${kind}"` : ''} aria-haspopup="${kind ? 'dialog' : 'menu'}"`
     + ` title="${esc(title)}" aria-label="${esc(title === label ? label : `${title}: ${label}`)}${n ? `, ${n} chosen` : ''}"${disabled ? ' aria-disabled="true"' : ''}>`
     + `${ic ? icon(ic) : ''}<span class="cut">${esc(label)}</span>${n ? `<span class="n">${n}</span>` : ''}${ic ? '' : icon('chevron-down')}</button>`;
-/** Send, the message on its way, or Stop: always this one button, so that the keyboard stays on it. */
+/** Send, or Stop from the moment a message goes: always this one button, so that the keyboard stays on it. */
 function goButton() {
   const { one } = S.chat;
-  const why = whyNot();
+  const { sending } = draftOf();
   const go = (label, act, cls, inner, isOff) => `<button type="button" class="icon-btn go${cls}" data-act="${act}" title="${label}" aria-label="${label}"${isOff ? ' aria-disabled="true"' : ''}>${inner}</button>`;
-  if (why === 'sending') return go('Sending…', 'send', '', '<span class="spin"></span>', true);
-  if (!isGoing(one)) return go('Send', 'send', '', icon('send'), !!why);
-  const stopping = busy(`stop:${one.id}`);
+  if (!sending && !isGoing(one)) return go('Send', 'send', '', icon('send'), !!whyNot());
+  const stopping = !!sending?.isStopped || busy(`stop:${one?.id}`);
   return go(stopping ? 'Stopping…' : 'Stop the answer', 'stop', ' stop', icon('stop'), stopping);
 }
 /** Why the message can't go now, for a Return that did nothing, and for what is worth knowing. */
 function hint() {
   const { draft: d, check } = unitOf();
   const why = whyNot();
-  if (why === 'sending') return ['Sending…'];
   if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
   const held = d.held && {
-    answering: `${esc(nameOf(lastAnswer(S.chat.one)?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,
+    answering: `${esc(nameOf(lastAnswer(seen())?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,
     waiting: 'A tool waits for your OK. Decide that first, or stop the answer; your message stays here.',
     assistant: `Choose an assistant first. ${link('Find one', 'mention')}`,
     files: 'Your files are still on their way. Send it when they are here.', bad: 'Take out the file that couldn’t be added, then send.',
@@ -64,7 +63,7 @@ export function composerHtml() {
   // The slots are always there: Connect draws by position, and the box must stay the same element.
   return `<div class="overs">`
     + `${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>`
-      + `${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}`
+      + `${btn('Cancel', 'end-edit', { cls: 'sm ghost' })}</div>` : ''}`
     + `${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}`
       + `<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) && !unkept() ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>`
       + `${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
