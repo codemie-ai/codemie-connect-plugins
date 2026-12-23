@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { md } from '../plugins/codemie/ui/markdown.js';
 import { compact, kb, usd } from '../plugins/codemie/ui/parts.js';
+import { analytics, plain } from './helpers/analytics-page.mjs';
 import { open } from './helpers/chat-page.mjs';
 import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
@@ -65,6 +66,22 @@ test('figures: just under the next unit, and thousands of dollars', () => {
   assert.deepEqual([999, 1000, 9_960, 999_499, 999_500, 999_949_999, 999_950_000, 999_950_000_000, 4.2e12].map(compact), ['999', '1K', '10K', '999K', '1M', '999.9M', '1B', '1T', '4.2T']);
   assert.deepEqual([999, 1024, 1_047_000, 1_048_575, 1_048_576].map(kb), ['999 B', '1 KB', '1022 KB', '1.0 MB', '1.0 MB']);
   assert.deepEqual([0, 0.004, 12.4, 1234.5, 1_234_567.891].map(usd), ['$0.00', 'under $0.01', '$12.40', '$1 234.50', '$1 234 567.89']);
+});
+test('a head of a table stands over its column, whatever the browser does with a `th`', async t => {
+  let lines = [];
+  let seen = 0;
+  for (const route of ['insights', 'cli', 'ai/overview', 'ai/people', 'ai/repositories', 'ai/sessions', 'ai/person/u-1', 'ai/session/tr-1']) {
+    const { frame } = await analytics(t, { route });
+    lines = frame.styles.join('\n').split('\n');
+    const heads = frame.doc.querySelectorAll('th');
+    seen += heads.length;
+    assert.deepEqual(heads.filter(th => !th.closest('table').matches('.tbl')).map(th => plain(th.innerHTML)), [], route);
+  }
+  assert.ok(seen > 10, `${seen} heads`);
+  assert.match(md('| tide | m |\n|---|--:|\n| low | 1 |'), /<table class="tbl"><thead><tr><th>tide<\/th><th class="r">m<\/th>/);
+  // WebKit puts a `th` in the middle unless it is told otherwise.
+  const sideOf = selector => /[{;]text-align:([a-z]+)/.exec(lines.find(l => l.startsWith(`${selector}{`)))?.[1];
+  assert.deepEqual(['.cmx .tbl :is(th,td)', '.cmx .tbl .r'].map(sideOf), ['start', 'right']);
 });
 test('a list and a table in an answer stand on the side their words begin', () => {
   assert.equal(md('- **גאות**\n- 1. שפל\n- low tide'), '<ul><li dir="rtl"><b>גאות</b></li><li dir="rtl"><ol><li dir="rtl">שפל</li></ol></li><li>low tide</li></ul>', 'the mark goes with its line');

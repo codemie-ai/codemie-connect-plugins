@@ -9,6 +9,7 @@ export const css = `
 .cmx :where(h1,h2,h3,h4,p){margin:0}
 .cmx h1:focus,.cmx.set:focus,.cmx .gate:focus{outline:none}
 .cmx h1:focus-visible,.cmx.set:focus-visible,.cmx .gate:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+.cmx.set:focus-visible{outline-offset:-2px}
 .cmx .ic{width:16px;height:16px;flex:none}
 .cmx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cmx .muted{color:var(--text-2)}
@@ -189,13 +190,14 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 /* A name, a message and each paragraph of an answer run the way their own first letter does. */
 .cmx :is(.cut,.bubble,.card-title>span,.card-about,.prose,.long,.starter>span,.chip>span,.mi-text>span,.link.name,.detail-head h1),
 .cmx .md :is(p,li,h3,h4,h5,h6){unicode-bidi:plaintext;text-align:start}
-.cmx .md :is(th,td){text-align:start}
 /* Commands, paths and addresses read from the left wherever they stand. */
 .cmx .md :is(.code,code,.file,.remote){direction:ltr;unicode-bidi:isolate}
 .cmx .welcome :is(h2,p){unicode-bidi:plaintext}
 .cmx .tab-panel{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
 
 /* ---------------------------------------------------------------- settings */
+/* Connect's own card stands under it: their edges line up, and the ring keeps inside the frame. */
+body[data-view=section] .cx-main:has(>.cmx.set){padding-inline:0}
 .cmx.set{display:grid;gap:12px;padding-top:12px}
 .cmx.set .panel{padding:4px 16px}
 .cmx .set-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
@@ -225,7 +227,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 /* It holds what is written for screen readers only, or the page itself would scroll sideways for that. */
 .cmx .tbl-wrap{position:relative;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .cmx .tbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:13px;line-height:19px;letter-spacing:0}
-.cmx .tbl :is(th,td){padding:8px 12px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+/* WebKit puts a head in the middle unless it is told otherwise. */
+.cmx .tbl :is(th,td){padding:8px 12px;border-top:1px solid var(--line);text-align:start;vertical-align:top;overflow-wrap:break-word}
 .cmx .tbl thead th{border-top:0;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}
 .cmx .tbl .r{text-align:right;font-variant-numeric:tabular-nums}
 .cmx .remote{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:8px;font-size:13px;color:var(--text-2);vertical-align:middle}
