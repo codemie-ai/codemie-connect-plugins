@@ -11,15 +11,17 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
 const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 /** England, Scotland and Wales have a flag made of such characters. */
-const TURNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|[\p{Bidi_Control}\u{e0000}-\u{e007f}]/gu;
+const RUNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|\p{Default_Ignorable_Code_Point}+/gu;
+const TURNS = /[\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
 /** A name that somebody else wrote, as text: characters nobody sees, or that turn what follows them
  *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
 export const plain = v => String(v ?? '').replace(UNSEEN, coded);
 /** The same for a longer text, such as code, a file or a tool's answer: its lines and tabs stay. */
 export const plainText = v => String(v ?? '').replace(UNSEEN, c => ('\n\t\r'.includes(c) ? c : coded(c)));
-/** The same for running text: only what turns it around, and the characters that nobody but a machine can
- *  read. What joins the letters of some scripts and the parts of an emoji stays, as do three flags. */
-export const prose = v => String(v ?? '').replace(TURNS, c => (c.length > 2 ? c : coded(c)));
+/** The same for running text: only what turns it around, the characters that nobody but a machine can read, and
+ *  what follows two others that nobody sees: a long run of them is a hidden text. What joins the letters of some
+ *  scripts and the parts of an emoji stays, as do the marks of text from right to left, and three flags. */
+export const prose = v => String(v ?? '').replace(RUNS, run => (run.startsWith('\u{1f3f4}') ? run : [...run].map((c, i) => (i > 1 || TURNS.test(c) ? coded(c) : c)).join('')));
 
 /** Whether something can be an id of CodeMie's, wherever it comes from. */
 export const isId = v => /^[A-Za-z0-9_-]{1,128}$/.test(v ?? '');

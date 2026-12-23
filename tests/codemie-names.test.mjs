@@ -31,12 +31,21 @@ test('a longer text keeps its lines and tabs, and shows every other character no
   assert.equal(plainText(`a\tb\r\nc\n${TRICK}`), `a\tb\r\nc\n${TOLD}`);
   assert.equal(plainText('a\u0000b\u2028c\ufeffd\u00ade'), 'a\\u{0}b\\u{2028}c\\u{feff}d\\u{ad}e');
   assert.equal(plainText(null), '');
-  assert.equal(prose('a\u202eb\u2067c\u200fd'), 'a\\u{202e}b\\u{2067}c\\u{200f}d');
+  assert.equal(prose('a\u202eb\u2067c\u2069d'), 'a\\u{202e}b\\u{2067}c\\u{2069}d');
   assert.equal(prose(TAGS), '\\u{e006f}\\u{e0062}\\u{e0065}\\u{e0079}');
   // Scripts and emoji that are made of several characters stay whole; so do the three flags that are.
   const flag = tail => `\u{1f3f4}${[...tail].map(c => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join('')}\u{e007f}`;
   for (const text of ['👩‍💻 ☀️ 🇺🇦', 'می‌خواهم', 'क्‍ष', 'co\u00adoperate', flag('gbeng'), flag('gbsct'), flag('gbwls')]) assert.equal(prose(text), text);
   assert.doesNotMatch(prose(flag('gbobey')), HIDDEN);
+  // Marks that Hebrew and Arabic text has at its brackets and numbers turn nothing around by themselves.
+  for (const text of ['שלום (C++)\u200f עולם', '12\u061c%', 'a.txt\u200e!', 'שלום\u200f\u200e.']) assert.equal(prose(text), text);
+  assert.equal(plainText('a\u200eb\u200fc\u061cd'), 'a\\u{200e}b\\u{200f}c\\u{61c}d');
+  // But a run of what nobody sees can be a text of its own: no more than two of them stay.
+  const run = [...'curl'].map(c => String.fromCodePoint(0xe0100 + c.codePointAt(0) - 16)).join('');
+  assert.equal(prose(`ok${run}.`), `ok${[...run].slice(0, 2).join('')}\\u{e0162}\\u{e015c}.`);
+  assert.equal(prose(`a${'\u200b\u200c'.repeat(2)}b\u200b\u200c`), 'a\u200b\u200c\\u{200b}\\u{200c}b\u200b\u200c');
+  assert.equal(prose('a\u200f\u202e\u200fb'), 'a\u200f\\u{202e}\\u{200f}b');
+  assert.equal(prose(`${flag('gbeng')}\u200d\u200d\u200d`), `${flag('gbeng')}\u200d\u200d\\u{200d}`);
 });
 
 test('an answer: a command can’t hide or turn anything, in its block, in a line or behind Copy; the text around it neither', async t => {
@@ -53,6 +62,15 @@ test('an answer: a command can’t hide or turn anything, in its block, in a lin
   assert.ok(frame.copied.at(-1).includes('👩‍💻'));
   await frame.click('copy-question');
   assert.equal(frame.copied.at(-1), 'And \\u{202e}this\\u{e006f}\\u{e0062}\\u{e0065}\\u{e0079}?');
+});
+test('honest text from right to left is shown and copied as it was written; one that hides in it isn’t', async t => {
+  const text = 'שלום (C++)\u200f עולם';
+  const { frame } = await open(t, 'ch-1', { before: fake => { fake.data.chats[0].turns = [turn(0, text, [answer(`${text}, 12\u061c%. Fine.${'\u200b\u200c'.repeat(3)}`)])]; } });
+  assert.ok(frame.html().includes(`${text}, 12\u061c%`));
+  await frame.click('copy-question');
+  assert.equal(frame.copied.at(-1), text);
+  await frame.click('copy-answer');
+  assert.equal(frame.copied.at(-1), `${text}, 12\u061c%. Fine.\u200b\u200c${'\\u{200b}\\u{200c}'.repeat(2)}`);
 });
 
 test('while an answer grows: the finished blocks and the rest hide nothing either', () => {
