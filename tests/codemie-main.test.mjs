@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { budget, fakeCodemie } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { budgetPanel } from '../plugins/codemie/ui/budgets.js';
 import { fig, say } from '../plugins/codemie/ui/figures.js';
+import { S } from '../plugins/codemie/ui/kit.js';
 
 const PLUGIN = fileURLToPath(new URL('../plugins/codemie/', import.meta.url));
 const manifest = JSON.parse(readFileSync(`${PLUGIN}plugin.json`, 'utf8'));
@@ -274,6 +276,46 @@ test('a budget of which only a part is known: “at least”, in the notice and 
   assert.deepEqual(await told([budget('mira.holt', null, 150, { ...part, spend_partial: false, total: 0 })]), [[], 'until 1 Jan 2027'], 'no figure isn’t 0%');
 });
 
+test('how much of a budget is used: the notices, Today and the panel of Analytics say the same', async t => {
+  const shared = (total, limit = 10, spent = 0) => budget('harbor', spent, limit, { is_shared_limit: true, total });
+  const own = (spent, limit, total) => budget('mira.holt', spent, limit, { total });
+  const rows = [
+    own(3, 0, null), own(0, 0, null), own(null, 0, null), own(3, 0, 0), own(45, 50, 0), own(45, 50, null), own(45, 50, 91), own(null, 50, 0), own(null, 50, 90),
+    own(45, null, 90), own(45, 'N/A', null), own(45, 'N/A', 90), own(45, 'N/A', 0), own(-4, 50, -8), own(20, 50, null), own(20, 50, 0), own(60, 50, null), own('45', 50, 90), own(0.04, 50, 0),
+    shared(88.2), shared(null, 10, 9), shared(0, 10, 9), shared(0, 0, 9), shared(90, 0), shared(null, 0), shared(0, 10, null), shared(90, 10, null), shared(90, null), shared(90, 'N/A'), shared(100), shared(250),
+  ];
+  const seen = new Set();
+  Object.assign(S, { account: { state: 'in', username: 'mira.holt', projects: [{ name: 'harbor', title: 'Harbor' }] }, analytics: { lists: new Map() } });
+  for (const row of rows) {
+    const codemie = fakeCodemie(t);
+    codemie.data.reports.budgets.data.rows = [row];
+    const half = await load(t, { codemie });
+    await half.tick();
+    const [notice = ''] = half.notices.map(n => n[1]);
+    const line = (await drawn(half)).items.map(i => i.sub).find(sub => sub.includes('until')) ?? '';
+    const panel = budgetPanel([row]);
+    const said = JSON.stringify(row);
+    const level = (/([\d.]+)%/.exec(panel.replace(/<[^>]*>/g, ' ')) ?? [])[1];
+    const isOver = / an-over|over the limit|reached a limit/i.test(panel);
+    seen.add(isOver ? 'over' : / an-near/.test(panel) ? 'near' : level ? 'some' : 'none');
+    assert.equal(notice !== '', isOver || / an-near/.test(panel), said);
+    if (notice.includes('%')) assert.equal(/(\d+)%/.exec(notice)[1], String(Math.round(Number(level))), said);
+    if (notice && !notice.includes('%')) assert.match(notice, /^(You are|Harbor is) over the limit of (your|its) budget\. It starts again on 1 Jan 2027\.$/, said);
+    if (row.project_name === 'mira.holt') assert.equal((/(\d+)%/.exec(line) ?? [])[1], level === undefined ? undefined : String(Math.round(Number(level))), said);
+  }
+  assert.deepEqual([...seen].sort(), ['near', 'none', 'over', 'some']);
+});
+test('a limit of $0 that was spent of: said in words, alone, beside others and on Today', async t => {
+  const codemie = fakeCodemie(t);
+  codemie.data.reports.budgets.data.rows = [budget('mira.holt', 3, 0, { total: null, spend_partial: true })];
+  const half = await load(t, { codemie });
+  await half.tick();
+  assert.deepEqual(half.notices.map(n => n[1]), ['You are over the limit of your budget. It starts again on 1 Jan 2027.']);
+  assert.equal((await drawn(half)).items.map(i => i.sub).find(sub => sub.includes('until')), 'At least $3.00 of $0.00 (over the limit) · until 1 Jan 2027');
+  codemie.data.reports.budgets.data.rows = [budget('mira.holt (cli)', 45, 50), budget('harbor', 2, 0, { is_shared_limit: true, total: null })];
+  await half.tick();
+  assert.equal(half.notices.at(-1)[1], 'Past 80%: your CLI budget (90%), Harbor (over its limit).');
+});
 test('money on Today reads as on the pages', async t => {
   for (const n of [0, 0.004, 0.5, 12, 41.236, 999.999, 1234.5, 1_000_000]) {
     const codemie = fakeCodemie(t);

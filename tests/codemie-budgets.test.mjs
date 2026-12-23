@@ -112,6 +112,19 @@ test('the line says the highest share that is known, and what isn’t known isn�
   assert.equal(await line([shared('harbor', 0, 50_000, { current_spending: 1 })]), '1 project, highest at under 0.1% of Platform in Harbor', 'CodeMie rounds a little to 0');
 });
 
+test('a limit of $0 is no missing figure: nothing can be spent there', async t => {
+  const line = async (...rows) => (await open(t, rows)).line();
+  for (const total of [null, 0, undefined]) {
+    const zero = shared('harbor (premium)', total, 0);
+    assert.equal(await line(zero), '1 project , nothing can be spent', String(total));
+    assert.equal(await line(shared('harbor', 0, 100, { spend_partial: false }), zero), '1 project , nothing spent yet');
+    assert.equal(await line(shared('harbor', 42, 100), zero), '1 project , highest at 42% of Platform in Harbor');
+    assert.equal(await line(shared('harbor', null, 100), zero), '1 project , how much is used isn’t known');
+    assert.equal(await line(budget('harbor', 3, null, { total: null }), zero), '1 project , nothing spent of any limit');
+    // What the user has spent of it is over it all the same.
+    assert.equal(await line(shared('harbor (premium)', total, 0, { current_spending: 2 })), '1 project , 1 reached a limit');
+  }
+});
 test('a project near or over a limit: open from the start, first in the table, and in words', async t => {
   const rows = [...OWN, ...three('harbor', [0, 0, 0]), ...three('lantern', [84.2, 1, 0]), ...three('orchard', [3, 104.3, 100])];
   const page = await open(t, rows);

@@ -38,8 +38,24 @@ function resetDay(iso) {
   return Number.isNaN(d.getTime()) || d.getTime() < Date.now() - Date.now() % 86_400_000 ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year === new Date(Date.now()).getFullYear() ? '' : ` ${year}`}`;
 }
 
+/** Money spent of a limit of 0: over it, by no share that could be told. */
+const PAST = Number.MAX_VALUE;
+/** How much of its limit a row has used, in percent, or null. A shared limit is measured on everybody's
+ *  spending, which only the server knows. ui/budgets.js has the same words: this half has to be one file. */
+function levelOf({ total, current_spending, budget_limit, is_shared_limit }) {
+  const [told, spent, limit] = [total, current_spending, budget_limit].map(n => (Number.isFinite(n) ? n : null));
+  const shared = is_shared_limit === true;
+  if (budget_limit === null || (!shared && spent === null)) return null;
+  if (limit === 0) return spent > 0 ? PAST : shared ? null : 0;
+  const own = spent === null || limit === null ? null : spent / limit * 100;
+  // CodeMie rounds: its 0 may be a little, which the user's own spending tells.
+  const level = told || (told === 0 ? own ?? 0 : shared ? null : own);
+  return level && Math.max(level, 0);
+}
 /** “87%”; of a part that is known not rounded up, since the words say “at least”. */
 const share = ({ percent, isPart }) => `${isPart ? Math.floor(percent) : Math.round(percent)}%`;
+/** The same in a sentence. */
+const used = b => (b.percent === PAST ? 'over its limit' : `${b.isPart ? 'at least ' : ''}${share(b)}`);
 /** The report's rows as budgets. The kind is in the name only: `<who>`, `<who> (cli)`,
  *  `<who> (premium)`, where `who` is the user or a project. The user's own come first. */
 function budgetsOf(report, { username, projects }) {
@@ -48,13 +64,10 @@ function budgetsOf(report, { username, projects }) {
     const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
     const mine = !!username && who === username;
     const [spent, limit] = [r.current_spending, r.budget_limit].map(n => (isNumber(n) ? n : null));
-    // A shared limit is measured on everybody's spending, which only the server knows. Without what was
-    // spent there is no figure at all; flagged beside a figure, that is only the part that is known. “At
-    // least” nothing would say nothing.
-    const percent = spent === null ? null : isNumber(r.total) ? r.total : limit > 0 && !r.is_shared_limit ? spent / limit * 100 : null;
+    // Flagged beside a figure, that is only the part that is known. “At least” nothing would say nothing.
     const isPart = spent > 0 && !!(r.spend_unavailable || r.spend_partial);
     const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
-    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${projects?.find(p => p.name === who)?.title || who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, isPart, reset: r.budget_reset_at ?? null };
+    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${projects?.find(p => p.name === who)?.title || who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent: levelOf(r), isPart, reset: r.budget_reset_at ?? null };
   });
   return [...list.filter(b => b.mine), ...list.filter(b => !b.mine)];
 }
@@ -151,11 +164,12 @@ export function apply(ctx) {
     if (!news.length) return;
     const [first] = news;
     if (news.length > 1) {
-      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT}%: ${news.map(b => `${b.name} (${b.isPart ? 'at least ' : ''}${share(b)})`).join(', ')}.`, 400));
+      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT}%: ${news.map(b => `${b.name} (${used(b)})`).join(', ')}.`, 400));
       return;
     }
     const again = resetDay(first.reset) && ` It starts again on ${resetDay(first.reset)}.`;
-    ctx.notify('CodeMie budget', `${first.mine ? 'You have used' : `${cut(first.name, 200)} has used`} ${first.isPart ? 'at least ' : ''}${share(first)} of ${first.mine ? first.name : 'its budget'}.${again}`);
+    const [name, has, is] = first.mine ? ['You', 'have', 'are'] : [cut(first.name, 200), 'has', 'is'];
+    ctx.notify('CodeMie budget', `${name} ${first.percent === PAST ? `${is} over the limit of` : `${has} used ${used(first)} of`} ${first.mine ? first.name : 'its budget'}.${again}`);
   }
 
   // ---------------------------------------------------------------- Today
@@ -199,7 +213,7 @@ export function apply(ctx) {
   function budgetLine(budget) {
     const { name, spent, limit, percent, isPart, reset } = budget;
     const used = spent === null ? '' : limit === null ? `${money(spent)} used` : `${money(spent)} of ${money(limit)}`;
-    const part = percent === null ? '' : share(budget);
+    const part = percent === PAST ? 'over the limit' : percent === null || limit === 0 ? '' : share(budget);
     // “At least” is for both figures.
     const parts = [...(isPart ? [`At least ${used}${part && ` (${part})`}`] : [used, part]), resetDay(reset) && `until ${resetDay(reset)}`];
     return { title: name[0].toUpperCase() + name.slice(1), sub: parts.filter(Boolean).join(' · ') };

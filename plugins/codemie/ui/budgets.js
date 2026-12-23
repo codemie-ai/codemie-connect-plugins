@@ -47,15 +47,18 @@ function budgetOf(r, who, kind) {
   const spent = fig(r.current_spending, 'money', { partial: isPart(r) });
   const limit = fig(r.budget_limit, 'money', { why: 'The limit isn’t known' });
   const day = isDay(r.budget_reset_at) && r.budget_reset_at.slice(0, 10) >= today() ? dayName(r.budget_reset_at.slice(0, 10)) : '';
-  const free = r.budget_limit === null;
-  const level = free || (!shared && spent.value === null) ? null : levelOf(fig(r.total).value, spent.value, limit.value, shared);
-  return { who, kind: kindName(kind), shared, spent, limit, day, level: level && Math.max(level, 0), free };
+  return { who, kind: kindName(kind), shared, spent, limit, day, level: levelOf(r), free: r.budget_limit === null };
 }
-function levelOf(told, spent, limit, shared) {
+/** How much of its limit a row has used. main.js, which has to be one file, has the same words. */
+function levelOf({ total, current_spending, budget_limit, is_shared_limit }) {
+  const [told, spent, limit] = [total, current_spending, budget_limit].map(n => (Number.isFinite(n) ? n : null));
+  const shared = is_shared_limit === true;
+  if (budget_limit === null || (!shared && spent === null)) return null;
   if (limit === 0) return spent > 0 ? PAST : shared ? null : 0;
   const own = spent === null || limit === null ? null : spent / limit * 100;
   // CodeMie rounds: its 0 may be a little, which the user's own spending tells.
-  return told || (told === 0 ? own ?? 0 : shared ? null : own);
+  const level = told || (told === 0 ? own ?? 0 : shared ? null : own);
+  return level && Math.max(level, 0);
 }
 
 // ---------------------------------------------------------------- words
@@ -120,10 +123,13 @@ function inShort(projects) {
   if (reached || near) return [reached && `${reached} reached a limit`, near && `${near} near ${reached ? 'one' : 'a limit'}`].filter(Boolean).join(', ');
   const [top] = projects;
   const all = projects.flatMap(p => p.budgets);
-  const gaps = all.some(b => !b.free && b.level === null);
+  // Of a limit of 0 nothing is missing.
+  const open = all.filter(b => b.limit.value !== 0);
+  const gaps = open.some(b => !b.free && b.level === null);
   if (all.every(b => b.free)) return 'no limits';
-  if (top.level === null) return 'how much is used isn’t known';
-  if (top.level === 0) return gaps ? 'nothing spent that CodeMie knows of' : all.some(b => b.spent.value) ? 'nothing spent of any limit' : 'nothing spent yet';
+  if (!open.length) return 'nothing can be spent';
+  if (gaps && highest(open) === null) return 'how much is used isn’t known';
+  if (!top.level) return gaps ? 'nothing spent that CodeMie knows of' : all.some(b => b.spent.value) ? 'nothing spent of any limit' : 'nothing spent yet';
   return `highest ${gaps ? 'known ' : ''}at ${show(percent(top.level))} of ${esc(top.budgets.find(b => b.level === top.level).kind)} in <bdi>${esc(top.name)}</bdi>`;
 }
 /** A budget in the table. `mixed`: some limits are shared and some aren't; `day`: the row has several. */
