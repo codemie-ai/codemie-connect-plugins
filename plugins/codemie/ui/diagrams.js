@@ -2,7 +2,7 @@
 // code. A picture is asked for once, when the block is on screen: CodeMie keeps a file of the user's for
 // each. It is kept here by its code, and so is that a code can't be drawn. As with the icons, a rule of a
 // style sheet holds the picture: the page's HTML, which is made anew at each redraw, stays small.
-import { btn, call, esc, Fault, link, on, onDrawn, rules, S, sheet } from './kit.js';
+import { btn, call, esc, Fault, link, on, onDrawn, plainText, rules, S, sheet } from './kit.js';
 import { isNotNow, load, onSight } from './pictures.js';
 
 /** Connect takes no longer code. */
@@ -38,7 +38,7 @@ export function diagramHtml(code) {
   const key = { key: d.n };
   return `<div class="code diagram" data-key="${d.n}"><div class="code-head"><span>${isPicture ? 'diagram' : 'mermaid'}</span>`
     + `<span class="code-acts"><span>${d.state === 'there' ? link(isPicture ? 'Show code' : 'Show diagram', 'diagram-turn', key) : ''}</span>${link('Copy', 'copy-code')}</span></div>`
-    + `<pre${isPicture ? ' hidden' : ''}><code>${esc(code)}</code></pre>`
+    + `<pre${isPicture ? ' hidden' : ''}><code>${esc(plainText(code))}</code></pre>`
     + `${isPicture ? `<div class="plate"><button type="button" class="drawing" data-act="diagram-open" data-key="${d.n}" aria-label="Diagram: open it larger" title="Open larger"></button></div>` : ''}`
     + `${d.why ? `<p class="code-foot">${esc(d.why)}${d.canRetry ? ` ${link('Try again', 'diagram-again', key)}` : ''}</p>` : ''}</div>`;
 }

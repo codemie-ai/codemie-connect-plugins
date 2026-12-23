@@ -1,7 +1,7 @@
 // What every page of the plugin stands on: its state, its pages, one listener for clicks, calls to
 // CodeMie with their errors in words, the menu, the sheet and the clipboard. `start(ctx)` begins
 // it; nothing here touches the document before that, so the pages can be tested as text.
-import { esc, ibtn } from './parts.js';
+import { esc, ibtn, prose } from './parts.js';
 
 export * from './parts.js';
 
@@ -388,12 +388,13 @@ function tellShown() { ask('showing', { chat: hasPage() && document.hidden ? nul
 
 // ---------------------------------------------------------------- Connect's own pieces
 /** A line in Connect's window. */
-export const toast = text => ctx.ui.notice(text);
+export const toast = text => ctx.ui.notice(prose(text));
 /** Connect cuts a copied text there. */
 const COPY_MAX = 10_000;
-/** Copies `text`, on a click only. */
+/** Copies `text`, on a click only. Nothing in it turns it around where it is pasted; code goes through
+ *  `plainText` first. */
 export function copy(text) {
-  const all = String(text ?? '');
+  const all = prose(text);
   ctx.ui.copy(all);
   toast(all.length > COPY_MAX ? 'Copied the first 10 000 characters. Connect copies no more at once.' : 'Copied.');
 }
@@ -404,16 +405,23 @@ on('again', () => reopen());
 export const day = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.relDay(iso) : '');
 export const ago = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.ago(iso) : '');
 
-/** Opens Connect's sheet over the page: `body` and `foot` are HTML. Called again, it draws anew.
- *  `onClose` hears that the user closed it. A field to write in has the keyboard. */
-export function sheet(title, body, { foot = '', onClose } = {}) {
+/** The open sheet, as an object that is no other one's; null when there is none. */
+let opened = null;
+/** Opens Connect's sheet over the page: `body` and `foot` are HTML. One that is open already is drawn anew.
+ *  Gives `isOpen()`: whether this one is still there, not closed in any way and no other in its place. What
+ *  comes later asks that before it draws. A field to write in has the keyboard. */
+export function sheet(title, body, { foot = '' } = {}) {
   closeMenu();
-  const isNew = !document.querySelector('.plug-sheet');
-  const el = ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose });
+  const isNew = !hasSheet();
+  const mine = opened = {};
+  const el = ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose: () => { opened = null; } });
   const field = isNew && el.querySelector('.field:not([readonly])');
   if (field) { field.focus(); field.select(); }
+  return () => opened === mine && hasSheet();
 }
-export const closeSheet = () => ctx.ui.closeSheet();
+/** A sheet is open: what comes by itself doesn't take its place, for there may be words in it. */
+export const hasSheet = () => !!document.querySelector('.plug-sheet');
+export const closeSheet = () => { opened = null; ctx.ui.closeSheet(); };
 /** A style sheet for what is only known later: `add(rule)` at its end, `drop(n)`, `clear()`. */
 export function rules() {
   const { sheet: css } = ctx.ui.style('/* CodeMie */');
@@ -530,6 +538,7 @@ export function start(context) {
   here = null;
   shown = null;
   menu = null;
+  opened = null;
   title = null;
   heir = null;
   pressed = null;

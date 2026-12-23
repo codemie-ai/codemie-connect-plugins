@@ -278,6 +278,54 @@ test('files: a picture opens here, any other file is saved; a wrong picture isn�
   same(frame.sheet, null, 'closed before it came: it stays closed');
 });
 
+test('a picture’s sheet that was closed in any way stays closed, and what is typed in the next one stays', async t => {
+  const files = [{ file: 'ZmlsZS0z', name: 'chart.png', type: 'image/png', picture: true }, { file: 'ZmlsZS00', name: 'buoy.png', type: 'image/png', picture: true }];
+  const ways = {
+    cross: frame => frame.click('close-sheet', { act: 'close-sheet' }), Done: async frame => { frame.sheet.box.querySelectorAll('[data-act=close-sheet]').at(-1).click(); await settle(); },
+    Escape: frame => frame.key('Escape'), 'another sheet in its place': () => {},
+  };
+  for (const [name, close] of Object.entries(ways)) {
+    for (const code of [null, 'offline']) {
+      const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns = [turn(0, 'Draw it', [answer('Here.', { files })])]; } });
+      const held = fake.hold('files.picture');
+      await frame.click('file', { file: 'ZmlsZS0z' });
+      await close(frame);
+      await frame.click('chat-menu', { id: 'ch-1' });
+      await frame.click('rename-chat');
+      const field = () => frame.sheet.box.querySelector('input');
+      field().value = 'Winter';
+      if (code) fake.fail('files.picture', code);
+      held.release();
+      await settle();
+      assert.deepEqual([frame.sheet.label, field()?.value], ['Rename chat', 'Winter'], name);
+      await frame.key('Escape');
+      assert.ok(!frame.sheet, name);
+    }
+  }
+  // Of two pictures the one asked for last is shown, whichever comes first.
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns = [turn(0, 'Draw it', [answer('Here.', { files })])]; } });
+  const [first, second] = [fake.hold('files.picture'), fake.hold('files.picture')];
+  await frame.click('file', { file: 'ZmlsZS0z' });
+  await frame.click('close-sheet');
+  await frame.click('file', { file: 'ZmlsZS00' });
+  second.release();
+  await settle();
+  first.release();
+  await settle();
+  assert.match(words(frame.sheet.html), /buoy\.png/);
+});
+test('“What went wrong?” doesn’t take the place of a sheet that was opened meanwhile', async t => {
+  const { fake, frame } = await open(t);
+  const held = fake.hold('chat.rate');
+  await frame.click('rate', { mark: 'down' });
+  await frame.click('chat-menu', { id: 'ch-1' });
+  await frame.click('rename-chat');
+  frame.sheet.box.querySelector('input').value = 'Winter';
+  held.release();
+  await settle();
+  assert.deepEqual([frame.sheet.label, frame.sheet.box.querySelector('input')?.value], ['Rename chat', 'Winter']);
+});
+
 // ---------------------------------------------------------------- rarer ways it goes
 test('a message is taken after its chat was left: the list still learns how its answer ends', async t => {
   const { fake, frame } = await open(t);

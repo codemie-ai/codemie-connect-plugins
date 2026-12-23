@@ -1,8 +1,8 @@
 // Markdown to a fixed set of elements. The text is somebody else's: it is escaped piece by piece,
-// HTML in it is text, a link is `https:` or it is no link, and a picture from another site is a
-// link to it. One pass over a line finds what pairs with what, so the time grows with the length of
+// HTML in it is text, a link is `https:` or it is no link, a picture from another site is a link to it,
+// and characters nobody sees show as codes (parts.js). One pass over a line finds what pairs with what, so the time grows with the length of
 // the text whatever it holds; nesting stops at a depth.
-import { esc, fileButton, icon } from './parts.js';
+import { esc, fileButton, icon, plain, plainText, prose } from './parts.js';
 
 const DEPTH = 8;
 /** The longest address of a link; a longer one stays text. */
@@ -169,7 +169,7 @@ function title(text) {
   while (end && t[end - 1] === '#') end -= 1;
   return end === 0 || (end < t.length && t[end - 1] === ' ') ? t.slice(0, end).trimEnd() : t;
 }
-const code = (text, lang) => `<div class="code"><div class="code-head"><span>${esc(lang || 'text')}</span><button type="button" class="link" data-act="copy-code">Copy</button></div><pre><code>${esc(text)}</code></pre></div>`;
+const code = (text, lang) => `<div class="code"><div class="code-head"><span>${esc(plain(lang) || 'text')}</span><button type="button" class="link" data-act="copy-code">Copy</button></div><pre><code>${esc(plainText(text))}</code></pre></div>`;
 
 /** For a list item or a table whose words begin from the right. `dir="auto"` would have the browser
  *  lay a long table out anew with every piece of the answer. */
@@ -286,7 +286,7 @@ function inline(s, files, depth = 0, linked = false) {
   let out = '';
   let done = 0;
   let i = 0;
-  const say = to => { if (to > done) out += esc(s.slice(done, to)); };
+  const say = to => { if (to > done) out += esc(prose(s.slice(done, to))); };
   /** Puts `html` in place of the characters from `i` to `to`. */
   const put = (html, to) => { say(i); out += html; i = to; done = to; };
   while (i < s.length) {
@@ -304,7 +304,7 @@ function inline(s, files, depth = 0, linked = false) {
       const span = found.spans.get(i);
       if (span) {
         const text = s.slice(i + span[0], span[1]);
-        put(`<code>${esc(text.length > 2 && text.startsWith(' ') && text.endsWith(' ') ? text.slice(1, -1) : text)}</code>`, span[1] + span[0]);
+        put(`<code>${esc(plainText(text.length > 2 && text.startsWith(' ') && text.endsWith(' ') ? text.slice(1, -1) : text))}</code>`, span[1] + span[0]);
       } else i += runAt(s, i);
       continue;
     }
@@ -335,7 +335,7 @@ function inline(s, files, depth = 0, linked = false) {
     if (c === 'h' && !linked && !isWord(s[i - 1]) && s.startsWith('https://', i)) {
       const end = addressEnd(s, i);
       const url = webAddress(s.slice(i, end));
-      if (url) put(anchor(url, esc(s.slice(i, end))), end); else i = end;
+      if (url) put(anchor(url, esc(plain(s.slice(i, end)))), end); else i = end;
       continue;
     }
     i += 1;
@@ -381,7 +381,7 @@ function linkTo(text, address, files, depth) {
   return url && depth < DEPTH ? anchor(url, inline(text, files, depth + 1, true) || esc(url.host)) : '';
 }
 function picture(alt, address, files, linked) {
-  const words = alt.trim();
+  const words = prose(alt.trim());
   if (address === 'data:') return `<span class="remote">${icon('picture')}<span>Picture left out${words ? `: ${esc(words)}` : ''}</span></span>`;
   if (address.startsWith(FILE)) return linked ? `<span class="remote">${icon('picture')}<span>${esc(words || 'Picture')}</span></span>` : fileOf(words, address, files, true);
   const url = webAddress(address);

@@ -2,7 +2,7 @@
 // that wait for the user's OK. All of it is worked out from a call's name, its input and its state,
 // as the service tells them; how a tool's name is spelled is its author's affair, so a name nothing
 // is known about is shown as it is.
-import { btn, count, data, esc, icon, link, plain, took } from './parts.js';
+import { btn, count, data, esc, icon, link, plain, plainText, took } from './parts.js';
 import { md } from './markdown.js';
 
 // ---------------------------------------------------------------- one call: what it does, to what
@@ -98,13 +98,13 @@ export function sentence(steps, { now = false, most = Infinity } = {}) {
     return `${i ? verb.toLowerCase() : verb} ${part(s, n, name)}`;
   });
   const left = parts.slice(most).reduce((n, p) => n + p.n, 0);
-  return said.join(', ') + (left ? ` and ${left} more` : '');
+  return plain(said.join(', ')) + (left ? ` and ${left} more` : '');
 }
 
 // ---------------------------------------------------------------- groups
 const isCall = s => s.kind === 'tool';
 /** A tool as its author calls it. */
-const nameOf = s => String(s.name ?? '').trim() || 'A tool';
+const nameOf = s => plain(String(s.name ?? '').trim()) || 'A tool';
 export const waitingOf = steps => steps.filter(s => s.state === 'waiting');
 /** A call that didn't run isn't said to have done anything: it was refused, it still waited for the
  *  user's OK when the answer went on or ended, or it was stopped. Neither is one that was running
@@ -156,7 +156,7 @@ const row = (x, key, ic, text, cls = '') => `<button type="button" class="step-r
 
 /** A text of a call: folded when it is long. */
 function text(x, key, label, value) {
-  const all = value.slice(0, MOST);
+  const all = plainText(value.slice(0, MOST));
   const lines = all.split('\n');
   const isLong = lines.length > LINES + 2 || all.length > LONG;
   const open = x.open.has(`${key}:all`);
@@ -173,7 +173,7 @@ function body(x, step) {
   const output = rest?.output ?? step.output;
   const args = pickedApart(input);
   return `<div class="step-body"><b>Tool</b><p>${esc(nameOf(step))}</p>`
-    + `${args?.length ? `<b>Sent</b><dl class="args">${args.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v.slice(0, MOST))}</dd>`).join('')}</dl>` : input && !args ? text(x, `${key}:in`, 'Sent', String(input)) : ''}
+    + `${args?.length ? `<b>Sent</b><dl class="args">${args.map(([k, v]) => `<dt>${esc(plain(k))}</dt><dd>${esc(plainText(v.slice(0, MOST)))}</dd>`).join('')}</dl>` : input && !args ? text(x, `${key}:in`, 'Sent', String(input)) : ''}
     ${output ? text(x, key, 'Answer', String(output)) : step.state === 'done' ? '<p>It answered nothing.</p>' : ''}
     ${step.cut && !rest ? (x.stored
       ? `<p>${x.loading === key ? 'Loading the rest…' : `This is only the beginning. ${link('Load the rest', 'step-rest', { key, step: step.id })}`}</p>`
@@ -183,7 +183,7 @@ function call(x, step) {
   const key = `${x.key}/${step.id}`;
   const s = sense(step);
   const words = !ran(step) ? `${NOT_RUN[step.state]}: ${nameOf(step)}` : sentence([step], { now: step.state === 'running' });
-  const more = s.target && s.target !== s.file ? ` <span class="muted">${esc(short(s.target))}</span>` : '';
+  const more = s.target && s.target !== s.file ? ` <span class="muted">${esc(plain(short(s.target)))}</span>` : '';
   return `<div>${row(x, key, MARK[step.state] ?? icon(KINDS[s.kind][2]), `${esc(words)}${more}${endings([step])}`)}${x.isOpen(key) ? body(x, step) : ''}</div>`;
 }
 function group(x, { steps, inner }) {
@@ -192,7 +192,7 @@ function group(x, { steps, inner }) {
   if (inner) {
     const key = `${x.key}/${first.id}/in`;
     const calls = inner.flatMap(g => g.steps).filter(s => isCall(s) && ran(s)).length;
-    const name = `<b>${esc(String(first.name ?? '').trim() || 'A helper')}</b>`;
+    const name = `<b>${esc(plain(String(first.name ?? '').trim()) || 'A helper')}</b>`;
     const did = first.state === 'running' ? ' is working…' : calls ? ` made ${count(calls, 'call')}` : first.state === 'done' ? ' answered' : '';
     const words = ran(first) ? `${name}${did}${endings([first])}` : `${NOT_RUN[first.state]}: ${name}`;
     return `<div>${row(x, key, MARK[first.state] ?? icon('chat'), words)}${x.isOpen(key) ? `<div class="step-in">${call(x, first)}${inner.map(g => group(x, g)).join('')}</div>` : ''}</div>`;
@@ -258,6 +258,6 @@ export function askHtml({ state, steps }, { busy = false } = {}) {
   const n = waiting.length;
   return `<div class="ask" role="group" aria-label="Tools that wait for your OK">`
     + `<div class="ask-head">${icon('shield')}<div><b>${n > 1 ? `${n} tools wait` : 'A tool waits'} for your OK</b><p>Review shows what ${n > 1 ? 'each of them' : 'it'} would send. The answer goes on after that.</p></div></div>
-    ${n ? `<ul>${waiting.map(s => { const { target } = sense(s); return `<li><b>${esc(plain(nameOf(s)))}</b>${target ? ` <span>${esc(plain(short(target)))}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
+    ${n ? `<ul>${waiting.map(s => { const { target } = sense(s); return `<li><b>${esc(nameOf(s))}</b>${target ? ` <span>${esc(plain(short(target)))}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
     <div class="ask-acts">${btn(busy ? 'Waiting for Connect…' : 'Review…', 'review', { cls: 'primary', disabled: busy })}${btn('Don’t allow', 'deny', { disabled: busy })}</div></div>`;
 }

@@ -1,7 +1,7 @@
 // The chat page: the list of chats, the thread with its bar and message box, and the panel, put
 // together. What is behind them is in talk.js; this file has the bar and its menus.
 import {
-  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, safe, SEPARATOR, sheet, toast,
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, hasSheet, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, safe, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
@@ -13,9 +13,9 @@ import { drawSides, newestHtml, paintSides, startLive, stay } from './live.js';
 import { projectOf, wantLists } from './pickers.js';
 import { chatItems, chatMenu, leaveRail, railHtml, titleOf } from './rail.js';
 import { unfollowAll, wakeAll } from './stream.js';
-import { closeChat, emptied, openChat, readTotals } from './talk.js';
+import { closeChat, emptied, isShown, openChat, readTotals } from './talk.js';
 import { exportAs, exportItems, threadHtml } from './thread.js';
-import { draftOf, hasUnsent, tellRest } from './unsent.js';
+import { draftOf, hasUnsent, tell, tellRest } from './unsent.js';
 
 /** The chat was just opened: the message box gets the focus once it is there. */
 let wantsBox = false;
@@ -120,8 +120,15 @@ on('chat-files', el => {
     + `${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
 });
 on('share-chat', () => once('share', async () => {
-  const { url } = await call('chat.share', { chat: S.chat.one.id });
-  sheet('Link to this chat', `<p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p>`
+  const s = S.chat;
+  const { one } = s;
+  const { url } = await call('chat.share', { chat: one.id });
+  // Another account signed in meanwhile, or the chat was deleted.
+  if (S.chat !== s || s.rail.gone.has(one.id)) return;
+  const name = titleOf(itemOf(one.id) ?? one);
+  // The user has gone on: over another chat the link would pass for that one's.
+  if (!isShown(one) || hasSheet()) { tell(`The link to “${name}” is ready. To copy it, press Share… in that chat once more.`); return; }
+  sheet('Link to this chat', `<p>${esc(name)}</p><p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p>`
     + `<label class="form"><span>Link</span><input class="field" type="text" readonly value="${esc(url)}"></label>`,
     { foot: btn('Done', 'close-sheet') + btn('Copy the link', 'copy-share', { cls: 'primary', ic: 'copy' }) });
 }));

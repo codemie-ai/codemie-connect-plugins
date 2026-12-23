@@ -8,10 +8,18 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 /** Text as HTML, for an element's content and for a quoted attribute. */
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 
+const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
 const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+/** England, Scotland and Wales have a flag made of such characters. */
+const TURNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|[\p{Bidi_Control}\u{e0000}-\u{e007f}]/gu;
 /** A name that somebody else wrote, as text: characters nobody sees, or that turn what follows them
  *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
-export const plain = v => String(v ?? '').replace(UNSEEN, c => `\\u{${c.codePointAt(0).toString(16)}}`);
+export const plain = v => String(v ?? '').replace(UNSEEN, coded);
+/** The same for a longer text, such as code, a file or a tool's answer: its lines and tabs stay. */
+export const plainText = v => String(v ?? '').replace(UNSEEN, c => ('\n\t\r'.includes(c) ? c : coded(c)));
+/** The same for running text: only what turns it around, and the characters that nobody but a machine can
+ *  read. What joins the letters of some scripts and the parts of an emoji stays, as do three flags. */
+export const prose = v => String(v ?? '').replace(TURNS, c => (c.length > 2 ? c : coded(c)));
 
 /** Whether something can be an id of CodeMie's, wherever it comes from. */
 export const isId = v => /^[A-Za-z0-9_-]{1,128}$/.test(v ?? '');
@@ -38,7 +46,7 @@ export const link = (label, act, d = {}, cls = '') => `<button type="button" cla
 /** A row of a menu. `pic` is HTML in the place of the icon; `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
  *  any of them; `href` makes it a web address. */
 export const item = (label, act, { ic, pic, data: d = {}, note, on, many, danger, href } = {}) => {
-  const inner = `${pic ?? (ic ? icon(ic) : '')}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
+  const inner = `${pic ?? (ic ? icon(ic) : '')}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(prose(note))}</small>` : ''}</span>${on ? icon('check') : ''}`;
   const cls = `menu-item${danger ? ' danger' : ''}`;
   if (href) return `<a class="${cls}" role="menuitem" href="${esc(href)}">${inner}</a>`;
   return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitem${many ? 'checkbox' : 'radio'}" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;

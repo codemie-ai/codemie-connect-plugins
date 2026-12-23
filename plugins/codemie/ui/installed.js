@@ -1,6 +1,6 @@
 // The skills Connect put on this Mac: where each went, its state, and what the user may do with it.
 // Connect asks before it installs, updates or removes; the plugin only says which one.
-import { blank, btn, busy, call, closeMenu, day, esc, go, guard, item, mark, more, note, on, once, openMenu, redraw, S, SEPARATOR, tag, toast, waiting } from './kit.js';
+import { blank, btn, busy, call, closeMenu, day, esc, go, guard, item, mark, more, note, on, once, openMenu, plain, redraw, S, SEPARATOR, tag, toast, waiting } from './kit.js';
 import { signInButton, trouble } from './account.js';
 
 const AGENTS = { claude: 'Claude Code', copilot: 'GitHub Copilot', both: 'Claude Code and GitHub Copilot' };
@@ -13,7 +13,7 @@ const isTwo = i => i.agent === 'both';
  *  folder Connect can't look into: nobody knows what became of it. */
 export const stateTag = i => (isTwo(i) && i.state === 'missing' ? tag('Folders are gone', 'bad') : tag(...(STATES[i.state] ?? ['Can’t be checked', 'warn'])));
 /** Where one went: “Claude Code · all projects”. */
-export const placeText = i => `${AGENTS[i.agent] ?? 'A coding agent'} · ${i.scope === 'user' ? 'all projects' : i.folder || 'one project'}${isTwo(i) ? ', a folder for each' : ''}`;
+export const placeText = i => `${AGENTS[i.agent] ?? 'A coding agent'} · ${i.scope === 'user' ? 'all projects' : plain(i.folder) || 'one project'}${isTwo(i) ? ', a folder for each' : ''}`;
 export const placesOf = (kind, id) => (S.skills.installed.items ?? []).filter(i => i.kind === kind && i.id === id);
 /** What Connect fetches for the dialog it is about to show, by its id or key. */
 let getting = null;

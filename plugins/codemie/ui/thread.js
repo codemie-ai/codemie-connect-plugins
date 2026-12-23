@@ -1,7 +1,7 @@
 // The thread: what was asked and answered, as HTML from the chat's state, and what can be done with
 // a message. The answer that arrives is drawn by live.js between two redraws, from the same pieces.
 import {
-  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileButton, ibtn, icon, isStill, item, link, mark, note, on, once, openMenu, paint, redraw, S, sheet, toast, took, usd, waiting,
+  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileButton, hasSheet, ibtn, icon, isStill, item, link, mark, note, on, once, openMenu, paint, plain, prose, redraw, S, sheet, toast, took, usd, waiting,
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
@@ -26,17 +26,16 @@ on('file', async el => {
   closeMenu();
   if (!picture) { await save(file); return; }
   const foot = btn('Save…', 'save-file', { ic: 'download', data: { file } }) + btn('Done', 'close-sheet', { cls: 'primary' });
-  let open = true;
   // Its name is somebody else's words: under the sheet's title, not in its place.
-  const draw = body => { if (open) sheet('Picture', `<p class="small muted">${esc(name)}</p>${body}`, { foot, onClose: () => { open = false; } }); };
-  draw(waiting('Loading the picture…'));
+  const draw = body => sheet('Picture', `<p class="small muted">${esc(name)}</p>${body}`, { foot });
+  const isOpen = draw(waiting('Loading the picture…'));
   try {
     const { data } = await call('files.picture', { file });
     // The service gives a picture's bytes only; anything else isn't put into the page.
     if (!/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new Fault('server');
-    if (open && document.querySelector('.plug-sheet')) draw(`<img class="picture" src="${data}" alt="${esc(name)}">`);
+    if (isOpen()) draw(`<img class="picture" src="${data}" alt="${esc(name)}">`);
   } catch (fault) {
-    if (open && document.querySelector('.plug-sheet')) draw(`<p>${esc(fault.message)}</p>`);
+    if (isOpen()) draw(`<p>${esc(fault.message)}</p>`);
   }
 });
 
@@ -77,7 +76,7 @@ function question(one, turn, isLast) {
   const text = before ?? user.text;
   // What is changed and sent again is the turn's own question.
   const again = isLast && !isGoing(one) && before === null;
-  return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${text ? `<div class="bubble">${esc(text)}</div>` : ''}
+  return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${text ? `<div class="bubble">${esc(prose(text))}</div>` : ''}
     <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}`
     + `${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm' }) : ''}`
     + `${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
@@ -134,7 +133,7 @@ const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user'
   + safely(one, `cm-a-${turn.index}`, 'bot', 'This answer can’t be shown here.', () => answerHtml(one, turn, isLast), () => variantsHtml(one, turn));
 
 // ---------------------------------------------------------------- the whole thread
-const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
+const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(prose(s))}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
 const chips = list => `<div class="chips">`
   + `${list.map(a => `<button type="button" class="chip" data-act="new-with" data-id="${esc(a.id)}">`
     + `${face(a.name, { size: 's', id: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}`
@@ -150,9 +149,9 @@ function welcome() {
   }
   const { item: full, fault } = known.get(who.id) ?? {};
   if (fault) return trouble(fault, fault.code === 'not_found' ? { title: 'This assistant is gone', back: ['All assistants', 'assistants'] } : {});
-  return `<div class="welcome">${face(who.name, { size: 'l', id: who.id })}<h2>${esc(who.name || 'New chat')}</h2>${full?.about ? `<p>${esc(full.about)}</p>` : ''}
+  return `<div class="welcome">${face(who.name, { size: 'l', id: who.id })}<h2>${esc(who.name || 'New chat')}</h2>${full?.about ? `<p>${esc(prose(full.about))}</p>` : ''}
     ${starters(full?.starters)}
-    ${full?.variables?.length ? note('warn', 'plug', `<b>It uses values of your own:</b> ${esc(full.variables.map(v => v.key).join(', '))}. Set them once in CodeMie before the first message.`) : ''}
+    ${full?.variables?.length ? note('warn', 'plug', `<b>It uses values of your own:</b> ${esc(plain(full.variables.map(v => v.key).join(', ')))}. Set them once in CodeMie before the first message.`) : ''}
     ${!at.assistant && recent.length ? `<p class="small">Or start with another one</p>${chips(recent)}` : ''}</div>`;
 }
 /** Something is wrong with the chat itself, under its last message. */
@@ -233,8 +232,8 @@ on('rate', async el => {
   const { turn, n, mark: want } = el.dataset;
   const value = turnOf(el)?.answers[Number(n)]?.mark === want ? null : want;
   await rate(one, Number(turn), Number(n), value);
-  // The user may have gone on meanwhile: nothing opens over another chat or page.
-  if (value !== 'down' || !isShown(one)) return;
+  // The user may have gone on meanwhile: nothing opens over another chat, page or sheet.
+  if (value !== 'down' || !isShown(one) || hasSheet()) return;
   const answer = numberOf(one.turns.find(t => t.index === Number(turn)), Number(n));
   sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" dir="auto" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
     { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, answer } }) });

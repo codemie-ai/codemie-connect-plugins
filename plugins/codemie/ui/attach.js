@@ -1,6 +1,6 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, redraw, S, toast, whyOf } from './kit.js';
+import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, plain, redraw, S, toast, whyOf } from './kit.js';
 import { offerBox } from './box.js';
 import { noFiles } from './chat-state.js';
 import { base64 } from './draft.js';
@@ -114,9 +114,12 @@ on('drop-file', el => {
   redraw();
 });
 
-export const chipHtml = f => `<span class="file ${f.state}">`
-  + `${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}`
-  + `<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'kept' ? 'Uploaded when you send' : f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>`
-  + `${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}`
-  + `${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
+export function chipHtml(f) {
+  const name = plain(f.name);
+  return `<span class="file ${f.state}">`
+    + `${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}`
+    + `<span class="cut">${esc(name || 'File')}<small>${esc(f.state === 'kept' ? 'Uploaded when you send' : f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>`
+    + `${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}`
+    + `${ibtn('close', `Remove ${name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
+}
 export const picking = () => busy('attach');

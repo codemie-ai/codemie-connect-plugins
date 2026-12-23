@@ -140,6 +140,7 @@ test('the bar: what it used, files, share, export, clear', async t => {
   await frame.click('export-answer-as', { format: 'pdf' });
   assert.deepEqual(fake.asked('chat.export').at(-1), { chat: 'ch-1', format: 'pdf', turn: 0, answer: 0 });
   await frame.click('share-chat');
+  assert.match(words(frame.sheet.html), /Link to this chat Autumn figures It opens for anyone/);
   await frame.click('copy-share');
   assert.deepEqual(frame.copied, ['https://codemie.example.com/share/ch-1']);
   await frame.key('Escape');
@@ -149,6 +150,52 @@ test('the bar: what it used, files, share, export, clear', async t => {
   await frame.click('head-menu');
   await frame.click('new-with');
   assert.equal(frame.went.at(-1), 'chat/new/as-ledger');
+});
+test('a chat’s link that comes when the user has gone on: no sheet, but a notice that says whose it is and where', async t => {
+  const TOLD = 'The link to “Autumn figures” is ready. To copy it, press Share… in that chat once more.';
+  const ways = {
+    'another chat': [frame => frame.show('chat', 'ch-2')], 'a new chat': [frame => frame.show('chat', 'new')],
+    'another page': [frame => frame.show('assistants')],
+    // Connect shows no notice of a plugin that isn't on screen.
+    'a page of Connect’s': [frame => frame.hide(), frame => frame.show('chat', 'ch-2')],
+    'a sheet with words in it': [async frame => { await frame.click('chat-menu', { id: 'ch-1' }); await frame.click('rename-chat'); frame.sheet.box.querySelector('input').value = 'Winter'; }],
+  };
+  for (const [name, [leave, back]] of Object.entries(ways)) {
+    const { fake, frame } = await open(t);
+    const held = fake.hold('chat.share');
+    await frame.click('share-chat');
+    await leave(frame);
+    held.release();
+    await settle();
+    if (back) { assert.deepEqual(frame.notices, [], name); await back(frame); }
+    assert.deepEqual([frame.notices, frame.sheet?.box.querySelector('input')?.value], [[TOLD], name === 'a sheet with words in it' ? 'Winter' : undefined], name);
+  }
+  // Who left and came back is there.
+  const { fake, frame } = await open(t);
+  const held = fake.hold('chat.share');
+  await frame.click('share-chat');
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  held.release();
+  await settle();
+  assert.equal(frame.sheet.label, 'Link to this chat');
+});
+test('a chat’s link that comes when the chat was deleted, or for somebody who has signed in since, isn’t spoken of', async t => {
+  for (const isGone of [true, false]) {
+    const { fake, frame } = await open(t);
+    const held = fake.hold('chat.share');
+    await frame.click('share-chat');
+    if (isGone) { await frame.click('head-menu'); await frame.click('delete-chat'); fake.data.chats.push({ ...fake.data.chats[0], id: 'ch-1' }); } else {
+      await frame.section();
+      await frame.click('sign-out');
+      fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
+      await frame.click('sign-in');
+    }
+    const said = frame.notices.length;
+    held.release();
+    await settle();
+    assert.deepEqual([frame.notices.slice(said), !!frame.sheet], [[], false]);
+  }
 });
 test('the panel: what a tool asks first, and how much of the steps is shown', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns[0].answers[0].steps = [step('s-1')]; } });

