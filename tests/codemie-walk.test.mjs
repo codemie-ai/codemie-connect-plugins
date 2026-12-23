@@ -4,7 +4,7 @@
 // after every step the same few things must hold.
 //
 //   node --test tests/codemie-walk.test.mjs             a share of the steps, always the same one
-//   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes some minutes
+//   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes ten minutes
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dispatch, S } from '../plugins/codemie/ui/kit.js';
@@ -170,8 +170,16 @@ async function walkAll(t, most, enough = 700) {
   const ends = new Set();
   let steps = 0;
   let walks = 0;
-  const walk = path => t.test(path.join(' ') || 'the start', async t2 => {
-    const w = await begin(t2, most);
+  /** What went wrong, with the way to it. */
+  const wrong = [];
+  // No tests of their own: the runner would keep the page of each until the last one is done.
+  const walk = async path => {
+    const last = [];
+    try { await onePage({ after: fn => last.push(fn) }, path); } catch (e) { wrong.push(e.message); }
+    for (const fn of last) try { await fn(); } catch (e) { wrong.push(`${path.join(' → ')} …: ${e.message}`); }
+  };
+  async function onePage(own, path) {
+    const w = await begin(own, most);
     const way = [];
     const said = async fn => { try { await fn(); } catch (e) { e.message = `${way.join(' → ')}: ${e.message}`; throw e; } };
     const take = async k => { way.push(k); steps += 1; if (k in w.did) w.did[k] += 1; await said(async () => { await STEPS[k].go(w); check(w); }); };
@@ -191,7 +199,7 @@ async function walkAll(t, most, enough = 700) {
     ends.add(end);
     way.push('send all');
     await said(() => sendAll(w));
-  });
+  }
   await walk([]);
   for (;;) {
     const open = [...states.values()].filter(s => s.open.length);
@@ -200,6 +208,7 @@ async function walkAll(t, most, enough = 700) {
     await walk(open[(walks * 37) % open.length].path);
   }
   t.diagnostic(`${states.size} states, ${steps} steps in ${walks} walks`);
+  assert.equal(wrong.length, 0, `${wrong.length} walks went wrong, such as\n${wrong.slice(0, 5).join('\n')}`);
 }
 /** Steps that a walk may take as often as it likes. */
 const often = (...steps) => Object.fromEntries(steps.map(k => [k, Infinity]));
