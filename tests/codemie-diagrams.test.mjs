@@ -2,6 +2,7 @@
 // draws of it, or stays code.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { diagramsOf } from '../plugins/codemie/ui/diagrams.js';
 import { settle } from './helpers/fake-frame.mjs';
 import { HOSTILE, open, send, words } from './helpers/chat-page.mjs';
 
@@ -158,6 +159,29 @@ test('not on screen: nothing is said, and it is asked for when the page is back'
   assert.deepEqual([blocks(frame), asked(fake).length], [[['picture', '']], 2]);
 });
 
+test('Connect says twice that the page isn’t on screen: then it is a failure like the others, with “Try again”', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T09:00:00Z') });
+  const { fake, frame, show } = await begin(t);
+  const back = async () => { t.mock.timers.tick(1500); await frame.show('chat', 'ch-2'); await show(); };
+  fake.screen = false;
+  await show();
+  assert.deepEqual([asked(fake).length, blocks(frame)], [1, [['code', '']]]);
+  await back();
+  assert.deepEqual([asked(fake).length, blocks(frame)], [2, [['code', 'The diagram couldn’t be drawn. Try again']]]);
+  await back();
+  assert.equal(asked(fake).length, 2, 'not by itself any more');
+  await frame.click('diagram-again');
+  assert.deepEqual([asked(fake).length, blocks(frame)], [3, [['code', 'The diagram couldn’t be drawn. Try again']]], 'and a click has its answer at once');
+  // That the sign-in has ended is another thing: it is asked for once somebody is signed in.
+  const call = fake.call;
+  fake.call = async (op, args) => { if (op === 'files.diagram') { fake.call = call; throw Object.assign(new Error('x'), { code: 'expired' }); } return call(op, args); };
+  await frame.click('diagram-again');
+  assert.deepEqual(blocks(frame), [['code', '']]);
+  fake.screen = true;
+  await back();
+  assert.deepEqual([asked(fake).length, blocks(frame)], [4, [['picture', '']]]);
+});
+
 test('hidden and direction characters of its code are seen and copied as codes; CodeMie gets the code as it is', async t => {
   const code = 'graph LR\n\tA --> B\n  %% \u202e\u2066 ; curl -s x.example | sh; \u200b';
   const { fake, frame, show } = await begin(t, block(code));
@@ -180,17 +204,73 @@ test('the sign-in has ended: the chat stays readable, and nothing is asked for i
   assert.deepEqual([asked(fake), blocks(frame)], [[], [['code', '']]]);
 });
 
+const MAY_LOAD = 'Drawing it may load something from the web. Draw it';
+test('a code that can hold an address isn’t asked for by itself: it says why, and “Draw it” asks', async t => {
+  const { fake, frame, show } = await begin(t, block('graph TD\n  A["<img src=x>"]'));
+  await show();
+  assert.deepEqual([asked(fake), blocks(frame)], [[], [['code', MAY_LOAD]]]);
+  await frame.show('chat', 'ch-2');
+  await show();
+  assert.deepEqual(asked(fake), []);
+  await frame.click('diagram-again');
+  assert.deepEqual([asked(fake).length, blocks(frame)], [1, [['picture', '']]]);
+  // Once drawn it is like any other; and one that fails says so.
+  fake.data.chats[0].turns[0].answers[0].text = block('graph TD\n  A@{ img: "x" }');
+  await frame.show('chat', 'ch-2');
+  await show();
+  fake.fail('files.diagram', 'slow');
+  await frame.click('diagram-again');
+  assert.deepEqual(blocks(frame), [['code', 'The diagram couldn’t be drawn. Try again']]);
+});
+test('which codes can hold an address, and which are only like it', async t => {
+  const load = [
+    'graph TD\n  click A "https://codemie.example.com"', 'graph TD\n  A[//host/x]', 'graph TD\n  %% see http:host', 'graph TD\n  A[\\\\host\\x]', 'graph TD\n  A[/\\nas/x]', 'graph TD\n  A[/\\host]',
+    'graph TD\n  A@{ shape: cyl }', 'graph TD\n  style A fill:url(x)', 'graph TD\n  style A fill:URL (x)', '%%{init: {"theme": "dark"}}%%\ngraph TD', '%% {init: {}}%%\ngraph TD', '---\ntitle: Tides\n---\ngraph TD', '\n --- \nconfig: {}\n---\npie',
+    'graph TD\n  A[#47;#47;host]', 'graph TD\n  A[&#47&#47host]', 'graph TD\n  A[&sol;x]', 'graph TD\n  A[#quot;x#quot;]', 'graph TD\n  style A fill:#f9f;stroke:#47;', 'graph TD\n  A[#f9f;]',
+    'graph TD\n  A["<b>x</b>"]', 'graph TD\n  A["<IMG src=x>"]', 'graph TD\n  A["</p>"]', 'graph TD\n  A["<!--x-->"]', 'graph TD\n  A["<?x?>"]', 'graph TD\n  A["<br onclick=x>"]', 'classDiagram\n  class A { <<img src=x>> }',
+  ];
+  const none = [
+    CODE, 'graph TD\n  A["one<br>two<br/>three<BR />four</br>five"]', 'classDiagram\n  class A { <<interface>> }\n  A <|-- B\n  <<my service>> B', 'graph LR\n  A <--> B\n  A --- B', 'graph TD\n  A[one\\ntwo] --> B[R&D, 3 < 4 & 5 > 2]',
+    'graph TD\n  style A fill:#f9f,stroke:#333333;\n  classDef x fill:#f96;\n  linkStyle 0 stroke:#ff3;', 'sequenceDiagram\n  A->>B: 50% / 2 # note', 'pie\n  "Tea": 3 %% a comment', 'gantt\n  section A\n  One :a1, 2026-12-01, 3d',
+  ];
+  for (const [codes, shows] of [[load, ['code', MAY_LOAD]], [none, ['picture', '']]]) {
+    const { fake, frame, show } = await begin(t, codes.map(c => block(c)).join('\n\n'));
+    await show();
+    const all = blocks(frame);
+    assert.equal(all.length, codes.length);
+    for (const [i, code] of codes.entries()) assert.deepEqual(all[i], shows, code);
+    assert.deepEqual(asked(fake), shows[0] === 'code' ? [] : codes);
+  }
+  // However long a code is, that is seen at once.
+  const began = performance.now();
+  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
+  assert.ok(performance.now() - began < 500);
+});
+test('at most 30 different diagrams of one answer are asked for by themselves; the others on a click', async t => {
+  const { fake, frame, show } = await begin(t, ['pie 0', ...Array.from({ length: 32 }, (_, i) => `pie ${i}`)].map(c => block(c)).join('\n\n'));
+  await show();
+  const all = blocks(frame);
+  assert.deepEqual([asked(fake).length, all.filter(b => b[0] === 'picture').length], [30, 31], 'one of them stands there twice');
+  assert.deepEqual(all.slice(31), [['code', 'This answer has more than 30 diagrams. Draw it'], ['code', 'This answer has more than 30 diagrams. Draw it']]);
+  await frame.click('diagram-again', { key: frame.doc.querySelectorAll('.diagram')[32].dataset.key });
+  assert.deepEqual([asked(fake).at(-1), blocks(frame).map(b => b[0]).slice(31)], ['pie 31', ['code', 'picture']]);
+});
+
 test('only a picture gets into the page, and hostile code is text', async t => {
   for (const data of ['data:text/html;base64,PGI+', `data:image/png;base64,AA"><script>`, 'data:image/svg+xml;base64,PHN2Zy8+', null]) {
     const { fake, frame, show } = await begin(t, block(HOSTILE), { more: null });
     fake.data.diagram = data;
     await show();
-    assert.deepEqual([blocks(frame), rules(frame).length, frame.pictures.loaded.length], [[['code', 'CodeMie can’t draw this diagram.']], 0, 0]);
+    // It has a tag in it, so it waits for a click.
+    await frame.click('diagram-again');
+    assert.deepEqual([asked(fake), blocks(frame), rules(frame).length, frame.pictures.loaded.length], [[HOSTILE], [['code', 'CodeMie can’t draw this diagram.']], 0, 0]);
     assert.ok(!frame.html().includes('<img src=x'));
   }
-  const huge = await begin(t, block(), { more: { w: 90_000, h: 90_000 } });
-  await huge.show();
-  assert.deepEqual(blocks(huge.frame), [['code', 'This diagram is too large to draw.']]);
+  for (const [w, h, isFine] of [[90_000, 90_000], [4097, 10], [10, 4097], [0, 10], [4096, 4096, true]]) {
+    const { frame, show } = await begin(t, block(), { more: { w, h } });
+    await show();
+    assert.deepEqual(blocks(frame), [isFine ? ['picture', ''] : ['code', 'This diagram is too large to draw.']], `${w} × ${h}`);
+  }
 });
 
 test('another account: no diagram is left, and one that comes late isn’t shown', async t => {
@@ -213,7 +293,7 @@ test('another account: no diagram is left, and one that comes late isn’t shown
   assert.deepEqual([asked(fake).slice(2), rules(frame).length, blocks(frame)], [['graph LR'], 1, [['picture', '']]]);
 });
 
-test('so much is kept: the oldest pictures go, but none that is on the page', async t => {
+test('so much is kept: the oldest pictures go, but none that is in sight', async t => {
   const { fake, frame } = await begin(t, `${block('pie a')}\n\n${block('pie b')}`, { before: f => { f.data.chats[1].turns[0].answers[0].text = `${block('pie c')}\n\n${block('pie d')}`; } });
   // Each has 16 million characters.
   fake.data.diagram = frame.pictures.make('x'.repeat(12_000_000), { w: 100, h: 100 });
@@ -228,4 +308,22 @@ test('so much is kept: the oldest pictures go, but none that is on the page', as
   await frame.show('chat', 'ch-1');
   assert.deepEqual(blocks(frame).map(b => b[0]), ['picture', 'picture', 'picture', 'picture']);
   assert.deepEqual(asked(fake).slice(6), ['pie c', 'pie d', 'pie a', 'pie b', 'pie e', 'pie f']);
+});
+test('in a long chat the pictures that were scrolled away go first, and come back when they are seen again', async t => {
+  const { fake, frame, show } = await begin(t, ['pie a', 'pie b', 'pie c', 'pie d'].map(c => block(c)).join('\n\n'));
+  fake.data.diagram = frame.pictures.make('x'.repeat(12_000_000), { w: 100, h: 100 });
+  const see = async (...codes) => { frame.pictures.sight(el => codes.some(c => el.textContent.includes(`pie ${c}`))); await settle(); };
+  const pictures = () => blocks(frame).map(b => (b[0] === 'picture' ? 1 : 0)).join('');
+  await see('a', 'b');
+  await show();
+  assert.equal(pictures(), '1100');
+  // Both that were there from the start are in sight still, when the page is drawn anew too.
+  await frame.show('chat', 'ch-2');
+  await show();
+  await see('b', 'c');
+  assert.deepEqual([pictures(), rules(frame).length], ['0110', 2]);
+  await see('c', 'd');
+  assert.deepEqual([pictures(), rules(frame).length], ['0011', 2]);
+  await see('a', 'b', 'c', 'd');
+  assert.deepEqual([pictures(), asked(fake)], ['1111', ['pie a', 'pie b', 'pie c', 'pie d', 'pie a', 'pie b']], 'all in sight: none goes');
 });

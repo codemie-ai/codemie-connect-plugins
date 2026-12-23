@@ -3,36 +3,53 @@
 // each. It is kept here by its code, and so is that a code can't be drawn. As with the icons, a rule of a
 // style sheet holds the picture: the page's HTML, which is made anew at each redraw, stays small.
 import { btn, call, esc, Fault, link, on, onDrawn, plainText, rules, S, sheet } from './kit.js';
-import { isNotNow, load, onSight } from './pictures.js';
+import { isNotNow, isTooLarge, load, onSight } from './pictures.js';
 
 /** Connect takes no longer code. */
 const LONGEST = 20_000;
-/** So many pixels at the most, and so many characters of pictures together. */
-const LARGEST = 64_000_000;
+/** So many characters of pictures are kept together, and so many diagrams of one answer are asked for by themselves. */
 const KEPT = 40_000_000;
+const MOST = 30;
 /** The highest a diagram stands in an answer; it opens larger. */
 const HIGH = 420;
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const WHY = { bad: 'CodeMie can’t draw this diagram.', server: 'CodeMie can’t draw this diagram.', limit: 'This diagram is too large to draw.' };
 
+/** A code that can hold an address. CodeMie draws in a browser, or has a service on the web do it, and either may
+ *  load what stands there: so that is asked for with a click only. What is only like it is taken out first: the
+ *  colour that ends a line of a style, a line break, and a class's <<interface>>. */
+const COLOUR = /^([ \t]*(?:style|classDef|linkStyle)\b[^\n;]*)#[0-9a-f]{3,8};?[ \t]*$/gim;
+const HARMLESS = /<\/?br\s*\/?>|<<[\w ]+>>/gi;
+const ADDRESS = /\/\/|https?:|\\(?!n)|\/\\|@\{|url\s*\(|%%\s*\{|^[^\S\n\r\u2028\u2029]*---|&#|[#&]\w+;|<[a-z/!?]/im;
+const mayLoad = code => ADDRESS.test(code.replace(COLOUR, '$1 ').replace(HARMLESS, ' '));
+
 let css = null;
 let changed = null;
+let look = null;
 /** Grows when a block has to be drawn anew: the HTML of a finished answer is kept (`textOf` in live.js). */
 let version = 0;
 export const diagramsAt = () => version;
-/** `by`: by its code `{n, code, state, isCode, why, canRetry, data}`, `state`: new, asked, there or failed;
- *  `made`: how many there were; `shown`: whose the rules of the style sheet are, in their order. */
-const diagrams = () => S.diagrams ??= (css.clear(), { by: new Map(), made: 0, shown: [] });
-const at = n => [...diagrams().by.values()].find(d => d.n === Number(n));
+/** `by`: by its code `{n, code, state, isCode, why, way, isRefused, data}`, and in `all` by its number `n`. `state`:
+ *  off (a click asks for it), new, asked, there or failed; `why` it isn't a picture, and `way`, the link that asks
+ *  again. `shown`: whose the rules of the style sheet are, in their order. */
+const diagrams = () => S.diagrams ??= (css.clear(), { by: new Map(), all: new Map(), shown: [] });
+const at = n => diagrams().all.get(Number(n));
 
-/** The block of `code` in HTML. */
-export function diagramHtml(code) {
-  const all = diagrams();
-  let d = all.by.get(code);
+/** What makes the blocks of one answer: `(code)` gives its HTML. */
+export function diagramsOf() {
+  const codes = new Set();
+  return code => diagramHtml(code, codes.add(code).size > MOST);
+}
+function diagramHtml(code, isMany) {
+  const { by, all } = diagrams();
+  let d = by.get(code);
   if (!d) {
-    d = { n: all.made += 1, code, state: 'new', isCode: false, why: '', canRetry: false, data: '' };
+    d = { n: all.size + 1, code, state: 'new', isCode: false, why: '', way: '', isRefused: false, data: '' };
     if (code.length > LONGEST) Object.assign(d, { state: 'failed', why: WHY.limit });
-    all.by.set(code, d);
+    else if (mayLoad(code)) Object.assign(d, { state: 'off', why: 'Drawing it may load something from the web.', way: 'Draw it' });
+    else if (isMany) Object.assign(d, { state: 'off', why: `This answer has more than ${MOST} diagrams.`, way: 'Draw it' });
+    by.set(code, d);
+    all.set(d.n, d);
   }
   const isPicture = d.state === 'there' && !d.isCode;
   const key = { key: d.n };
@@ -40,7 +57,7 @@ export function diagramHtml(code) {
     + `<span class="code-acts"><span>${d.state === 'there' ? link(isPicture ? 'Show code' : 'Show diagram', 'diagram-turn', key) : ''}</span>${link('Copy', 'copy-code')}</span></div>`
     + `<pre${isPicture ? ' hidden' : ''}><code>${esc(plainText(code))}</code></pre>`
     + `${isPicture ? `<div class="plate"><button type="button" class="drawing" data-act="diagram-open" data-key="${d.n}" aria-label="Diagram: open it larger" title="Open larger"></button></div>` : ''}`
-    + `${d.why ? `<p class="code-foot">${esc(d.why)}${d.canRetry ? ` ${link('Try again', 'diagram-again', key)}` : ''}</p>` : ''}</div>`;
+    + `${d.why ? `<p class="code-foot">${esc(d.why)}${d.way && ` ${link(d.way, 'diagram-again', key)}`}</p>` : ''}</div>`;
 }
 
 async function ask(n) {
@@ -52,14 +69,16 @@ async function ask(n) {
     if (!PNG.test(data)) throw new Fault('server');
     const img = await load(data).catch(() => { throw new Fault('server'); });
     const [w, h] = [img.naturalWidth, img.naturalHeight];
-    if (!(w * h > 0 && w * h <= LARGEST)) throw new Fault('limit');
+    if (isTooLarge(w, h)) throw new Fault('limit');
     if (S.diagrams !== all) return;
     Object.assign(d, { state: 'there', data });
     show(d, w, h);
   } catch (fault) {
     if (S.diagrams !== all) return;
-    if (isNotNow(fault)) { d.state = 'new'; throw fault; }
-    Object.assign(d, { state: 'failed', why: WHY[fault.code] ?? 'The diagram couldn’t be drawn.', canRetry: !WHY[fault.code] });
+    // Connect's word for “not on screen” is also CodeMie's for “not allowed”: a second time it is that.
+    const isNo = fault.code === 'permission';
+    if (isNotNow(fault) && !(isNo && d.isRefused)) { d.state = 'new'; d.isRefused ||= isNo; throw fault; }
+    Object.assign(d, { state: 'failed', why: WHY[fault.code] ?? 'The diagram couldn’t be drawn.', way: WHY[fault.code] ? '' : 'Try again' });
   }
   draw();
 }
@@ -67,11 +86,11 @@ function show(d, w, h) {
   const { shown } = diagrams();
   shown.push(d);
   css.add(`.cmx .drawing[data-key="${d.n}"]{width:min(100%,${Math.min(w, Math.round(HIGH * w / h))}px);aspect-ratio:${w}/${h};background-image:url("${d.data}")}`);
-  // The oldest go, but none that is on the page: it would be asked for again at once.
+  // The oldest go, but none that is in sight: it would be asked for again at once.
   let size = shown.reduce((sum, x) => sum + x.data.length, 0);
   for (const x of [...shown]) {
     if (size <= KEPT) break;
-    if (x === d || document.querySelector(`.diagram[data-key="${x.n}"]`)) continue;
+    if (x === d || look.sees(x.n)) continue;
     css.drop(shown.indexOf(x));
     shown.splice(shown.indexOf(x), 1);
     size -= x.data.length;
@@ -82,7 +101,7 @@ function show(d, w, h) {
 function draw() { version += 1; changed(); }
 
 on('diagram-turn', el => { const d = at(el.dataset.key); d.isCode = !d.isCode; draw(); });
-on('diagram-again', el => { Object.assign(at(el.dataset.key), { state: 'new', why: '', canRetry: false }); draw(); });
+on('diagram-again', el => { Object.assign(at(el.dataset.key), { state: 'new', why: '', way: '' }); draw(); });
 on('diagram-open', el => {
   const { data } = at(el.dataset.key);
   sheet('Diagram', `<div class="plate all" tabindex="0" role="group" aria-label="Diagram"><img src="${data}" alt="Diagram"></div>`, { foot: btn('Done', 'close-sheet', { cls: 'primary' }) });
@@ -92,6 +111,6 @@ on('diagram-open', el => {
 export function startDiagrams(redrawn) {
   css = rules();
   changed = redrawn;
-  const look = onSight({ selector: '.diagram', key: el => Number(el.dataset.key), waits: n => S.account.state === 'in' && at(n)?.state === 'new', ask, most: 2 });
-  onDrawn(() => { if (diagrams().made) look(); });
+  look = onSight({ selector: '.diagram', key: el => Number(el.dataset.key), waits: n => S.account.state === 'in' && at(n)?.state === 'new', ask, most: 2 });
+  onDrawn(() => { if (diagrams().all.size) look(); });
 }

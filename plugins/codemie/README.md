@@ -42,8 +42,9 @@ don't want them.
 
 - The pages open on macOS only for now. On Windows the Today widget says so.
 - Connect copies 10 000 characters at most at once; the plugin tells you when a longer text was cut.
-- CodeMie draws the diagrams, and keeps each picture among your files there, as it does for its own window. The plugin
-  asks for one only when it is on screen.
+- CodeMie draws the diagrams, and keeps each picture among your files there, as it does for its own window. A server can
+  be set up to have them drawn by a public service on the web, which then gets the diagram's code. The plugin asks for a
+  diagram only when it is on screen, and for one that may load something from the web only when you click **Draw it**.
 - Assistants and skills are made and changed in CodeMie, in the browser.
 
 Needs CodeMie Connect 3.2.0 or later.

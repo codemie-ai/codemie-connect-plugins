@@ -4,7 +4,7 @@
 import { btn, esc, listenTo, paint, redraw, S } from './kit.js';
 import { isGoing } from './chat-state.js';
 import { growing, md } from './markdown.js';
-import { diagramHtml, diagramsAt } from './diagrams.js';
+import { diagramsAt, diagramsOf } from './diagrams.js';
 import { seen } from './onway.js';
 
 // ---------------------------------------------------------------- an answer's text
@@ -21,7 +21,8 @@ export function textOf(answer, live) {
   }
   if (!t || t.read || t.text !== answer.text || t.files !== answer.files || (t.at !== null && t.at !== diagramsAt())) {
     let at = null;
-    const diagram = code => { at = diagramsAt(); return diagramHtml(code); };
+    const block = diagramsOf();
+    const diagram = code => { at = diagramsAt(); return block(code); };
     const past = answer.text ? [md(answer.text, { files: answer.files, diagram })] : [];
     texts.set(answer, t = { text: answer.text, files: answer.files, at, whole: { past, now: '' } });
   }

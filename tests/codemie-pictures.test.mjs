@@ -79,6 +79,18 @@ test('400 are kept: the oldest goes, and is asked for again when it is seen agai
   assert.deepEqual([asked(fake).at(-1), shown(frame).length, shown(frame)[0]], ['as-0', 400, 'as-2']);
 });
 
+test('of more than 400 the oldest that is out of sight goes', async t => {
+  const ids = Array.from({ length: 402 }, (_, i) => `as-${i}`);
+  const { fake, frame } = await begin(t, null, ids, undefined, f => { many(402)(f); f.data.assistants[401].helpers = [{ id: 'as-0', name: 'Buoy 0', icon: true }]; f.data.assistants[400].helpers = []; });
+  for (const id of ids.slice(0, 401)) await frame.show('assistants', id);
+  await frame.show('assistants', 'as-0');
+  assert.deepEqual([shown(frame).length, shown(frame).slice(0, 1), shown(frame).at(-1)], [400, ['as-2'], 'as-0']);
+  // as-2 is the oldest by now, and stands on this page.
+  fake.data.assistants[401].helpers = [{ id: 'as-2', name: 'Buoy 2', icon: true }];
+  await frame.show('assistants', 'as-401');
+  assert.deepEqual([shown(frame).length, shown(frame).slice(0, 2), shown(frame).at(-1)], [400, ['as-2', 'as-4'], 'as-401']);
+});
+
 test('only what is on screen is asked for, four at once; what went out of sight before its turn isn’t', async t => {
   const { fake, frame } = await begin(t, null, Array.from({ length: 12 }, (_, i) => `as-${i}`), undefined, many(12));
   const n = el => Number(el.dataset.icon?.slice(3));
@@ -104,7 +116,7 @@ test('without a picture the letters stay: none, no picture at all, an SVG, one t
   const ways = {
     none: () => undefined, page: () => 'data:text/html;base64,PGI+', address: () => 'https://codemie.example.com/icon.png',
     hostile: () => 'data:image/png;base64,AAAA"),url("https://codemie.example.com/x', broken: f => f.pictures.make('broken', { isBroken: true }),
-    huge: f => f.pictures.make('huge', { w: 60_000, h: 60_000 }), empty: f => f.pictures.make('empty', { ink: 0 }), shut: f => f.pictures.make('shut', { isShut: true }), svg: f => f.pictures.make('<svg/>', { type: 'image/svg+xml' }),
+    huge: f => f.pictures.make('huge', { w: 60_000, h: 60_000 }), wide: f => f.pictures.make('wide', { w: 4097, h: 8 }), high: f => f.pictures.make('high', { w: 8, h: 4097 }), empty: f => f.pictures.make('empty', { ink: 0 }), shut: f => f.pictures.make('shut', { isShut: true }), svg: f => f.pictures.make('<svg/>', { type: 'image/svg+xml' }),
   };
   const ids = Object.keys(ways).map((_, i) => `as-${i}`);
   const { fake, frame } = await begin(t, null, ids, (f, id) => ways[Object.keys(ways)[id.slice(3)]](f), many(ids.length));
@@ -112,7 +124,7 @@ test('without a picture the letters stay: none, no picture at all, an SVG, one t
   assert.equal(asked(fake).length, ids.length);
   assert.deepEqual(shown(frame), []);
   assert.deepEqual(frame.pictures.drawn.map(d => d.name).sort(), ['empty', 'shut'], 'a huge one isn’t drawn');
-  assert.equal(frame.pictures.loaded.length, 4, 'what isn’t a picture isn’t even loaded');
+  assert.equal(frame.pictures.loaded.length, 6, 'what isn’t a picture isn’t even loaded');
   await frame.show('chat', 'new');
   await frame.show('assistants');
   assert.equal(asked(fake).length, ids.length, 'not at once again');

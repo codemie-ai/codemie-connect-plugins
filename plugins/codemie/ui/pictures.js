@@ -7,17 +7,19 @@ import { call, isId, listenTo, onAnswer, onDrawn, rules, S } from './kit.js';
 
 /** Twice the largest square (`.face.l`), for a sharp screen. */
 const SIDE = 104;
-/** So many pixels at the most, as Connect has it: a small file can hold a huge picture. */
-const LARGEST = 4096 * 4096;
+/** So many pixels on a side at the most, as Connect has it: a small file can hold a huge picture. */
+const LARGEST = 4096;
+export const isTooLarge = (w, h) => !(w > 0 && h > 0 && w <= LARGEST && h <= LARGEST);
 /** “No picture” is every failure too, so it is asked again, after so many ms at the earliest. */
 const AGAIN = 30 * 60_000;
 /** Ms until something is asked for again that Connect had no answer to. */
 const PAUSE = 1000;
-/** So many are kept; the oldest goes first, and is asked for again when it is seen again. */
+/** So many are kept; the oldest that isn't in sight goes first, and is asked for again when it is seen again. */
 const KEPT = 400;
 const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/;
 
 let css = null;
+let look = null;
 /** Of the account that is signed in: `has`, the assistants an answer said `icon: true` of, whatever
  *  another answer says; `asked`, when each was asked for (Infinity: its picture is there); `shown`, whose
  *  the rules of the style sheet are, in their order. */
@@ -50,7 +52,8 @@ async function ask(id) {
   s.asked.set(id, Infinity);
   s.shown.push(id);
   css.add(`.cmx .face[data-icon="${id}"]{background:url("${png}") center/cover;color:transparent}`);
-  if (s.shown.length > KEPT) { s.asked.delete(s.shown.shift()); css.drop(0); }
+  const old = s.shown.length > KEPT ? s.shown.findIndex(x => x !== id && !look.sees(x)) : -1;
+  if (old >= 0) { s.asked.delete(s.shown.splice(old, 1)[0]); css.drop(old); }
 }
 
 /** The picture in `data`, loaded; it is never put into the page. */
@@ -64,7 +67,7 @@ export const load = data => new Promise((resolve, reject) => {
 async function small(data) {
   const img = await load(data);
   const [w, h] = [img.naturalWidth, img.naturalHeight];
-  if (!(w * h > 0 && w * h <= LARGEST)) return null;
+  if (isTooLarge(w, h)) return null;
   const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
   const pen = canvas.getContext('2d', { willReadFrequently: true });
   const k = Math.max(SIDE / w, SIDE / h);
@@ -91,10 +94,12 @@ async function small(data) {
  *   waits(key)   it is still to be asked for
  *   ask(key)     fails with Connect's “not now” (`isNotNow`). Then it waits for a later drawing: asked again at once,
  *                Connect would say the same, over and over
- * Gives what has to be called after each drawing.
+ * Gives what has to be called after each drawing; its `sees(key)` says whether that is in sight.
  */
 export function onSight({ selector, key, waits: isWaiting, ask: run, most }) {
   const inSight = new Set();
+  /** The elements `watch` looks at. */
+  const known = new WeakSet();
   let watch = null;
   const asking = new Set();
   /** When there was no answer, by key. */
@@ -117,23 +122,24 @@ export function onSight({ selector, key, waits: isWaiting, ask: run, most }) {
   const seen = entries => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) inSight.add(target); else inSight.delete(target);
-      if (!target.isConnected) watch.unobserve(target);
+      if (!target.isConnected) { watch.unobserve(target); known.delete(target); }
     }
     fill();
   };
   listenTo('visibilitychange', fill);
-  return () => {
+  const look = () => {
     for (const el of document.querySelectorAll(selector)) {
-      if (isWaiting(key(el))) { watch ??= new IntersectionObserver(seen); watch.observe(el); }
+      if (!known.has(el)) { watch ??= new IntersectionObserver(seen); known.add(el); watch.observe(el); }
     }
     fill();
   };
+  return Object.assign(look, { sees: k => [...inSight].some(el => el.isConnected && key(el) === k) });
 }
 
 /** Begins; once, at the start. */
 export function startPictures() {
   css = rules();
   onAnswer(learn);
-  const look = onSight({ selector: '.face[data-icon]', key: el => el.dataset.icon, waits, ask, most: 4 });
+  look = onSight({ selector: '.face[data-icon]', key: el => el.dataset.icon, waits, ask, most: 4 });
   onDrawn(() => { if (icons().has.size) look(); });
 }
