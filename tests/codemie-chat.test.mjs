@@ -2,7 +2,7 @@
 // and what comes from CodeMie. The stream, the list of chats and the message box have their own files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxOf, HOSTILE, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
+import { boxOf, endAll, HOSTILE, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 import { same } from './helpers/same.mjs';
@@ -535,4 +535,65 @@ test('a chat opened by something else closes the menu of the one before: nothing
     assert.equal(frame.menu(), '', menu);
   }
   assert.equal(fake.asked('chat.clear').length, 0);
+});
+
+test('an answer stands under the question it was given to, also when that was changed since', async t => {
+  const { fake, frame } = await open(t);
+  const asks = () => frame.doc.querySelector('.msg.user .bubble').textContent;
+  const change = async text => {
+    await frame.click('edit-question');
+    await frame.write(text);
+    await frame.key('Enter');
+  };
+  const older = async to => { await frame.click('variant', { to }); return asks(); };
+  await change('How did winter go?');
+  assert.equal(asks(), 'How did winter go?');
+  assert.equal(await older(0), 'How did autumn go?', 'at once, before CodeMie was read again');
+  assert.ok(!frame.doc.querySelector('[data-act=edit-question]'));
+  await frame.click('copy-question');
+  assert.equal(frame.copied.at(-1), 'How did autumn go?');
+  await endAll(fake);
+  assert.equal(asks(), 'How did autumn go?');
+  assert.ok(!frame.doc.querySelector('[data-act=edit-question]'), 'it would change the other one');
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.equal(asks(), 'How did autumn go?');
+  assert.equal(await older(1), 'How did winter go?');
+  await change('How did autumn go?');
+  await endAll(fake);
+  assert.equal(await older(1), 'How did winter go?');
+  assert.equal(await older(0), 'How did autumn go?');
+  assert.ok(frame.doc.querySelector('[data-act=edit-question]'), 'that is the question again');
+  // An older Connect doesn't say it.
+  for (const a of fake.data.chats[0].turns[0].answers) delete a.asked;
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.equal(asks(), 'How did autumn go?');
+});
+test('a cost that comes later is announced, and found once the chat’s totals are read', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { Object.assign(f.data.chats[0].turns[0].answers[0], { cost: null, costPending: true }); } });
+  assert.match(words(thread(frame)), /5 s · cost follows/);
+  const read = fake.asked('chat.get').length;
+  Object.assign(fake.data.chats[0].turns[0].answers[0], { cost: 0.04, costPending: false });
+  await frame.click('toggle-panel');
+  assert.equal(fake.asked('chat.get').length, read + 1);
+  assert.match(words(thread(frame)), /5 s · \$0\.04/);
+  await frame.click('toggle-panel');
+  await frame.click('toggle-panel');
+  assert.equal(fake.asked('chat.get').length, read + 1, 'nothing is still to come');
+});
+test('“What went wrong?” isn’t asked over another page', async t => {
+  const { fake, frame } = await open(t);
+  for (const leave of [() => frame.show('assistants'), () => frame.show('chat', 'ch-2'), () => frame.hide()]) {
+    const held = fake.hold('chat.rate');
+    await frame.click('rate', { mark: 'down' });
+    await leave();
+    held.release();
+    await settle();
+    same(frame.sheet, null);
+    fake.data.chats[0].turns[0].answers[0].mark = null;
+    await frame.show('chat', 'ch-1');
+  }
+  await frame.click('rate', { mark: 'down' });
+  assert.match(frame.sheet.html, /What went wrong/);
 });

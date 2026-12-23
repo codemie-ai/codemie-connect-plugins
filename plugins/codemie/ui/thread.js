@@ -10,7 +10,7 @@ import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, stay, textOf, toEnd } from './live.js';
 import { askHtml, stepsHtml } from './steps.js';
 import { answerAgain, say } from './send.js';
-import { answerCalls, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
+import { answerCalls, isShown, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
 import { draftOf, picksOf } from './unsent.js';
 
 /** 14:20, or with its day when that isn't today. */
@@ -70,10 +70,15 @@ function safely(one, id, who, words, draw, more = () => '') {
 }
 /** A message is on its way: the last question and answer can't be changed under it. */
 const isSending = one => draftOf(one.id).sending !== null;
+/** The question the answer on screen was given to; null when it is the turn's own. */
+const askedOf = (one, turn) => turn.answers[shownOf(one, turn)]?.asked ?? null;
 function question(one, turn, isLast) {
   const { user } = turn;
-  const again = isLast && !isGoing(one);
-  return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${user.text ? `<div class="bubble">${esc(user.text)}</div>` : ''}
+  const before = askedOf(one, turn);
+  const text = before ?? user.text;
+  // What is changed and sent again is the turn's own question.
+  const again = isLast && !isGoing(one) && before === null;
+  return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${text ? `<div class="bubble">${esc(text)}</div>` : ''}
     <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
 /** How an answer that isn't whole ended, in words. */
@@ -106,7 +111,7 @@ function answerHtml(one, turn, isLast) {
   const variants = variantsHtml(one, turn);
   // One that only this page has can't be rated or saved by CodeMie.
   const isStored = numberOf(turn, n) !== null;
-  const spent = [answer.seconds ? took(answer.seconds) : '', answer.cost === null ? '' : usd(answer.cost)].filter(Boolean).join(' · ');
+  const spent = [answer.seconds ? took(answer.seconds) : '', answer.costPending ? 'cost follows' : answer.cost === null ? '' : usd(answer.cost)].filter(Boolean).join(' · ');
   return `<article class="msg bot" id="cm-a-${turn.index}" aria-label="${esc(name)}"${going ? ' aria-busy="true"' : ''}>${face(name, { key: answer.assistant })}<div class="msg-in">
     <div class="msg-name">${esc(name)}${when(answer.date) ? `<small>${esc(when(answer.date))}</small>` : ''}</div>
     <div class="did">${did(one, turn, n)}</div>
@@ -191,7 +196,7 @@ on('deny', async () => { await answerCalls(S.chat.one, 'chat.deny'); offerBox();
 // Stop stands where Send was: the second click of a double click isn't meant for it.
 on('stop', (el, event) => (event?.detail > 1 ? undefined : stop(S.chat.one)));
 on('variant', el => { letGo(); S.chat.variants.set(`${S.chat.one.id}:${el.dataset.turn}`, Number(el.dataset.to)); redraw(); });
-on('copy-question', el => copy(turnOf(el)?.user.text));
+on('copy-question', el => { const turn = turnOf(el); return turn && copy(askedOf(S.chat.one, turn) ?? turn.user.text); });
 on('copy-answer', el => copy(turnOf(el)?.answers[Number(el.dataset.n)]?.text));
 on('answer-again', async () => { await answerAgain(S.chat.one); offerBox(); });
 
@@ -210,7 +215,8 @@ on('rate', async el => {
   const { turn, n, mark: want } = el.dataset;
   const value = turnOf(el)?.answers[Number(n)]?.mark === want ? null : want;
   await rate(one, Number(turn), Number(n), value);
-  if (value !== 'down') return;
+  // The user may have gone on meanwhile: nothing opens over another chat or page.
+  if (value !== 'down' || !isShown(one)) return;
   const answer = numberOf(one.turns.find(t => t.index === Number(turn)), Number(n));
   sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
     { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, answer } }) });

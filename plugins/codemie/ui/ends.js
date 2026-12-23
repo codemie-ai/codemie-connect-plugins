@@ -35,10 +35,17 @@ export function keepEnd(one, error, stream) {
 export function asked(one, index, user) {
   if (endsOf(one).list.length) keep(one, endsOf(one).list, index, user);
 }
-/** The question of `turn` is asked anew, as `user` in turn `index`: the answers kept for it go along. */
+/** The question of `turn` is asked anew, as `user` in turn `index`: the answers kept for it go along, and
+ *  each answer remembers the question it was given to, if that is another one now. */
 export function askedAnew(one, turn, index, user) {
   const before = questionOf(one, turn);
-  for (const e of endsOf(one).list) if (e.user === before) Object.assign(e, { index, user });
+  const kept = endsOf(one).list.filter(e => e.user === before);
+  const { answers } = one.turns.find(t => t.index === turn.index) ?? turn;
+  for (const answer of new Set([...answers, ...kept.map(e => e.answer)])) {
+    const was = answer.asked ?? before?.text ?? null;
+    answer.asked = was === user.text ? null : was;
+  }
+  for (const e of kept) Object.assign(e, { index, user });
   asked(one, index, user);
 }
 /** The last question gets another answer: the ones it has are older. */

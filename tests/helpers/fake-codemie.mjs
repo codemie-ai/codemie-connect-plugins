@@ -61,7 +61,7 @@ export const installed = (key, more = {}) => ({
 });
 export const answer = (text, more = {}) => ({
   text, steps: [], files: [], assistant: 'as-ledger', state: 'done', date: '2026-12-20T09:00:05Z', seconds: 5,
-  input: 1200, output: 300, cost: 0.02, costPending: false, mark: null, error: null, ...more,
+  input: 1200, output: 300, cost: 0.02, costPending: false, mark: null, error: null, asked: null, ...more,
 });
 export const turn = (index, asked, answers, more = {}) => ({
   index, user: { text: asked, files: [], date: '2026-12-20T09:00:00Z', ...more }, answers,
@@ -333,7 +333,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
         data.chats.unshift(c);
       }
       if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: sent }));
-      else if (text) Object.assign(c.turns[at].user, { text, files: sent });
+      else if (text) {
+        const { user, answers: had } = c.turns[at];
+        for (const a of had) { const was = a.asked ?? user.text; a.asked = was === text ? null : was; }
+        Object.assign(user, { text, files: sent });
+      }
       return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who, policyOf(c, by)) };
     },
     'chat.next': next,

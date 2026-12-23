@@ -109,7 +109,7 @@ test('CodeMie has nothing of a question that failed: it stays where it was asked
   assert.equal(frame.doc.querySelectorAll('.bubble').length, 5);
   frame.html();
 });
-test('a question that failed is changed before it is asked again: its answer stays with it', async t => {
+test('a question that failed is changed before it is asked again: its answer stays there, under the question it was given to', async t => {
   const { fake, frame } = await open(t);
   fake.forgets = true;
   const stream = await send(fake, frame);
@@ -126,7 +126,8 @@ test('a question that failed is changed before it is asked again: its answer sta
   await frame.show('chat', 'ch-1');
   assert.match(words(thread(frame)), /And last winter\?.*Milder\..*2\/2/);
   await frame.click('variant', { turn: 1, to: 0 });
-  assert.match(words(thread(frame)), /And last winter\?.*Colder, but.*The model is busy/);
+  assert.match(words(thread(frame)), /And winter\?.*Colder, but.*The model is busy/);
+  assert.doesNotMatch(words(thread(frame)), /last winter/);
 });
 
 test('the same question fails twice and CodeMie has neither: both are there, each with its answer', async t => {

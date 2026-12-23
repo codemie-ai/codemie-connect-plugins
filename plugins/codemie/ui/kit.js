@@ -374,10 +374,13 @@ export const day = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.relDay
 export const ago = iso => (iso && !Number.isNaN(Date.parse(iso)) ? ctx.ui.ago(iso) : '');
 
 /** Opens Connect's sheet over the page: `body` and `foot` are HTML. Called again, it draws anew.
- *  `onClose` hears that the user closed it. */
+ *  `onClose` hears that the user closed it. A field to write in has the keyboard. */
 export function sheet(title, body, { foot = '', onClose } = {}) {
   closeMenu();
-  return ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose });
+  const isNew = !document.querySelector('.plug-sheet');
+  const el = ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose });
+  const field = isNew && el.querySelector('.field:not([readonly])');
+  if (field) { field.focus(); field.select(); }
 }
 export const closeSheet = () => ctx.ui.closeSheet();
 on('close-sheet', closeSheet);

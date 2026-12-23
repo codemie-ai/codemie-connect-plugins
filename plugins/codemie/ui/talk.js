@@ -263,10 +263,19 @@ export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () =
 export async function readTotals(one) {
   if (one.counted && !one.turns.some(t => t.answers.some(a => a.costPending))) return;
   const mine = one.counts.take();
-  const { totals, name, asks, assistants } = await call('chat.get', { chat: one.id });
+  const { totals, name, asks, assistants, turns } = await call('chat.get', { chat: one.id });
   if (!mine()) return;
   Object.assign(one, { totals, asks, counted: true });
-  if (name && name !== one.name) { one.name = name; redraw(); }
+  let isNew = !!name && name !== one.name;
+  if (isNew) one.name = name;
+  for (const t of one.turns) {
+    const answers = turns.find(x => x.index === t.index)?.answers ?? [];
+    t.answers.forEach((a, n) => {
+      const now = a.costPending && answers[numberOf(t, n) ?? -1];
+      if (now && !now.costPending) { Object.assign(a, { cost: now.cost, costPending: false }); isNew = true; }
+    });
+  }
+  if (isNew) redraw();
   for (const a of one.assistants) { const { policy, policyLocked } = assistants.find(x => x.id === a.id) ?? a; Object.assign(a, { policy, policyLocked }); }
 }
 /** What one of the chat's assistants asks from now on. Asking less than now opens Connect's dialog: what it

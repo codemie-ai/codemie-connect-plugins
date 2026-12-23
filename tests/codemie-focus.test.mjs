@@ -480,3 +480,21 @@ test('a search that waits for the typing to rest isn’t asked once the plugin i
     assert.equal(frame.menu(), '', name);
   }
 });
+
+test('a sheet with a field opens with the keyboard in it, and its words are selected', async t => {
+  const { frame } = await openChat(t);
+  const field = () => frame.doc.querySelector('.plug-sheet .field');
+  await frame.click('chat-menu', { id: 'ch-1' });
+  await frame.click('rename-chat');
+  same(frame.doc.activeElement, field());
+  assert.equal(frame.doc.selected, field().value);
+  await frame.key('Escape');
+  await frame.click('new-folder');
+  same(frame.doc.activeElement, field());
+  await frame.key('Escape');
+  await frame.click('rate', { mark: 'down' });
+  same(frame.doc.activeElement, field());
+  await frame.key('Escape');
+  await frame.click('share-chat');
+  assert.equal(frame.doc.activeElement.dataset.act, 'close-sheet', 'a link that can’t be written in isn’t meant');
+});
