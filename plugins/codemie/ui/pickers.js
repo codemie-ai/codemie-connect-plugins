@@ -1,6 +1,6 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { atEnd, call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast } from './kit.js';
+import { call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
 import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
@@ -127,14 +127,7 @@ function pickerHtml() {
       : items.slice(0, 100).map(k.row).join('') || `<p class="pop-none" role="status">${q.trim() ? k.none : 'There is nothing to pick yet.'}</p>`;
   return `${search('find-pick', k.find, q)}<div class="pop-list">${q ? '' : k.first?.() ?? ''}${rows}</div>${k.foot() ? `<p class="pop-foot">${esc(k.foot())}</p>` : ''}`;
 }
-function paintPicker() {
-  if (!picker?.el) return;
-  const row = picker.el.contains(document.activeElement) ? document.activeElement : null;
-  const { act, id } = row?.dataset ?? {};
-  paintMenu(picker.el, pickerHtml());
-  // The row under the keyboard is another one now: Return must not pick that.
-  if (act && (!row.isConnected || row.dataset.act !== act || row.dataset.id !== id)) picker.el.querySelector('input')?.focus({ preventScroll: true });
-}
+function paintPicker() { if (picker?.el) paintMenu(picker.el, pickerHtml()); }
 async function readPicker() {
   const k = KINDS[picker.kind];
   const mine = turn.take();
@@ -169,8 +162,6 @@ function found() {
   if (k.here ? !got?.items && !got?.fault : got.of !== got.q.trim()) return 'looking';
   return got.fault ? 'failed' : '';
 }
-/** Called once, when the plugin starts. */
-export const startPickers = () => atEnd(() => { typing.drop(); turn.drop(); picker = null; });
 
 /** The character that opened the picker goes. A message that wasn't taken may have come in front of it
  *  meanwhile, or a starter behind it: it is found by the words on its other side. */

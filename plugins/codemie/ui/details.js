@@ -1,7 +1,7 @@
 // One assistant and one skill, opened: what it does, what it is made of, who sees it, and what the
 // user can do with it. Its state is `S.assistants.one` and `S.skills.one`.
 import {
-  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, waiting,
+  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, UNSURE, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { installButton, placesOf, placeText, stateTag } from './installed.js';
@@ -85,7 +85,7 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
       ${a.starters.length ? panel('Start with', `<div class="starters">${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
       ${a.instructions ? panel('Instructions', long(a.instructions), btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
     </div><div class="detail-side">
-      ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', tools.length ? POLICY[a.policy] : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
+      ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', tools.length ? POLICY[a.policy] ?? UNSURE : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
     ['Files', a.takesFiles === false ? 'Takes none' : null], ['Categories', a.categories.join(', ')], ['Likes', known(a.likes)], ['People', known(a.users)], ['Copies', known(a.copies)], ['Created', day(a.created)]]))}
       ${here.length ? onThisMac(here) : ''}
       ${panel('Tools', tools.length ? kits(tools) : '<p class="small muted">None. It only reads what you send.</p>')}

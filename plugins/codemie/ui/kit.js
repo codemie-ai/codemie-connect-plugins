@@ -18,7 +18,7 @@ let here = null;
 let moved = false;
 /** The new page's title still has to get the focus: `{had}`, the element that had it before. */
 let title = null;
-/** Who gets the focus once a pressed button has gone: `{had, act, to}`, see `handOn`. */
+/** Who gets the focus once the element that has it has gone: `{had, was, to}`, see `handOn`. */
 let heir = null;
 const scrolled = new Map();
 const hasPage = () => typeof document !== 'undefined';
@@ -96,7 +96,10 @@ export const redraw = () => ctx.render();
 /** Draws `html` in the elements `selector` finds, at once, and leaves the rest of the page alone. */
 export function paint(selector, html) {
   const el = hasPage() && document.querySelector(selector);
-  if (el) ctx.ui.patch(el, html);
+  if (!el) return;
+  ctx.ui.patch(el, html);
+  moor();
+  inherit();
 }
 /** Goes to a page and its route: `go('assistants/as-1')`. Connect does nothing when that is on
  *  screen already, so the page's `open` runs again (but not for `{replace: true}`). */
@@ -113,9 +116,7 @@ function remember() {
   if (scrolled.size > 50) scrolled.delete(scrolled.keys().next().value);
 }
 function settled(main) {
-  if (menu) {
-    if (menu.anchor.isConnected) menu.anchor.setAttribute('aria-expanded', 'true'); else closeMenu();
-  }
+  moor();
   if (!here || !hasPage()) return;
   const now = document.activeElement;
   if (moved) {
@@ -128,23 +129,42 @@ function settled(main) {
   }
   // The title may come with a later answer; who went on by themselves meanwhile stays there.
   if (title && now !== document.body && now !== title.had) title = null;
-  const h1 = title && main.querySelector('h1[tabindex]');
+  // The notice that nobody is signed in stands for a title.
+  const h1 = title && main.querySelector('h1[tabindex],.gate');
   if (h1) { title = null; h1.focus({ preventScroll: true }); }
   inherit();
 }
+/** What a button stands for. Connect draws by position: the same element can be another button later. */
+const what = ({ dataset: d }) => ({ act: d.act, id: d.id, name: d.name });
+const is = (el, was) => { const now = what(el); return now.act === was.act && now.id === was.id && now.name === was.name; };
+/** The button of the list `selector` that stands for `was` now. */
+const nowAt = (selector, was) => [...document.querySelectorAll(`${selector} [data-act]`)].find(el => is(el, was)) ?? null;
 /** For the button `el` on its click: once it has left the page, or has become another button, the
  *  keyboard goes on from the element `to()` gives. Not when the button never had the keyboard (a
  *  mouse in Safari), nor when the user clicked or went on elsewhere meanwhile. */
-export function handOn(el, to) { heir = document.activeElement === el ? { had: el, act: el.dataset.act, to } : null; }
+export function handOn(el, to) { heir = document.activeElement === el ? { had: el, was: what(el), to } : null; }
+/** For a row `el` of the list `selector` that moves: the keyboard goes along, and to `spare()` when the
+ *  row has gone. */
+export function goAlong(el, selector, spare) {
+  const was = what(el);
+  handOn(el, () => nowAt(selector, was) ?? spare());
+}
+/** The same for the row that has the keyboard, before its list is drawn. A button that was pressed has
+ *  said already where it goes. */
+export function keepRow(selector, spare) {
+  const row = hasPage() && document.activeElement;
+  if (!heir && row?.closest?.(selector)) goAlong(row, selector, spare);
+}
 function inherit() {
   // Another window's focus is not taken; it may come back.
   if (!heir || !document.hasFocus()) return;
-  const { had, act, to } = heir;
+  const { had, was, to } = heir;
   if (document.activeElement !== (had.isConnected ? had : document.body)) { heir = null; return; }
-  const next = had.isConnected && had.dataset.act === act ? null : to();
+  // The sign-in may have ended meanwhile: its notice stands where the button was.
+  const next = had.isConnected && is(had, was) ? null : to() ?? document.querySelector('.cmx .gate');
   if (!next) return;
   // The same button drawn anew may go later.
-  heir = next.dataset.act === act ? { had: next, act, to } : null;
+  heir = is(next, was) ? { had: next, was, to } : null;
   next.focus({ preventScroll: true });
 }
 /** For a “Show more”: gives the first of `selector` that isn't here now, or null. */
@@ -184,9 +204,10 @@ export const onFiles = fn => ctx.onFileDrop(fn);
 
 const FIELD = 'select,textarea,input:not([type=button])';
 function listen() {
-  // Who clicks or goes on elsewhere has the keyboard where they want it.
-  ctx.listen('mousedown', () => { title = null; heir = null; }, true);
-  ctx.listen('focusin', event => { if (event.target !== heir?.had) heir = null; }, true);
+  // Who clicks or goes on elsewhere has the keyboard where they want it, and doesn't wait for a search.
+  ctx.listen('mousedown', () => { title = null; heir = null; if (menu) menu.wants = false; }, true);
+  ctx.listen('focusin', event => { if (event.target !== heir?.had) heir = null; if (menu) menu.wants = false; }, true);
+  ctx.listenWindow('focus', inherit);
   ctx.listen('click', event => {
     if (menu) menu.wants = false;
     const el = event.target.closest?.('[data-act]');
@@ -202,22 +223,28 @@ function listen() {
   ctx.listen('scroll', () => { if (here) here.top = document.scrollingElement?.scrollTop ?? 0; });
   ctx.listenWindow('resize', () => closeMenu());
   ctx.listen('visibilitychange', tellShown);
+  // With its menu goes what a search in it waits for.
+  ctx.onUnload(() => closeMenu());
   if (typeof MutationObserver === 'undefined') return;
   // Connect empties a hidden page and tells it nothing else: the frame's `data-view` says so.
   const watch = new MutationObserver(() => { if (here && document.body.getAttribute('data-view') !== (pages.get(here.id).section ? 'section' : 'activity')) leave(); });
   watch.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
   ctx.onUnload(() => watch.disconnect());
 }
-/** Return was pressed in a menu and is still down: its repeats are for nobody, also when the menu
- *  has closed and the button under it has the focus again. */
-let held = false;
+/** What Return was pressed on last. While it is down its repeats press that button again and
+ *  no other: not the one under a menu that closed, nor the one the keyboard went on to; and none in a menu. */
+let pressed = null;
 /** The arrow keys: from tab to tab, and from row to row of the menu; and Return in its search. */
 function keys(event) {
   // The Return that ends an input method's composition isn't one; Safari says so by its code only.
   const isReturn = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229;
   if (isReturn) {
-    held = !!menu || (held && event.repeat);
-    if (held && event.repeat) { event.preventDefault(); event.stopPropagation(); return; }
+    if (!event.repeat) pressed = what(event.target);
+    else if (menu || !pressed || !is(event.target, pressed)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
   }
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
   if (menu) {
@@ -280,10 +307,12 @@ export async function call(op, args = {}) {
     const fault = new Fault(e?.code, e?.message);
     if (fault.code === 'unknown') report(op, e);
     const state = { signed_out: 'out', expired: 'expired' }[fault.code];
-    if (state && S.account.state === 'in') { S.account = { ...S.account, state }; redraw(); }
+    if (state && S.account.state === 'in') { S.account = { ...S.account, state }; signInEnded(); redraw(); }
     throw fault;
   }
 }
+/** Most of the page goes for the notice that says so: who was in it goes on from there. */
+export function signInEnded() { if (hasPage() && !heir) handOn(document.activeElement, () => null); }
 /** Runs one of the host half's commands (main.js). */
 export const ask = (command, args = {}) => ctx.call(command, args);
 
@@ -342,8 +371,8 @@ on('close-sheet', closeSheet);
 /** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
 export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
 
-/** The open menu: `{el, anchor, right, above, onClose, find, wants}`; `wants`: a Return waits for
- *  what is looked for. One at a time. */
+/** The open menu: `{el, anchor, was, right, above, onClose, find, wants}`; `was`: what its button stands
+ *  for; `wants`: a Return waits for what is looked for. One at a time. */
 let menu = null;
 const isTicked = row => row.getAttribute('role') === 'menuitemcheckbox' && row.getAttribute('aria-checked') === 'true';
 /** Return in a menu's search picks the first row, among several choices the first that isn't made
@@ -380,18 +409,32 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
-  menu = { el, anchor, right, above, onClose, find, wants: false };
+  menu = { el, anchor, was: what(anchor), right, above, onClose, find, wants: false };
   place();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
   return el;
 }
+/** Where the keyboard begins in the open menu. */
+export const inMenu = () => document.querySelector('.pop input,.pop button');
 /** Draws the menu `el` anew, where it is, if it is still the open one. */
 export function paintMenu(el, html) {
   if (!menu || menu.el !== el) return;
+  // Under the keyboard would be another row, which Return would pick: it goes back to the search.
+  if (!heir) handOn(document.activeElement, inMenu);
   ctx.ui.patch(el, html);
   place();
+  inherit();
   if (menu.wants && menu.find.state() !== 'looking') pickFirst();
+}
+/** After a draw: the menu belongs to its button, wherever that is now, and goes with it. */
+function moor() {
+  if (!menu) return;
+  const { anchor, was } = menu;
+  const now = anchor.isConnected && is(anchor, was) ? anchor : nowAt('.cmx', was);
+  if (!now) { closeMenu(); return; }
+  menu.anchor = now;
+  now.setAttribute('aria-expanded', 'true');
 }
 export function closeMenu(focus = false) {
   if (!menu) return;
@@ -429,7 +472,7 @@ export function start(context) {
   menu = null;
   title = null;
   heir = null;
-  held = false;
+  pressed = null;
   scrolled.clear();
   listen();
   tellShown();

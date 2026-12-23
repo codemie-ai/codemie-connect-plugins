@@ -1,7 +1,7 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, link, mark, note, newIn, on, once, page, pick, redraw, S, search, stat, tabs, tag, told,
+  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabs, tag, told,
 } from './kit.js';
 import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
@@ -12,7 +12,7 @@ import { installButton, installedTab, loadInstalled, placesOf } from './installe
 const FRESH = 60_000;
 const TYPING = 300;
 const turns = { assistants: guard(), skills: guard() };
-const timers = {};
+const typed = { assistants: resting(), skills: resting() };
 const emptyList = () => ({ items: [], page: 0, pages: 0, total: null, state: 'idle', scope: '', key: '', at: 0, fault: null });
 const fresh = () => ({ tab: 'project', q: '', project: '', category: '', sort: 'usage', list: emptyList(), categories: [], one: null });
 
@@ -68,7 +68,7 @@ async function loadCategories(id) {
 function open(id) {
   return async route => {
     const mine = turns[id].take();
-    clearTimeout(timers[id]);
+    typed[id].drop();
     const s = S[id];
     if (!(await ready())) {
       // What is on this Mac needs nobody signed in.
@@ -88,7 +88,7 @@ function open(id) {
 function close(id) {
   return () => {
     turns[id].drop();
-    clearTimeout(timers[id]);
+    typed[id].drop();
     closeOne(id);
     const { list } = S[id];
     if (list.state !== 'ready') Object.assign(list, { state: 'idle', fault: null });
@@ -109,7 +109,7 @@ const CARD = {
   skills(s) {
     const here = placesOf('skill', s.id);
     const state = here.some(i => i.state === 'update') ? tag('Update ready', 'warn') : here.length ? tag('Installed', 'ok') : '';
-    return card('skills', s, mark('skill'), `${stat('thumb-up', s.likes, 'Likes')}${stat('chat', s.usedBy, 'Assistants that use it')}${state}<span class="grow"></span>${installButton(s.id, here.length ? 'Install elsewhere' : 'Install', 'sm')}`);
+    return card('skills', s, mark('skill'), `${stat('thumb-up', s.likes, 'Likes')}${stat('chat', s.usedBy, 'Assistants that use it')}${state}<span class="grow"></span>${installButton(s.id, here.length ? 'Install elsewhere…' : 'Install…', 'sm')}`);
   },
 };
 
@@ -154,7 +154,10 @@ function listPage(id) {
 }
 const view = (id, detail) => route => (route ? frame(gate() || detail()) : listPage(id));
 
-export const addAssistants = () => page('assistants', { label: 'Assistants', state: fresh, view: view('assistants', assistantDetail), open: open('assistants'), close: close('assistants') });
+export function addAssistants() {
+  page('assistants', { label: 'Assistants', state: fresh, view: view('assistants', assistantDetail), open: open('assistants'), close: close('assistants') });
+  atEnd(() => { for (const t of Object.values(typed)) t.drop(); });
+}
 export const addSkills = () => page('skills', {
   label: 'Skills', view: view('skills', skillDetail), open: open('skills'), close: close('skills'),
   // “On this Mac” is the computer's, whoever signs in or out.
@@ -189,8 +192,7 @@ on('more', el => {
 on('find', el => {
   const id = el.dataset.page;
   S[id].q = el.value;
-  clearTimeout(timers[id]);
-  timers[id] = setTimeout(() => load(id), TYPING);
+  typed[id].set(() => load(id), TYPING);
 });
 on('open', el => go(`${el.dataset.page}/${el.dataset.id}`));
 on('chat-with', el => newChat({ assistant: el.dataset.id }));

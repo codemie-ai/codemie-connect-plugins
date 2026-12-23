@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { askHtml, groupsOf, pickedApart, sentence, stepsHtml, waitingOf } from '../plugins/codemie/ui/steps.js';
 import { growing, md } from '../plugins/codemie/ui/markdown.js';
+import { tooMuch } from './helpers/work.mjs';
 
 const EVIL = `"><img src=x onerror=alert(1)>'`;
 let made = 0;
@@ -189,12 +190,12 @@ test('an answer that grows by pieces of any size', () => {
 });
 
 test('finished blocks aren’t parsed again', () => {
-  const g = growing();
-  let text = '';
-  const from = performance.now();
-  for (let i = 0; i < 3000; i += 1) { text += `Paragraph ${i} with **bold** and \`code\` in it.\n\n`; g(text); }
-  const spent = performance.now() - from;
-  assert.ok(spent < 1500, `3000 paragraphs, each drawn as it came: ${spent.toFixed(0)} ms`);
+  // 600 paragraphs, each drawn as it came, against all of them anew each time.
+  const grow = draw => () => {
+    let text = '';
+    for (let i = 0; i < 600; i += 1) { text += `Paragraph ${i} with **bold** and \`code\` in it.\n\n`; draw(text); }
+  };
+  assert.equal(tooMuch(grow(growing()), grow(md), 0.3), '');
 });
 
 test('a call that was stopped isn’t said to have run; of one that still “runs” in an answer that ended, only that no result came', () => {

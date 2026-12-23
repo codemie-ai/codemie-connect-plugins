@@ -3,7 +3,7 @@
 // theirs; an admin or an auditor looks in all of CodeMie. The server decides again whose numbers
 // it gives. The words for a period are here too: they name what the answer covers, not more.
 import {
-  btn, call, esc, guard, icon, item, link, on, openMenu, paintMenu, pick, resting, S, search, SEPARATOR,
+  btn, call, esc, goAlong, guard, icon, inMenu, item, link, on, openMenu, paintMenu, pick, resting, S, search, SEPARATOR,
 } from './kit.js';
 import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
@@ -206,5 +206,7 @@ on('an-toggle', el => {
   if (!one) return;
   const without = list.filter(p => !same(p, one));
   change({ [kind]: without.length < list.length ? without : [...list, one].slice(-CHOSEN_MOST) });
+  // What is chosen moves to the top.
+  goAlong(el, '.pop', inMenu);
   paint();
 });

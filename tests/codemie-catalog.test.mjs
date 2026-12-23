@@ -139,6 +139,14 @@ test('hostile text in every field stays text, attributes included', async t => {
   }
 });
 
+test('assistant details: whether its tools ask isn’t known yet', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.assistants[0].unsure = true;
+  assert.match(read(await frame.show('assistants', 'as-ledger')), /Tools Connect doesn’t know yet whether its tools wait\. It checks before each message\./);
+  Object.assign(codemie.data.assistants[1], { unsure: true, tools: [], mcp: [] });
+  assert.doesNotMatch(read(await frame.show('assistants', 'as-tides')), /its tools wait/, 'it has none');
+});
+
 test('assistant details: what it does, what it may do, what it needs', async t => {
   const { codemie, frame } = await start(t);
   const html = await frame.show('assistants', 'as-ledger');
@@ -289,15 +297,16 @@ test('skills: cards say what is installed; Install asks Connect', async t => {
   const { codemie, frame } = await start(t);
   const [first, second] = cards(await frame.show('skills'));
   assert.match(read(first), /Installed/);
-  assert.match(read(first), /Install elsewhere/);
-  assert.match(read(second), /Install$/);
+  // As the skill's own page writes them: Connect asks where first.
+  assert.match(read(first), /Install elsewhere…/);
+  assert.match(read(second), /Install…$/);
   codemie.answer = false;
   await frame.click('install', { id: 'sk-knots' });
   assert.deepEqual(frame.notices, []);
   codemie.answer = true;
   const html = await frame.click('install', { id: 'sk-knots' });
   assert.deepEqual(codemie.asked('skills.install'), [{ id: 'sk-knots' }, { id: 'sk-knots' }]);
-  assert.match(read(cards(html)[1]), /Install elsewhere/);
+  assert.match(read(cards(html)[1]), /Install elsewhere…/);
   assert.equal(frame.notices.length, 1);
   await frame.show('assistants', 'as-ledger');
   await frame.click('install-assistant', { id: 'as-ledger' });

@@ -22,16 +22,17 @@ const USUAL = { assistant: '', steps: 'summary', notify: true, budget: true };
 
 const isNumber = v => typeof v === 'number' && Number.isFinite(v);
 const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
-const money = n => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** $1 234.50, as the pages write it. */
+const money = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ' ')}`);
 /** “20 Dec”, on this computer's calendar. */
 function day(iso) {
   const d = new Date(iso ?? NaN);
   return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
-/** A budget starts again at midnight UTC: that day, wherever the user is. */
+/** A budget starts again at midnight UTC: that day, wherever the user is; '' for one that has passed. */
 function resetDay(iso) {
   const d = new Date(iso ?? NaN);
-  return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return Number.isNaN(d.getTime()) || d.getTime() < Date.now() - Date.now() % 86_400_000 ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
 /** “87%”; of a part that is known not rounded up, since the words say “at least”. */

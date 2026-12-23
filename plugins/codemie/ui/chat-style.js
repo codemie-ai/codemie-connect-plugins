@@ -146,7 +146,7 @@ export const chatCss = `
 .cmx .config .who{display:flex;align-items:center;gap:8px;max-width:100%;margin-bottom:6px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:12.5px;letter-spacing:inherit;cursor:pointer}
 .cmx .config .who:not(:first-of-type){margin-top:12px}
 .cmx .config .wide{justify-content:flex-start;width:100%}
-.cmx .config .wide span{overflow:hidden;text-overflow:ellipsis}
+.cmx .config .wide span{flex:1;overflow:hidden;text-align:left;text-overflow:ellipsis}
 .cmx .policy{display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .cmx .policy button{display:grid;padding:8px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .policy button:first-child{border-top:0}

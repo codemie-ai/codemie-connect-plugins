@@ -9,8 +9,8 @@ import { settingsHtml, totalsHtml } from './chat-settings.js';
 import { fresh, itemOf, main } from './chat-state.js';
 import { composerHtml, startComposer, takeDraft } from './composer.js';
 import { startLive, stay } from './live.js';
-import { projectOf, startPickers, wantLists } from './pickers.js';
-import { chatItems, chatMenu, holdRow, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
+import { projectOf, wantLists } from './pickers.js';
+import { chatItems, chatMenu, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
 import { keepRest } from './send.js';
 import { unfollowAll, wakeAll } from './stream.js';
 import { closeChat, emptied, openChat, readTotals } from './talk.js';
@@ -55,7 +55,6 @@ function after() {
     wantsBox = false;
     offerBox();
   }
-  holdRow();
   wantLists();
   takeDraft();
   tellRest();
@@ -64,7 +63,6 @@ function after() {
 
 export function addChat() {
   startLive();
-  startPickers();
   startComposer();
   unfollowAll();
   page('chat', { label: 'Chat', state: fresh, view, after, open(route) { wantsBox = true; openChat(route); }, close() { closeChat(); leaveRail(); } });

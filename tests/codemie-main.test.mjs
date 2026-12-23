@@ -7,11 +7,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { budget, fakeCodemie } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { fig, say } from '../plugins/codemie/ui/figures.js';
 
 const PLUGIN = fileURLToPath(new URL('../plugins/codemie/', import.meta.url));
 const manifest = JSON.parse(readFileSync(`${PLUGIN}plugin.json`, 'utf8'));
 
-async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Map(), root = '/Users/mira/Connect/plugins/codemie/store', sources = {}, now } = {}) {
+async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Map(), root = '/Users/mira/Connect/plugins/codemie/store', sources = {}, now = () => Date.UTC(2026, 11, 21, 9) } = {}) {
   const values = { ...Object.fromEntries(manifest.settings.map(s => [s.key, s.default])), ...settings };
   const half = { codemie, store, commands: {}, timers: [], notices: [], widgets: {}, changed: [], reads: [], settings: values };
   const ctx = {
@@ -31,7 +32,7 @@ async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Ma
     log: () => {},
   };
   const source = readFileSync(`${PLUGIN}main.js`, 'utf8').replace(/^export function apply\(/m, 'function apply(');
-  vm.runInContext(`${now ? 'Date.now = now;' : ''}${source}\n;apply`, vm.createContext(now ? { now } : {}))(ctx);
+  vm.runInContext(`Date.now = now;${source}\n;apply`, vm.createContext({ now }))(ctx);
   half.tick = async () => { for (const fn of half.timers) await fn(); await settle(); };
   half.widget = (more = {}) => half.widgets[manifest.widgets[0].id]({ size: 'M', height: 1, fits: { items: 5 }, params: {}, ...more });
   return half;
@@ -195,16 +196,35 @@ test('a budget of which only a part is known: “at least”, in the notice and 
     return [half.notices, (await drawn(half)).items.map(i => i.sub).find(sub => sub.includes('until'))];
   };
   assert.deepEqual(await told([budget('mira.holt', 130, 150, part)]), [
-    [['CodeMie budget', 'You have used at least 86% of your budget. It starts again on 1 Jan.']], 'At least $130 of $150 (86%) · until 1 Jan',
+    [['CodeMie budget', 'You have used at least 86% of your budget. It starts again on 1 Jan.']], 'At least $130.00 of $150.00 (86%) · until 1 Jan',
   ], '86.67 is at least 86, not 87');
   assert.deepEqual((await told([budget('mira.holt', 130, 150, { ...part, total: null })]))[0].length, 1, 'its share is worked out when the server gives none');
-  assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150 (79%) · until 1 Jan']);
-  assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12 used · until 1 Jan');
+  assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150.00 (79%) · until 1 Jan']);
+  assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12.00 used · until 1 Jan');
   assert.deepEqual((await told([budget('mira.holt', 130, 150, { spend_partial: true })]))[0][0][1], 'You have used at least 86% of your budget. It starts again on 1 Jan.');
   assert.deepEqual((await told([budget('mira.holt (cli)', 45, 50, part), budget('harbor', 5, 1000, { is_shared_limit: true, total: 88.2 })]))[0], [
     ['CodeMie budgets', 'Past 80%: your CLI budget (at least 90%), Harbor (88%).'],
   ]);
   assert.deepEqual(await told([budget('mira.holt', null, 150, { ...part, spend_partial: false, total: 0 })]), [[], 'until 1 Jan'], 'no figure isn’t 0%');
+});
+
+test('money on Today reads as on the pages', async t => {
+  for (const n of [0, 0.004, 0.5, 12, 41.236, 999.999, 1234.5, 1_000_000]) {
+    const codemie = fakeCodemie(t);
+    codemie.data.reports.budgets.data.rows = [budget('mira.holt', n, null, { total: null, budget_reset_at: null })];
+    assert.equal((await drawn(await load(t, { codemie }))).items[0].sub, `${say(fig(n, 'money')).replaceAll('\u00a0', ' ')} used`);
+  }
+});
+
+test('a budget’s day that has passed is no news: it isn’t told; today’s is', async t => {
+  for (const [at, says] of [['2026-12-20T00:00:00Z', false], ['2026-12-21T00:00:00Z', true]]) {
+    const codemie = fakeCodemie(t);
+    codemie.data.reports.budgets.data.rows = [budget('mira.holt', 130, 150, { budget_reset_at: at })];
+    const half = await load(t, { codemie });
+    await half.tick();
+    assert.equal(half.notices[0][1], `You have used 87% of your budget.${says ? ' It starts again on 21 Dec.' : ''}`);
+    assert.equal((await drawn(half)).items[0].sub, `$130.00 of $150.00 · 87%${says ? ' · until 21 Dec' : ''}`);
+  }
 });
 
 test('nobody signed in, or no network: the timers stay quiet', async t => {
@@ -230,7 +250,7 @@ test('Today: the budget and the last chats, those that wait first', async t => {
   assert.deepEqual(half.changed, [manifest.widgets[0].id], 'and says when the rest is in');
   const { items } = half.widget();
   assert.deepEqual(Array.from(items, i => ({ ...i })), [
-    { title: 'Your budget', sub: '$41.20 of $150 · 27% · until 1 Jan' },
+    { title: 'Your budget', sub: '$41.20 of $150.00 · 27% · until 1 Jan' },
     { title: 'Autumn figures', sub: 'Ledger reader · 20 Dec' },
     { title: 'Low tide on Friday', sub: 'Tide planner · 19 Dec' },
   ]);

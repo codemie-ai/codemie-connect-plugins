@@ -208,8 +208,10 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   };
   frame.key = async (key, more = {}) => { const event = doc.fire('keydown', doc.activeElement, { key, ...more }); await rest(); return event; };
 
+  /** The plugin is switched off, or loaded anew. */
+  frame.unload = () => { for (const fn of own.splice(0)) fn(); };
   t.after(() => {
-    for (const fn of own) fn();
+    frame.unload();
     assert.deepEqual(frame.errors, [], 'every page could be drawn');
   });
   await apply(ctx);

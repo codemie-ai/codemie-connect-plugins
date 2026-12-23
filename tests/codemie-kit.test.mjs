@@ -6,6 +6,7 @@ import { md } from '../plugins/codemie/ui/markdown.js';
 import { btn, call, copy, esc, go, guard, icon, on, page, S, took } from '../plugins/codemie/ui/kit.js';
 import { fakeCodemie, installed, ORIGIN } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
+import { tooMuch } from './helpers/work.mjs';
 
 /** The elements of a piece of HTML, as `name attribute attribute`. */
 const elements = html => [...html.matchAll(/<([a-z][a-z0-9]*)((?:\s+[a-z-]+(?:="[^"]*")?)*)\s*\/?>/gi)]
@@ -114,12 +115,11 @@ test('markdown: inside a link nothing else can be pressed', () => {
 test('markdown takes time in step with the length of the text', () => {
   const pieces = ['word **bold** `code` [a](https://a.example.com) ', '[', '*a ', '**a', '`', '`a``b', '![', '[a](', '[a](https://a.example.com/', '_a', '|a', '| a |\n|---|\n', '> ',
     '- ', '- a\n  ', '<', '(', '\\', '~~', '***', 'https://', '    ', '\n', '#', '# a #\n', '1. a\n', '```\n', '[[a]', ')]('];
-  const best = text => Math.min(...[1, 2, 3].map(() => { const from = performance.now(); md(text); return performance.now() - from; }));
+  // The same length at once and in 16 parts: about the same work when it is in step, 16 times as much when it grows with the square.
   for (const piece of pieces) {
-    const half = piece.repeat(Math.ceil(200_000 / piece.length));
-    const [short, long] = [best(half), best(half + half)];
-    assert.ok(long < 25 || long <= short * 3, `${JSON.stringify(piece)}: 200 KB in ${short.toFixed(1)} ms, 400 KB in ${long.toFixed(1)} ms`);
-    assert.ok(long < 2000, `${JSON.stringify(piece)}: 400 KB in ${long.toFixed(1)} ms`);
+    const part = piece.repeat(Math.ceil(25_000 / piece.length));
+    const whole = part.repeat(16);
+    assert.equal(tooMuch(() => md(whole), () => { for (let i = 0; i < 16; i += 1) md(part); }, 4), '', JSON.stringify(piece));
   }
 });
 

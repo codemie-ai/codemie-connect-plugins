@@ -1,7 +1,7 @@
 // The list of chats beside the thread: search, pinned, folders and days, what a chat's ⋯ menu does,
 // and the marks of answers that are under way in other chats.
 import {
-  btn, call, closeMenu, closeSheet, esc, face, go, guard, handOn, ibtn, icon, isStill, item, link, mark, more, newIn, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, mark, more, newIn, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
 import { asFault, itemOf, nameOf, NEW } from './chat-state.js';
@@ -186,27 +186,14 @@ function rows() {
     ${state === 'error' ? `<p class="rail-note">${esc(fault.title)}. ${link('Try again', 'chats-again')}</p>` : ''}
     ${rail.more ? `<div class="rail-more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'chats-more', { cls: 'sm ghost', disabled: state === 'more' })}</div>` : ''}`;
 }
-/** The row that has the keyboard, as it was before a draw: `{el, act, id, name}`. */
-let held = null;
-const rowOf = el => (el?.closest?.('.cmx .rail-list') ? { el, act: el.dataset.act, id: el.dataset.id, name: el.dataset.name } : null);
 export function railHtml() {
-  held = rowOf(document.activeElement);
+  // A row that comes or goes above the one with the keyboard would leave that on another chat, which
+  // Return would open.
+  keepRow('.cmx .rail-list', field);
   return `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div><nav class="rail-list" aria-label="Chats"><div class="slot">${unsentPart()}</div>${rows()}</nav>`;
 }
-/** After a draw. Connect draws by position: a row that comes or goes above the one with the keyboard would
- *  leave that on another chat, which Return would open. It stays with its row; when that is gone, it goes
- *  to the search. */
-export function holdRow() {
-  const was = held;
-  held = null;
-  // Not when the user, or the page, took it elsewhere.
-  if (!was || document.activeElement !== (was.el.isConnected ? was.el : document.body)) return;
-  const isIt = el => el.dataset.act === was.act && el.dataset.id === was.id && el.dataset.name === was.name;
-  if (was.el.isConnected && isIt(was.el)) return;
-  ([...document.querySelectorAll('.cmx .rail-list [data-act]')].find(isIt) ?? document.querySelector('.cmx .rail input'))?.focus({ preventScroll: true });
-}
 /** Draws the list alone. */
-function paintRail() { paint('.cmx .rail', railHtml()); holdRow(); }
+function paintRail() { paint('.cmx .rail', railHtml()); }
 
 // ---------------------------------------------------------------- what a click does
 on('new-chat', () => { S.chat.narrow = false; letGo(); go(`chat/${NEW}`); });

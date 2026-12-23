@@ -173,7 +173,7 @@ export function sessionsPart(id, args, { people = seesOthers(), alone = false, m
   const pages = pagesOf(id, 'ai.sessions', { ...args, filters: filters(more), sort, ...(framework ? { framework } : {}), ...(asked ? { search: asked } : {}) });
   return {
     id, wide: true, title: 'Sessions', sub: SUBS[sort], asks: [...pages, FRAMEWORKS],
-    actions: `${findBox(id, 'Prompt, repository or branch', true)}${pick('an-order', 'Order', ORDERS, sort)}${names.length ? pick('an-framework', 'Framework', [['', 'All frameworks'], ...names.map(n => [n, n])], framework) : ''}`,
+    actions: `${findBox(id, 'Find a session', true)}${pick('an-order', 'Order', ORDERS, sort)}${names.length ? pick('an-framework', 'Framework', [['', 'All frameworks'], ...names.map(n => [n, n])], framework) : ''}`,
     draw(...all) {
       const answers = all.slice(0, -1);
       const t = readList(answers, 'sessions');

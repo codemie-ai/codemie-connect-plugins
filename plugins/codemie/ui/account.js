@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, waiting,
+  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, signInEnded, waiting,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -53,6 +53,7 @@ function take(account, byUser = false) {
   const other = owner !== null && (state === 'out' || origin !== owner.origin || (person ?? owner.person) !== owner.person);
   if (other) { forget(); owner = null; }
   if (state !== 'out' && person) owner = { origin, person };
+  if (S.account.state === 'in' && state !== 'in') signInEnded();
   S.account = account;
   checked = Date.now();
   // The host half reads the account itself at the start; what changes later it hears from here.
@@ -74,15 +75,17 @@ export const signInButton = (cls = '') => btn(busy('sign-in') ? 'Waiting for Con
 const again = () => btn('Try again', 'again', { cls: 'primary', ic: 'refresh' });
 const mac = () => btn('Skills on this Mac', 'on-this-mac');
 
-/** What a page shows when nobody is signed in or that can't be told; '' when the page can be drawn. */
+/** What a page shows when nobody is signed in or that can't be told; '' when the page can be drawn. The
+ *  keyboard goes on from there when it was in what the page showed before. */
 export function gate() {
   const { state, fault } = S.account;
   if (state === 'in') return '';
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
-  if (state === 'trouble') return trouble(fault);
-  if (state === 'expired') return blank('lock', 'Your CodeMie sign-in has ended', 'Sign in again to load this page. Nothing you installed is affected.', signInButton() + mac());
-  return `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton() + mac())}
+  const html = state === 'trouble' ? trouble(fault)
+    : state === 'expired' ? blank('lock', 'Your CodeMie sign-in has ended', 'Sign in again to load this page. Nothing you installed is affected.', signInButton() + mac())
+      : `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton() + mac())}
     <p class="under">${icon('shield')}The plugin never sees your password or your sign-in.</p>`;
+  return html.replace('<div class="blank">', '<div class="blank gate" tabindex="-1">');
 }
 
 const ICONS = { offline: 'cloud', permission: 'lock', not_found: 'search', unavailable: 'minus', slow: 'clock' };

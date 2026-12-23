@@ -279,3 +279,11 @@ test('a new chat whose assistant asks before everything: what can’t be chosen 
   await frame.show('chat', 'new/as-tides');
   assert.deepEqual(off(), ['auto']);
 });
+
+test('Chat settings: the model’s button shows that it opens a menu, as the tools’ beside it', async t => {
+  const { frame } = await open(t);
+  await frame.click('toggle-panel');
+  const button = frame.doc.querySelector('.config [data-act=open-picker][data-kind=model]');
+  assert.equal(button.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(button.querySelectorAll('svg').length, 1);
+});

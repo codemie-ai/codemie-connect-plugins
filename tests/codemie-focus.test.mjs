@@ -1,33 +1,14 @@
-// Where the keyboard is after a button went with its own click, and what Return in a menu's search
-// picks: on every page of the CodeMie plugin alike.
+// Where the keyboard is after a button went with its own click, and when rows come, go and move under
+// it: on every page of the CodeMie plugin alike.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { go, redraw, S } from '../plugins/codemie/ui/kit.js';
-import { picksOf } from '../plugins/codemie/ui/unsent.js';
+import { go, S } from '../plugins/codemie/ui/kit.js';
+import { refreshChats } from '../plugins/codemie/ui/rail.js';
 import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { analytics, wait, words } from './helpers/analytics-page.mjs';
 import { open as openChat } from './helpers/chat-page.mjs';
-
-const start = async (t, opts) => { const codemie = fakeCodemie(t, opts); return { codemie, frame: await openFrame(t, { codemie }) }; };
-/** What has the focus: its words, or its field's name. */
-const at = frame => { const el = frame.doc.activeElement; return el === frame.doc.body ? 'nothing' : el.dataset.input ?? el.textContent.trim(); };
-/** A button pressed with the keyboard. */
-const press = async (frame, act, data = {}) => { const el = frame.find(act, data); el.focus(); el.click(); await settle(); };
-/** A click on empty space. */
-const away = frame => { frame.doc.focused = null; frame.doc.fire('mousedown', frame.main); frame.doc.fire('click', frame.main); };
-/** A mouse click as Safari does it: the button doesn't get the focus. */
-const point = async (frame, act, data = {}) => { const el = frame.find(act, data); frame.doc.focused = null; frame.doc.fire('mousedown', el); frame.doc.fire('click', el); await settle(); };
-const again = async () => { redraw(); await settle(); };
-/** The page of assistants with `n` of them; CodeMie gives 24 at a time. */
-async function cards(t, n) {
-  const { codemie, frame } = await start(t);
-  codemie.data.assistants = Array.from({ length: n }, (_, i) => ({ ...codemie.data.assistants[1], id: `as-${i}`, name: `Helper ${i}` }));
-  await frame.show('assistants');
-  return { codemie, frame };
-}
-/** The chat page with `n` chats, 50 at a time; `day(i)`: when each was used. */
-const chats = (t, n, day = () => null) => openChat(t, 'ch-1', { before: f => { const [one] = f.data.chats; f.data.chats = Array.from({ length: n }, (_, i) => ({ ...one, id: `ch-${i}`, name: `Chat ${i}`, folder: null, pinned: false, ...(day(i) ? { updated: day(i) } : {}) })); } });
+import { again, at, away, cards, chats, point, press, start } from './helpers/keyboard.mjs';
 
 // ---------------------------------------------------------------- who moved on
 test('“Show more” takes the keyboard from nobody who moved on', async t => {
@@ -234,191 +215,6 @@ test('the tables of Analytics: “Show more” that becomes “Try again” keep
   assert.equal(at(frame), 'Try again');
 });
 
-// ---------------------------------------------------------------- Return in a menu's search
-/** Each menu with a search: how it opens, what it finds for whom, and what is chosen. */
-const MENUS = {
-  async 'projects of Assistants'(t) {
-    const { frame, codemie } = await start(t, { role: 'admin' });
-    await frame.show('assistants');
-    await frame.click('pick-project', { page: 'assistants' });
-    return { frame, codemie, input: 'find-project', op: 'projects.search', chosen: () => S.assistants.project || 'none', right: 'orchard', failing: 'harb', closes: true };
-  },
-  async 'projects of Analytics'(t) {
-    const { frame, codemie } = await analytics(t);
-    await frame.click('an-choose', { kind: 'projects' });
-    return { frame, codemie, input: 'an-look', op: 'projects.search', chosen: () => S.analytics.filter.projects.map(p => p.id).join() || 'none', right: 'orchard', failing: 'harb' };
-  },
-  async 'the assistant that answers'(t) {
-    const { frame, fake } = await openChat(t);
-    await frame.write('@');
-    return { frame, codemie: fake, input: 'find-pick', op: 'assistants.list', chosen: () => /(\S+ \S+) answers this message/.exec(words(frame.html()))?.[1] ?? 'none', right: 'Tide planner', q: 'tide', closes: true };
-  },
-};
-for (const [name, open] of Object.entries(MENUS)) {
-  test(`Return before the answer waits for it: ${name}`, async t => {
-    const { frame, codemie, input, op, chosen, right, q = 'orch', failing = 'tidez', closes } = await open(t);
-    const typed = async text => { await frame.type(input, text); await frame.key('Enter'); };
-    const answer = async held => { held.release(); await settle(); };
-
-    // Forgotten: typed on, a click, another key, a failure.
-    let held = codemie.hold(op);
-    await typed(q.slice(0, -1));
-    assert.equal(chosen(), 'none', 'nothing is known yet');
-    await frame.type(input, q);
-    await answer(held);
-    await wait(280);
-    await settle();
-    assert.match(words(frame.menu()).toLowerCase(), new RegExp(right.toLowerCase()));
-    assert.equal(chosen(), 'none', 'typed on');
-    for (const [how, less, act] of [['a click', q.slice(0, -1), () => frame.doc.fire('click', frame.doc.querySelector('.pop'))], ['an arrow', q.slice(0, -2), () => frame.key('ArrowUp')]]) {
-      held = codemie.hold(op);
-      await typed(less);
-      await act();
-      await answer(held);
-      assert.equal(chosen(), 'none', how);
-    }
-    codemie.fail(op, 'offline');
-    await typed(failing);
-    await settle();
-    await frame.key('Enter');
-    codemie.heal(op);
-    assert.equal(chosen(), 'none', 'a search that failed');
-    assert.notEqual(frame.menu(), '');
-
-    held = codemie.hold(op);
-    await typed(q);
-    const asked = codemie.asked(op).length;
-    await frame.key('Enter');
-    assert.equal(codemie.asked(op).length, asked, 'one question is enough');
-    await answer(held);
-    assert.equal(chosen(), right);
-    assert.equal(frame.menu() === '', !!closes);
-  });
-  test(`Escape forgets a Return that waits: ${name}`, async t => {
-    const { frame, codemie, input, op, chosen, q = 'orch' } = await open(t);
-    const held = codemie.hold(op);
-    await frame.type(input, q);
-    await frame.key('Enter');
-    await frame.key('Escape');
-    held.release();
-    await settle();
-    assert.deepEqual([frame.menu(), chosen()], ['', 'none']);
-  });
-}
-
-test('Return never picks a person of the search before', async t => {
-  const { frame, codemie } = await analytics(t);
-  codemie.data.people = [{ id: 'u-1', name: 'Dan Ortega', email: null }, { id: 'u-2', name: 'Dana Ruiz', email: null }];
-  const chosen = () => S.analytics.filter.people.map(p => p.name);
-  await frame.click('an-choose', { kind: 'people' });
-  await frame.type('an-look', 'dan');
-  await wait(280);
-  await settle();
-  assert.match(words(frame.menu()), /Dan Ortega.*Dana Ruiz/);
-  const held = codemie.hold('analytics.people');
-  await frame.type('an-look', 'dana');
-  codemie.data.people = [{ id: 'u-9', name: 'Dana Ames', email: null }];
-  await frame.key('Enter');
-  assert.deepEqual(chosen(), []);
-  held.release();
-  await settle();
-  assert.deepEqual(chosen(), ['Dana Ames']);
-});
-
-test('Return adds the first row that isn’t chosen yet, and takes no choice back', async t => {
-  const { frame, codemie } = await analytics(t);
-  codemie.data.people = [{ id: 'u-1', name: 'Dana Ortega', email: null }, { id: 'u-2', name: 'Dana Ruiz', email: null }];
-  const chosen = () => S.analytics.filter.people.map(p => p.name);
-  await frame.click('an-choose', { kind: 'people' });
-  await frame.type('an-look', 'dana');
-  const steps = [];
-  for (let i = 0; i < 3; i += 1) { await frame.key('Enter'); steps.push(chosen().join()); }
-  assert.deepEqual(steps, ['Dana Ortega', 'Dana Ortega,Dana Ruiz', 'Dana Ortega,Dana Ruiz']);
-
-  // Where only one can be chosen, the same one again is an answer.
-  const chat = (await openChat(t)).frame;
-  for (const time of ['chosen', 'chosen again']) {
-    await chat.click('open-picker', { kind: 'model' });
-    await chat.type('find-pick', 'deep');
-    await chat.key('Enter');
-    assert.deepEqual([chat.menu(), picksOf().model], ['', 'deep'], time);
-  }
-});
-
-test('Return with nothing typed picks only in the menus that @ and / opened', async t => {
-  const { frame } = await openChat(t);
-  await frame.click('open-picker', { kind: 'skill' });
-  await frame.key('Enter');
-  assert.deepEqual(frame.doc.querySelectorAll('.pop [aria-checked=true]').length, 0);
-  assert.notEqual(frame.menu(), '');
-  await frame.key('Escape');
-  await frame.write('/');
-  await frame.key('Enter');
-  assert.equal(frame.menu(), '');
-  assert.match(words(frame.html()), /Skills 1/);
-  await frame.write('Ask @');
-  await frame.key('Enter');
-  assert.deepEqual([frame.menu(), at(frame), frame.doc.activeElement.value], ['', 'draft', 'Ask ']);
-});
-
-test('Return after “Try again” in a picker waits for the new answer', async t => {
-  const { fake, frame } = await openChat(t);
-  fake.fail('skills.list', 'offline');
-  await frame.write('/');
-  assert.match(words(frame.menu()), /Can’t reach/);
-  await frame.key('Enter');
-  fake.heal('skills.list');
-  const held = fake.hold('skills.list');
-  await press(frame, 'pick-again');
-  assert.equal(at(frame), 'find-pick');
-  await frame.key('Enter');
-  assert.notEqual(frame.menu(), '');
-  held.release();
-  await settle();
-  assert.equal(frame.menu(), '');
-  assert.match(words(frame.html()), /Skills 1/);
-});
-
-test('Return in the menu of models waits for the list itself', async t => {
-  const { fake, frame } = await openChat(t);
-  const held = fake.hold('models.list');
-  await frame.click('open-picker', { kind: 'model' });
-  await frame.type('find-pick', 'deep');
-  await frame.key('Enter');
-  assert.notEqual(frame.menu(), '');
-  held.release();
-  await settle();
-  assert.deepEqual([frame.menu(), picksOf().model], ['', 'deep']);
-});
-
-test('Return held down does one thing: the button under the closed menu isn’t pressed', async t => {
-  const { frame, codemie } = await start(t, { role: 'admin' });
-  await frame.show('assistants');
-  await frame.click('pick-project', { page: 'assistants' });
-  await frame.type('find-project', 'orch');
-  await wait(280);
-  await settle();
-  const first = await frame.key('Enter');
-  assert.deepEqual([frame.menu(), S.assistants.project, first.defaultPrevented], ['', 'orchard', true]);
-  assert.equal(frame.doc.activeElement, frame.find('pick-project'));
-  assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true, 'still held');
-  assert.equal((await frame.key('Enter')).defaultPrevented, false, 'pressed anew');
-  assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, false, 'no menu began this one');
-
-  // A row that has the focus is pressed by the browser; the menu closes under the same key.
-  await frame.click('pick-project', { page: 'assistants' });
-  await frame.key('ArrowDown');
-  assert.equal((await frame.key('Enter')).defaultPrevented, false);
-  await frame.click('project', { name: 'harbor' });
-  assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true);
-  // And a menu that a held Return opened isn’t used by it.
-  await frame.key('Enter');
-  await frame.click('pick-project', { page: 'assistants' });
-  assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true);
-  assert.notEqual(frame.menu(), '');
-  assert.ok(codemie.asked('assistants.list').length > 1);
-});
-
 test('the people of a project one doesn’t manage: said, not told as nobody', async t => {
   const { frame, codemie } = await analytics(t, { role: 'project_admin' });
   const people = async (...ids) => {
@@ -442,4 +238,232 @@ test('the people of a project one doesn’t manage: said, not told as nobody', a
   codemie.data.people = [{ id: 'u-1', name: 'Dana Ruiz', email: null }];
   await frame.click('an-choose', { kind: 'people' });
   assert.match(words(frame.menu()), /Active in the projects you chose in the last 30 days\. You see people only in the projects you manage\./);
+});
+
+// ---------------------------------------------------------------- rows that move
+/** The rows of the open menu, and the one that has the focus. */
+const rowsIn = frame => frame.doc.querySelectorAll('.pop .menu-item').map(x => x.textContent.trim());
+const DANAS = ['Dana Ames', 'Dana Boyle', 'Dana Cruz'].map((name, i) => ({ id: `u-${i}`, name, email: null }));
+
+test('a person ticked with the keyboard goes to the top of the menu, and the keyboard goes along', async t => {
+  const { frame, codemie } = await analytics(t);
+  codemie.data.people = DANAS;
+  const chosen = () => S.analytics.filter.people.map(p => p.name);
+  await frame.click('an-choose', { kind: 'people' });
+  await frame.type('an-look', 'dana');
+  await wait(280);
+  await settle();
+  await press(frame, 'an-toggle', { id: 'u-2' });
+  assert.deepEqual([chosen(), rowsIn(frame), at(frame)], [['Dana Cruz'], ['Dana Cruz', 'Dana Ames', 'Dana Boyle'], 'Dana Cruz']);
+  frame.doc.activeElement.click();
+  await settle();
+  assert.deepEqual([chosen(), rowsIn(frame), at(frame)], [[], ['Dana Ames', 'Dana Boyle', 'Dana Cruz'], 'Dana Cruz'], 'the same row takes it back');
+});
+
+test('“Everyone” and “All projects” go with their own click: the keyboard goes to the search, or to the first row', async t => {
+  const { frame, codemie } = await analytics(t);
+  codemie.data.people = DANAS;
+  await frame.click('an-choose', { kind: 'people' });
+  await frame.type('an-look', 'dana');
+  await wait(280);
+  await settle();
+  await press(frame, 'an-toggle', { id: 'u-0' });
+  await frame.type('an-look', '');
+  await press(frame, 'an-all');
+  assert.deepEqual([S.analytics.filter.people, at(frame)], [[], 'an-look']);
+
+  const few = (await analytics(t, { role: 'member' })).frame;
+  await few.click('an-choose', { kind: 'projects' });
+  await press(few, 'an-toggle', { id: 'harbor' });
+  assert.equal(at(few), 'Harbor', '“All projects” came above it');
+  await press(few, 'an-all');
+  assert.deepEqual([S.analytics.filter.projects, at(few)], [[], rowsIn(few)[0]]);
+});
+
+test('the list of chats takes the keyboard from no other window, and has it right once that comes back', async t => {
+  const { frame, fake } = await chats(t, 3);
+  frame.find('chat', { id: 'ch-2' }).focus();
+  const had = frame.doc.activeElement;
+  frame.doc.hasFocus = () => false;
+  fake.data.chats.unshift({ ...fake.data.chats[1], id: 'ch-9', name: 'New one' });
+  await refreshChats();
+  await settle();
+  assert.equal(had.dataset.id, 'ch-1', 'another row has its place');
+  assert.ok(frame.doc.activeElement === had);
+  frame.doc.hasFocus = () => true;
+  frame.doc.fire('focus');
+  assert.equal(frame.doc.activeElement.dataset.id, 'ch-2', 'before the first key');
+});
+
+test('the list of chats is drawn alone: a row stays under its keyboard, and an open menu is marked as open', async t => {
+  const { frame, fake } = await chats(t, 3);
+  await frame.type('find-chat', 'chat');
+  const held = fake.hold('chat.search');
+  await wait(320);
+  frame.find('chat', { id: 'ch-2' }).focus();
+  // What the search finds is listed after the chats that are here, so one of these goes.
+  S.chat.rail.items = S.chat.rail.items.filter(c => c.id !== 'ch-1');
+  held.release();
+  await settle();
+  assert.equal(frame.doc.activeElement.dataset.id, 'ch-2');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  frame.doc.fire('visibilitychange');
+  await settle();
+  assert.equal(frame.find('chat-menu', { id: 'ch-2' }).getAttribute('aria-expanded'), 'true');
+});
+
+test('a folder comes in above the one with the keyboard', async t => {
+  const { frame, fake } = await chats(t, 2);
+  fake.data.folders = ['Boats', 'Tides'];
+  await refreshChats();
+  await settle();
+  frame.find('folder', { name: 'Tides' }).focus();
+  fake.data.folders = ['Boats', 'Knots', 'Tides'];
+  await refreshChats();
+  await settle();
+  assert.equal(frame.doc.activeElement.dataset.name, 'Tides');
+});
+
+test('the menu of a chat stays with its chat when another one comes on top', async t => {
+  const { frame, fake } = await chats(t, 3);
+  const news = async id => { fake.data.chats.unshift({ ...fake.data.chats[1], id, name: 'New one' }); await refreshChats(); await settle(); };
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await news('ch-8');
+  assert.deepEqual(frame.doc.querySelectorAll('.rail [aria-expanded=true]').map(b => b.dataset.id), ['ch-2']);
+  await frame.key('Escape');
+  assert.deepEqual([frame.menu(), frame.doc.activeElement.dataset.id, frame.doc.activeElement.dataset.act], ['', 'ch-2', 'chat-menu']);
+  assert.equal(frame.doc.querySelectorAll('.rail [aria-expanded=true]').length, 0);
+
+  // The button that is in its place now opens its own.
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await news('ch-9');
+  await frame.click('chat-menu', { id: 'ch-1' });
+  assert.notEqual(frame.menu(), '');
+  fake.data.chats = fake.data.chats.filter(c => c.id !== 'ch-1');
+  await refreshChats();
+  await settle();
+  assert.equal(frame.menu(), '', 'its chat has gone');
+});
+
+// ---------------------------------------------------------------- the sign-in ends
+test('a button whose answer is that the sign-in has ended: the keyboard goes to the notice', async t => {
+  const isNotice = frame => { const el = frame.doc.activeElement; assert.ok(el.matches('.gate'), at(frame)); assert.match(words(el.innerHTML), /Your CodeMie sign-in has ended.*Sign in/); };
+  const { frame, codemie } = await cards(t, 30);
+  codemie.fail('assistants.list', 'expired');
+  await press(frame, 'more');
+  isNotice(frame);
+
+  // One that handed the keyboard to nobody, and a field.
+  const fav = await cards(t, 3);
+  fav.codemie.fail('assistants.favorite', 'expired');
+  await press(fav.frame, 'fav', { id: 'as-1' });
+  isNotice(fav.frame);
+  const find = await cards(t, 3);
+  find.codemie.fail('assistants.list', 'expired');
+  await find.frame.type('find', 'helper');
+  await wait(320);
+  await settle();
+  isNotice(find.frame);
+
+  const table = await analytics(t, { route: 'ai/people', more: { 'ai.people': ({ page }) => { if (page) throw Object.assign(new Error('ended'), { code: 'expired' }); return { data: { rows: Array.from({ length: 100 }, (_, i) => ({ user_id: `p-${i}`, user_email: `p-${i}@example.com`, session_count: 1 })), has_more: true }, meta: {}, page: null }; } } });
+  for (let i = 0; i < 4; i += 1) await press(table.frame, 'an-more', { w: 'people' });
+  isNotice(table.frame);
+
+  // The search in a menu goes with its menu.
+  const menu = await analytics(t);
+  menu.codemie.fail('projects.search', 'expired');
+  await menu.frame.click('an-choose', { kind: 'projects' });
+  await menu.frame.type('an-look', 'orch');
+  await wait(280);
+  await settle();
+  assert.equal(menu.frame.menu(), '');
+  isNotice(menu.frame);
+});
+
+test('the notice of an ended sign-in takes the keyboard from nobody who had moved on', async t => {
+  const { frame, codemie } = await cards(t, 30);
+  codemie.fail('assistants.list', 'expired');
+  const held = codemie.hold('assistants.list');
+  await press(frame, 'more');
+  away(frame);
+  held.release();
+  await settle();
+  assert.match(words(frame.html()), /sign-in has ended/);
+  assert.equal(at(frame), 'nothing');
+});
+
+test('one skill, opened when the sign-in has ended: its notice has the keyboard, as a title would', async t => {
+  const { frame, codemie } = await start(t);
+  await frame.show('skills');
+  codemie.fail('skills.get', 'expired');
+  await press(frame, 'open', { id: 'sk-digest' });
+  assert.ok(frame.doc.activeElement.matches('.gate'), at(frame));
+});
+
+test('an assistant opened from its chat, after the sign-in has ended: the notice is the page’s title', async t => {
+  const { frame, fake } = await chats(t, 2);
+  fake.data.account.state = 'expired';
+  await refreshChats();
+  await settle();
+  await press(frame, 'go', { to: 'assistants/as-ledger' });
+  assert.match(words(frame.html()), /sign-in has ended/);
+  assert.ok(frame.doc.activeElement.matches('.gate'), at(frame));
+});
+
+test('the account itself says that the sign-in has ended: the notice has the keyboard', async t => {
+  const { frame, codemie } = await start(t);
+  await frame.show('assistants');
+  frame.doc.querySelector('[data-input=find]').focus();
+  codemie.data.account.state = 'expired';
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120_000 });
+  const held = codemie.hold('account.get');
+  const list = codemie.hold('assistants.list');
+  go('assistants');
+  await settle();
+  // Who asked for the page goes on to a card meanwhile.
+  frame.find('open', { id: 'as-tides' }).focus();
+  held.release();
+  await settle();
+  assert.match(words(frame.html()), /sign-in has ended/);
+  assert.ok(frame.doc.activeElement.matches('.gate'), at(frame));
+  list.release();
+  await settle();
+});
+
+test('the chats stay readable when the sign-in has ended: “Show more” gives the keyboard to their search', async t => {
+  const { frame, fake } = await chats(t, 120);
+  fake.fail('chat.list', 'expired');
+  await press(frame, 'chats-more');
+  assert.match(words(frame.html()), /sign-in has ended/);
+  assert.equal(at(frame), 'find-chat');
+});
+
+// ---------------------------------------------------------------- the plugin goes
+test('a search that waits isn’t asked for a page that was left', async t => {
+  const { frame, codemie } = await start(t);
+  await frame.show('assistants');
+  await frame.type('find', 'tide');
+  await frame.show('skills');
+  const asked = codemie.asked('assistants.list').length;
+  await wait(330);
+  assert.equal(codemie.asked('assistants.list').length, asked);
+});
+
+test('a search that waits for the typing to rest isn’t asked once the plugin is gone, and its menu goes too', async t => {
+  const CASES = {
+    'projects of Assistants': async () => { const x = await start(t, { role: 'admin' }); await x.frame.show('assistants'); await x.frame.click('pick-project', { page: 'assistants' }); await x.frame.type('find-project', 'orch'); return x; },
+    'projects of Analytics': async () => { const x = await analytics(t); await x.frame.click('an-choose', { kind: 'projects' }); await x.frame.type('an-look', 'orch'); return x; },
+    'people of Analytics': async () => { const x = await analytics(t); await x.frame.click('an-choose', { kind: 'people' }); await x.frame.type('an-look', 'dana'); return x; },
+    'the skills of a chat': async () => { const { fake, frame } = await openChat(t); await frame.write('/'); await frame.type('find-pick', 'dig'); return { codemie: fake, frame }; },
+    'the search of Assistants': async () => { const x = await start(t); await x.frame.show('assistants'); await x.frame.type('find', 'tide'); return x; },
+  };
+  for (const [name, open] of Object.entries(CASES)) {
+    const { frame, codemie } = await open();
+    const asked = codemie.calls.length;
+    frame.unload();
+    await wait(330);
+    await settle();
+    assert.deepEqual(codemie.calls.slice(asked).map(c => c.op ?? c), [], name);
+    assert.equal(frame.menu(), '', name);
+  }
 });
