@@ -69,13 +69,18 @@ function assistantRow({ id, name }) {
 const note = (text, isStatus) => `<p class="rail-note"${isStatus ? ' role="status"' : ''}>${text}</p>`;
 /** So many of the list `key` are drawn, and a button draws more of them. */
 const shownOf = key => S.chat.rail.shown[key] ?? FIRST;
-const moreOf = (key, list) => (list.length > shownOf(key) ? `<div class="rail-more">${btn('Show more', 'chats-more', { cls: 'sm ghost', data: { key } })}</div>` : '');
+const LISTS = { pinned: 'pinned chats', recent: 'recent chats', folder: 'chats in this folder', found: 'chats that were found' };
+const moreOf = (key, list) => (list.length > shownOf(key) ? `<div class="rail-more">${btn('Show more', 'chats-more', { cls: 'sm ghost', says: `Show more ${LISTS[key]}`, data: { key } })}</div>` : '');
+/** The list of chats couldn't be read. */
+const failedHtml = () => note(`${esc(S.chat.rail.fault.title)}. ${link('Try again', 'chats-again')}`);
 /** The same, and what is to be said when all that is here is drawn and older ones aren't here yet. */
 function restOf(key, list) {
-  const { more: isMore, whole, lost, isCut } = S.chat.rail;
+  const { state, more: isMore, whole, lost, isCut } = S.chat.rail;
   if (list.length > shownOf(key)) return moreOf(key, list);
   if (whole) return isCut ? note('Older chats may be missing here. The search finds them.') : '';
   if (lost) return note(`${esc(lost.title)}. ${link('Try again', 'chats-rest', { key })}`);
+  // Nothing is read on then; under the recent chats that is said anyway.
+  if (state === 'error') return key === 'recent' ? '' : failedHtml();
   return isMore ? note('Loading older chats…', true) : '';
 }
 
@@ -95,14 +100,14 @@ export function byDay(items, now = new Date()) {
 /** A section that folds; `draw` gives what is in it, and is asked only while it is open. */
 function part(id, title, draw, action = '') {
   const open = !S.chat.rail.shut.has(id);
-  return `<section data-part="${id}"><h2><button type="button" class="rail-part" data-act="rail-part" data-id="${id}" aria-expanded="${open}">${icon('chevron-right', 'chev')}<span>${title}</span></button>${action}</h2>${open ? draw() : ''}</section>`;
+  return `<section data-part="${id}"><div class="rail-head"><h2><button type="button" class="rail-part" data-act="rail-part" data-id="${id}" aria-expanded="${open}">${icon('chevron-right', 'chev')}<span>${title}</span></button></h2>${action}</div>${open ? draw() : ''}</section>`;
 }
 const recentHtml = list => `${byDay(list.slice(0, shownOf('recent'))).map(([label, some]) => `<h3>${label}</h3>${some.map(c => row(c, 'recent')).join('')}`).join('')}`
   + `${list.length ? '' : note(S.chat.rail.items.length ? 'All your chats are pinned.' : 'Your chats will be listed here.')}`;
 function sections() {
   const { rail } = S.chat;
-  const { items, state, fault } = rail;
-  if (!items.length && state === 'error') return note(`${esc(fault.title)}. ${link('Try again', 'chats-again')}`);
+  const { items, state } = rail;
+  if (!items.length && state === 'error') return failedHtml();
   if (!items.length && state !== 'ready') return note('Loading your chats…', true);
   const pinned = items.filter(c => c.pinned);
   const recent = items.filter(c => !c.pinned);
@@ -110,7 +115,7 @@ function sections() {
     ${part('used', 'Recent assistants', () => usedLately(ASSISTANTS).map(assistantRow).join('') || note('The ones you chat with will be listed here.'),
     ibtn('plus', 'New chat with another assistant', 'open-picker', { cls: 'sm', data: { kind: 'begin' }, opens: 'dialog' }))}
     ${part('recent', 'Recent chats', () => recentHtml(recent) + (recent.length ? restOf('recent', recent) : '')
-    + (state === 'error' ? note(`${esc(fault.title)}. ${link('Try again', 'chats-again')}`) : ''))}`;
+    + (state === 'error' ? failedHtml() : ''))}`;
 }
 /** The folders by the chat used last in them, the empty ones at the end. While older chats are on their
  *  way only the first page counts: else the folders would change places with each page. */

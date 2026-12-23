@@ -13,7 +13,7 @@ import { unitOf } from './unsent.js';
  *  answers that has. `isStopped`: its answer isn't wanted any more. */
 export const messageOf = (one, { assistant, text, files, again }) => {
   const last = one?.turns.at(-1);
-  return { assistant, text, files, again, turn: Math.floor(last?.index ?? -1), answers: last?.answers.length ?? 0, date: new Date().toISOString(), isStopped: false };
+  return { assistant, text, files, again, turn: last?.index ?? -1, answers: last?.answers.length ?? 0, date: new Date().toISOString(), isStopped: false };
 };
 /** A turn that only this page has (ends.js): CodeMie gets its question as a new one. */
 export const isOwn = turn => turn?.was !== undefined;

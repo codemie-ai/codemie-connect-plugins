@@ -33,8 +33,8 @@ const off = disabled => (disabled ? ' aria-disabled="true"' : '');
 const popup = opens => (opens ? ` aria-haspopup="${opens}"` : '');
 /** A button. `ic` goes before its words and `end` after them, both icons; `title` says more, `data` are its
  *  `data-…` values, `opens` is what it opens. */
-export const btn = (label, act, { ic, end, cls = '', data: d = {}, title, opens, disabled } = {}) =>
-  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${popup(opens)}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span>${end ? icon(end) : ''}</button>`;
+export const btn = (label, act, { ic, end, cls = '', data: d = {}, title, says, opens, disabled } = {}) =>
+  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${says ? ` aria-label="${esc(says)}"` : ''}${popup(opens)}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span>${end ? icon(end) : ''}</button>`;
 /** A button that is an icon: `label` is what it says to a screen reader and on hover. `on` makes it a toggle. */
 export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, opens, disabled } = {}) =>
   `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)}`

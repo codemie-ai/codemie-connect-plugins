@@ -155,6 +155,45 @@ test('not taken: the text and the files stay, and only a real failure has words'
   fake.end(await last(fake));
   await settle();
 });
+test('CodeMie refuses a message: that a rule for safe use may be why, and where the words are; what Connect knows better stays', async t => {
+  const refused = 'CodeMie refused this message. A rule for safe use may have stopped it.';
+  const unread = "CodeMie can't read this request";
+  for (const [own, why] of [[unread, refused], ['', refused], ["This assistant doesn't take files. Send the message without them", "This assistant doesn't take files. Send the message without them."]]) {
+    const { fake, frame } = await open(t);
+    fake.fail('chat.send', 'bad', own);
+    await frame.write('And winter?');
+    await frame.key('Enter');
+    assert.equal(hint(frame).trim(), `Not sent. ${why} Your message is still here.`);
+    assert.equal(box(frame).value, 'And winter?');
+    // “Answer again” was in no box.
+    await frame.write('');
+    await frame.click('answer-again');
+    assert.deepEqual(frame.notices, [why]);
+    // The user has gone on.
+    await frame.write('And winter?');
+    const held = fake.hold('chat.send');
+    await frame.key('Enter');
+    await frame.show('chat', 'ch-2');
+    held.release();
+    await settle();
+    assert.match(notice(frame), new RegExp(`wasn’t sent\\. ${why.replaceAll('.', '\\.')} It is back in the message box of its chat\\.`));
+  }
+  // The same of anything else is said as ever: no message was refused there, nor when its notes weren't taken.
+  const { fake, frame } = await open(t, 'new');
+  await frame.slots['call.menu'][0].run({ call: { name: 'm-1', title: 'Planning', notes: true } });
+  await settle();
+  fake.fail('files.paste', 'bad', unread);
+  await frame.write('What did we decide?');
+  await frame.key('Enter');
+  assert.match(hint(frame), /^Not sent\. CodeMie can't read this request\./);
+  fake.fail('chat.rename', 'bad', unread);
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('rename-chat');
+  frame.doc.querySelector('.plug-sheet input').value = 'Harbor walls';
+  await frame.click('save-name');
+  assert.equal(fake.asked('chat.rename').length, 1);
+  assert.match(frame.notices.join() + words(frame.sheet?.html ?? ''), /can't read this request/);
+});
 test('CodeMie answers in this chat already: the text stays, and the chat is read again', async t => {
   const { fake, frame } = await open(t);
   fake.fail('chat.send', 'busy');

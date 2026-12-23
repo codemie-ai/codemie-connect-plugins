@@ -71,6 +71,37 @@ test('a new chat is a thread at once, with its assistant on top; the list gets i
   assert.ok(inList().includes('When is high tide?'));
   await endAll(fake);
 });
+test('a new chat gets its address: an open menu stays with what was typed in it, and the keyboard stays where it was', async t => {
+  for (const at of ['menu', 'thread', 'title', 'box']) {
+    const { fake, frame } = await open(t, 'new/as-tides');
+    const held = await begin(fake, frame, 'When is high tide?');
+    if (at === 'menu') { await frame.click('open-picker', { kind: 'skill' }); await frame.type('find-pick', 'no'); }
+    if (at === 'thread') frame.doc.querySelector('.msgs').focus();
+    if (at === 'title') frame.doc.querySelector('.under-title button').focus();
+    const [had, menu] = [frame.doc.activeElement, frame.menu()];
+    held.release();
+    await settle();
+    assert.equal(frame.went.at(-1), 'chat/ch-new-1');
+    same(frame.doc.activeElement, had, at);
+    assert.equal(frame.menu(), menu, at);
+    if (at === 'menu') {
+      assert.notEqual(menu, '');
+      // What is picked goes with the next message of this chat.
+      const { id } = frame.doc.querySelector('.pop [data-act=pick-skill]').dataset;
+      await frame.click('pick-skill', { id });
+      await endAll(fake);
+      await frame.write('And low?');
+      await frame.key('Enter');
+      assert.deepEqual([sent(fake).at(-1).chat, sent(fake).at(-1).skills], ['ch-new-1', [id]]);
+    }
+    // Another chat is another place, as ever.
+    await frame.click('open-picker', { kind: 'skill' });
+    await frame.show('chat', 'ch-1');
+    assert.equal(frame.menu(), '');
+    same(frame.doc.activeElement, box(frame), at);
+    await endAll(fake);
+  }
+});
 test('its files stand in the turn at once, also notes that are still uploaded', async t => {
   const { fake, frame } = await open(t, 'new');
   await frame.slots['call.menu'][0].run({ call: { name: 'm-1', title: 'Planning', notes: true } });
@@ -119,6 +150,67 @@ test('the thread goes to the message; a reader who goes up meanwhile stays there
     assert.equal(el.scrollTop, 200, route);
     await endAll(fake);
   }
+});
+
+test('that the chat couldn’t be read again isn’t said under a message that is on its way', async t => {
+  const { fake, frame } = await open(t);
+  const warnings = () => frame.doc.querySelectorAll('.msgs [data-act=read-again]').length;
+  await frame.show('chat', 'ch-2');
+  fake.fail('chat.get', 'server');
+  await frame.show('chat', 'ch-1');
+  assert.equal(warnings(), 1);
+  const held = await begin(fake, frame, 'And winter?');
+  assert.equal(warnings(), 0);
+  held.release();
+  await settle();
+  assert.equal(warnings(), 0);
+  await endAll(fake);
+});
+test('after a turn that only this page has, a message is one more turn of CodeMie’s', async t => {
+  const { fake, frame } = await open(t);
+  const failed = async text => {
+    const held = await begin(fake, frame, text);
+    held.release();
+    await settle();
+    fake.forgets = 'turn';
+    fake.end(await last(fake), 'error', { code: 'server', message: 'The model failed.' });
+    await settle();
+    await frame.show('chat', 'ch-2');
+    await frame.show('chat', 'ch-1');
+    fake.forgets = false;
+  };
+  await failed('And winter?');
+  assert.deepEqual(S.chat.one.turns.map(x => x.index), [0, 0.5]);
+  // The same words once more: the turn that is here isn't this message's.
+  const held = await begin(fake, frame, 'And winter?');
+  assert.deepEqual([count(frame, 'And winter?'), goLabel(frame)], [2, 'Stop the answer']);
+  fake.fail('chat.send', 'limit');
+  held.release();
+  await settle();
+  fake.heal('chat.send');
+  await frame.write('');
+  // The answer comes with a reading of the chat, before the reply to the message.
+  const reply = late(fake, 'chat.send');
+  await frame.write('And spring?');
+  await frame.key('Enter');
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.deepEqual([S.chat.one.turns.map(x => x.index), questions(frame)], [[0, 0.5, 1], ['How did autumn go?', 'And winter?', 'And spring?']]);
+  reply.release();
+  await settle();
+  assert.deepEqual([S.chat.one.turns.map(x => x.index), count(frame, 'And spring?')], [[0, 0.5, 1], 1]);
+  await endAll(fake);
+  // The same without a reading in between: its number is CodeMie's.
+  await failed('And summer?');
+  const dawn = await begin(fake, frame, 'And dawn?');
+  assert.deepEqual(answers(frame).at(-1), ['cm-a-2', 'true']);
+  dawn.release();
+  await settle();
+  assert.deepEqual(answers(frame).at(-1), ['cm-a-2', 'true']);
+  await endAll(fake);
+  await frame.click('answer-again');
+  assert.deepEqual([S.chat.one.turns.map(x => x.index), sent(fake).at(-1).turn], [[0, 0.5, 1, 1.5, 2], 2]);
+  await endAll(fake);
 });
 
 // ---------------------------------------------------------------- the next message, and the keys

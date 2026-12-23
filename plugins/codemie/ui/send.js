@@ -109,6 +109,9 @@ function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted, isOpen })
   const where = isDeleted ? `Its chat was deleted, so now it is in ${newChatOf(unit, name)}.` : `It is back in ${one ? 'the message box of its chat' : newChatOf(unit, name)}.`;
   tell(`${isOpen ? `It isn’t known whether CodeMie has your message to ${name}.` : `Your message to ${name} wasn’t sent.`}${why} ${where}`);
 }
+/** Connect's words for a refusal that it knows no reason of. Of a message that is mostly one of the server's
+ *  rules for safe use, and these words would have the user look for a fault in Connect. */
+const UNREAD = /^(CodeMie can't read this request)?\.?$/;
 /** Sends a message (`messageOf` in onway.js) from its unit. `back` puts one that wasn't taken into its box
  *  again; null when it never was in one. */
 async function deliver(unit, what, back) {
@@ -142,6 +145,7 @@ async function deliver(unit, what, back) {
     isAsked = true;
     got = await call('chat.send', { ...args, ...(text === null ? {} : { files: files.map(f => f.file) }) });
   } catch (fault) {
+    if (isAsked && fault.code === 'bad' && UNREAD.test(fault.said)) fault.said = 'CodeMie refused this message. A rule for safe use may have stopped it.';
     if (S.chat === s) refused({ one, unit, m, back, fault, known, isOpen: isAsked && leavesOpen(fault) });
     return;
   }

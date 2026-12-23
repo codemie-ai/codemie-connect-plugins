@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { refreshChats } from '../plugins/codemie/ui/chats.js';
-import { notice, open, words } from './helpers/chat-page.mjs';
+import { endAll, last, notice, open, words } from './helpers/chat-page.mjs';
 import { at, press } from './helpers/keyboard.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -20,6 +20,17 @@ const heads = frame => frame.doc.querySelectorAll('.rail [data-act=rail-part]').
 const folders = frame => frame.doc.querySelectorAll('.rail [data-act=folder]').map(b => b.dataset.name);
 const counts = frame => frame.doc.querySelectorAll('.rail .rail-n').map(n => n.textContent);
 const notes = frame => frame.doc.querySelectorAll('.rail .rail-note').map(n => n.textContent.trim());
+const has = id => S.chat.rail.items.some(c => c.id === id);
+/** The answers of `op` wait: CodeMie looked before what comes next, and the page hears of it after `release()`. */
+function late(fake, op) {
+  const { call } = fake;
+  let release;
+  const gate = new Promise(done => { release = done; });
+  fake.call = async (name, args) => { const got = await call(name, args); if (name === op) await gate; return got; };
+  return { release() { fake.call = call; release(); } };
+}
+/** The list is read again, so many ms from now. */
+const later = (t, ms = 60_000) => t.mock.timers.enable({ apis: ['Date'], now: Date.now() + ms });
 const unfold = frame => frame.click('rail-part', { id: 'folders' });
 
 // ---------------------------------------------------------------- the sections
@@ -67,6 +78,11 @@ test('recent assistants: the three used last; a click starts a chat with one', a
   assert.deepEqual(used(), ['as-0', 'as-1', 'as-2']);
   await frame.click('new-with', { id: 'as-1', key: 'used' });
   assert.equal(frame.went.at(-1), 'chat/new/as-1');
+});
+test('recent assistants: a name that only an older chat has is known', async t => {
+  const { frame } = await open(t, 'new', { before: many(120, i => ({ assistant: i % 2 ? { id: 'as-tides', name: i < 60 ? null : 'Tide planner' } : { id: 'as-ledger', name: i < 60 ? null : 'Ledger reader' } })) });
+  assert.deepEqual(frame.doc.querySelectorAll('.rail [data-part=used] [data-act=new-with]').map(b => b.querySelector('.cut').textContent), ['Ledger reader', 'Tide planner']);
+  assert.match(frame.doc.querySelector('.welcome').textContent, /Ledger reader/);
 });
 test('an assistant’s menu: a new chat, and its page', async t => {
   const { frame } = await open(t, 'new');
@@ -224,6 +240,171 @@ test('a chat deleted while a page is on its way doesn’t come back, and no othe
   assert.deepEqual([S.chat.rail.items.length, has('ch-5')], [178, false]);
 });
 
+test('an older chat that is written in stays in the list, first, whenever CodeMie dates it: with the question, with the answer, or not at all', async t => {
+  for (const when of ['question', 'answer', 'never']) {
+    const { fake, frame } = await open(t, 'new', { before: many(120) });
+    const c = fake.data.chats[100];
+    const date = () => { c.updated = new Date().toISOString(); fake.data.chats.splice(fake.data.chats.indexOf(c), 1); fake.data.chats.unshift(c); };
+    await frame.show('chat', 'ch-100');
+    await frame.write('And now?');
+    await frame.key('Enter');
+    if (when === 'question') date();
+    later(t);
+    // Another chat is opened: the newest are read again.
+    await frame.show('chat', 'ch-3');
+    assert.deepEqual([has('ch-100'), rows(frame, 'recent')[0]], [true, 'ch-100'], when);
+    assert.equal(frame.doc.querySelectorAll('.rail [aria-label=Answering]').length, 1);
+    if (when === 'never') { fake.forgets = 'turn'; fake.end(await last(fake), 'error', { code: 'server', message: 'The model failed.' }); } else await endAll(fake);
+    await settle();
+    if (when === 'answer') date();
+    t.mock.timers.reset();
+    later(t, 120_000);
+    await frame.show('chat', 'ch-5');
+    assert.deepEqual([has('ch-100'), rows(frame, 'recent')[0], S.chat.rail.items.length], [true, 'ch-100', 120], when);
+    // One that was written in here and is deleted elsewhere goes all the same.
+    if (when !== 'never') { fake.data.chats.splice(0, 1); await refreshChats(); assert.equal(has('ch-100'), false); }
+    t.mock.timers.reset();
+  }
+});
+test('a chat stays first while CodeMie has its old date: one of the newest, and one that was written in twice', async t => {
+  for (const id of ['ch-10', 'ch-100']) {
+    const { fake, frame } = await open(t, id, { before: many(120) });
+    fake.forgets = 'turn';
+    for (const text of ['And now?', 'And then?']) {
+      await frame.write(text);
+      await frame.key('Enter');
+      fake.end(await last(fake), 'error', { code: 'server', message: 'The model failed.' });
+      await settle();
+    }
+    later(t);
+    await frame.show('chat', 'ch-3');
+    assert.deepEqual([has(id), rows(frame, 'recent')[0]], [true, id]);
+    // CodeMie dates it anew, and another chat after it: its date counts again.
+    const [one, other] = [id, 'ch-50'].map(x => fake.data.chats.find(c => c.id === x));
+    one.updated = new Date(Date.now() + 1000).toISOString();
+    other.updated = new Date(Date.now() + 2000).toISOString();
+    fake.data.chats.sort((a, b) => b.updated.localeCompare(a.updated));
+    await refreshChats();
+    assert.deepEqual(rows(frame, 'recent').slice(0, 2), ['ch-50', id]);
+    t.mock.timers.reset();
+  }
+});
+test('an older chat is written in while the newest are being read: it stays', async t => {
+  const { fake, frame } = await open(t, 'new', { before: many(120) });
+  await frame.show('chat', 'ch-100');
+  const list = late(fake, 'chat.list');
+  const reading = refreshChats();
+  await frame.write('And now?');
+  await frame.key('Enter');
+  // CodeMie had another date for it by then than the one the list has.
+  S.chat.rail.items.find(c => c.id === 'ch-100').told = new Date().toISOString();
+  list.release();
+  await reading;
+  assert.ok(has('ch-100'));
+  await endAll(fake);
+});
+test('a chat that was asked for before it was renamed, pinned or moved doesn’t undo that', async t => {
+  const { fake, frame } = await open(t, 'ch-1');
+  const chat = late(fake, 'chat.get');
+  await frame.show('chat', 'ch-2');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('rename-chat', { id: 'ch-2' });
+  frame.doc.querySelector('.plug-sheet input').value = 'Harbor walls';
+  await frame.click('save-name');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('pin-chat', { id: 'ch-2' });
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('move-chat', { id: 'ch-2' });
+  await frame.click('move-to', { name: 'Planning' });
+  chat.release();
+  await settle();
+  const { name, pinned, folder } = S.chat.rail.items.find(c => c.id === 'ch-2');
+  assert.deepEqual([name, pinned, folder, S.chat.one.name, S.chat.one.pinned, S.chat.one.folder], ['Harbor walls', true, 'Planning', 'Harbor walls', true, 'Planning']);
+  assert.equal(frame.doc.querySelector('h1').textContent, 'Harbor walls');
+  assert.match(words(frame.main.querySelector('.msgs').innerHTML), /When is low tide/, 'the rest of it is what was read');
+  // What another place changes since is read as ever.
+  Object.assign(fake.data.chats[1], { name: 'Sea walls', pinned: false });
+  await frame.show('chat', 'ch-1');
+  await frame.show('chat', 'ch-2');
+  assert.deepEqual([S.chat.one.name, S.chat.one.pinned], ['Sea walls', false]);
+});
+test('a change that CodeMie took is there, also when the list was read in between as it was before', async t => {
+  const { fake, frame } = await open(t, 'new');
+  const pin = fake.hold('chat.pin');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('pin-chat');
+  await refreshChats();
+  assert.equal(S.chat.rail.items.find(c => c.id === 'ch-2').pinned, false, 'the list as CodeMie had it');
+  pin.release();
+  await settle();
+  assert.equal(S.chat.rail.items.find(c => c.id === 'ch-2').pinned, true);
+});
+test('only the folders can’t be read: the chats are there, and the folders that were known', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => f.fail('chat.folders', 'server') });
+  assert.deepEqual([S.chat.rail.state, rows(frame, 'pinned'), rows(frame, 'recent')], ['ready', ['ch-1'], ['ch-2']]);
+  fake.heal('chat.folders');
+  fake.data.folders = ['Attic'];
+  await refreshChats();
+  fake.fail('chat.folders', 'server');
+  await refreshChats();
+  assert.deepEqual(S.chat.rail.folders, ['Attic']);
+});
+
+// ---------------------------------------------------------------- answers in other chats
+test('another chat’s answer: it is asked about while it runs, has a mark when it is there, and none when the user stopped it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { fake, frame } = await open(t);
+  const looks = () => fake.asked('chat.running').length;
+  const marks = () => frame.doc.querySelectorAll('.rail .dot').map(d => d.getAttribute('aria-label'));
+  const pass = async () => { t.mock.timers.tick(4_100); await settle(); };
+  for (const how of ['done', 'stopped']) {
+    await frame.show('chat', 'ch-1');
+    await frame.write('And winter?');
+    await frame.key('Enter');
+    const stream = await last(fake);
+    // The chat on screen hears its answer itself.
+    const before = looks();
+    await pass();
+    await pass();
+    assert.equal(looks(), before, how);
+    await frame.show('chat', 'ch-2');
+    const since = looks();
+    await pass();
+    assert.ok(looks() > since);
+    // Back in the chat that answers: a last look at most, for it was asked already.
+    await frame.show('chat', 'ch-1');
+    await pass();
+    const there = looks();
+    await pass();
+    await pass();
+    assert.equal(looks(), there, how);
+    await frame.show('chat', 'ch-2');
+    fake.end(stream, how);
+    await pass();
+    assert.deepEqual(marks(), how === 'done' ? ['New answer'] : []);
+    // Nothing runs any more: nobody asks.
+    const end = looks();
+    await pass();
+    assert.equal(looks(), end);
+  }
+});
+test('the window is seen again after a night: the list is read again, and not when it is new, or nobody is signed in', async t => {
+  const { fake, frame } = await open(t);
+  const back = async () => { for (const hidden of [true, false]) { frame.doc.hidden = hidden; frame.doc.fire('visibilitychange'); await settle(); } };
+  const n = pages(fake).length;
+  await back();
+  assert.equal(pages(fake).length, n);
+  later(t, 9 * 3_600_000);
+  fake.data.chats.unshift({ ...fake.data.chats[1], id: 'ch-night', name: 'From the browser', updated: new Date().toISOString() });
+  await back();
+  assert.deepEqual([pages(fake).length, has('ch-night')], [n + 1, true]);
+  t.mock.timers.reset();
+  later(t, 20 * 3_600_000);
+  S.account = { ...S.account, state: 'expired' };
+  await back();
+  assert.deepEqual([pages(fake).length, S.chat.rail.state], [n + 1, 'ready']);
+});
+
 // ---------------------------------------------------------------- the folders
 test('folders: by their newest chat, the empty ones last, with how many chats are in each', async t => {
   const { frame } = await open(t, 'new', { before: f => {
@@ -283,6 +464,26 @@ test('the older chats can’t be read: the folder says it, and “Try again” r
   await press(frame, 'chats-rest', { key: 'folder' });
   assert.deepEqual([at(frame), rows(frame, 'folder'), notes(frame), S.chat.rail.items.length], ['find-chat', ['ch-60'], [], 120]);
 });
+test('the list can’t be read any more while older chats are missing: the folder says that, and not that they are loading', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => { many(120, i => ({ folder: i === 110 ? 'Knots' : null }))(f); f.data.folders = ['Knots']; f.first = f.hold('chat.list'); f.second = f.hold('chat.list'); } });
+  fake.first.release();
+  await settle();
+  await unfold(frame);
+  await frame.click('folder', { name: 'Knots' });
+  await frame.show('assistants');
+  fake.second.release();
+  await settle();
+  fake.fail('chat.list', 'offline');
+  later(t);
+  await frame.show('chat', 'new');
+  assert.equal(S.chat.rail.state, 'error');
+  await frame.click('chats-more', { key: 'recent' });
+  // Once under the recent chats, and once in the folder.
+  assert.deepEqual(notes(frame).map(n => n.replace(/ \S+\. /, ' … ')), ['Can’t reach … Try again', 'Can’t reach … Try again']);
+  fake.heal('chat.list');
+  await press(frame, 'chats-again');
+  assert.deepEqual([notes(frame), rows(frame, 'folder')], [[], ['ch-110']]);
+});
 test('a chat that is put in a folder: it is said, since the folders may be folded', async t => {
   const { frame } = await open(t, 'new');
   await frame.click('chat-menu', { id: 'ch-2' });
@@ -298,6 +499,29 @@ test('a new folder is shown at once: the section and the folder open', async t =
   frame.doc.querySelector('.plug-sheet input').value = 'Attic';
   await frame.click('save-folder');
   assert.deepEqual([fake.data.folders, folders(frame), notes(frame)], [['Planning', 'Attic'], ['Planning', 'Attic'], ['No chat is in here yet.']]);
+});
+test('for a screen reader each “Show more” says of what, and a heading holds its own words only', async t => {
+  const { frame } = await open(t, 'new', { before: f => { many(180, i => ({ pinned: i % 3 === 0, folder: i % 3 === 1 ? 'Knots' : null }))(f); f.data.folders = ['Knots']; } });
+  await unfold(frame);
+  await frame.click('folder', { name: 'Knots' });
+  const names = () => frame.doc.querySelectorAll('.rail [data-act=chats-more]').map(b => b.getAttribute('aria-label'));
+  assert.deepEqual(names(), ['Show more pinned chats', 'Show more recent chats', 'Show more chats in this folder']);
+  assert.deepEqual(frame.doc.querySelectorAll('.rail h2').map(h => h.querySelectorAll('button').map(b => b.dataset.act)), [['rail-part'], ['rail-part'], ['rail-part'], ['rail-part']]);
+  assert.deepEqual(['open-picker', 'new-folder'].map(act => frame.doc.querySelectorAll(`.rail section [data-act=${act}]`).length), [1, 1]);
+  await frame.type('find-chat', 'chat');
+  assert.deepEqual(names(), ['Show more chats that were found']);
+});
+test('a search that was left before CodeMie was asked is asked once the page is back', async t => {
+  const { fake, frame } = await open(t, 'new');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await frame.type('find-chat', 'tide');
+  await frame.show('assistants');
+  t.mock.timers.tick(1_000);
+  assert.equal(fake.asked('chat.search').length, 0);
+  await frame.show('chat', 'new');
+  t.mock.timers.tick(1_000);
+  await settle();
+  assert.deepEqual([fake.asked('chat.search').map(a => a.query), S.chat.rail.hits?.length], [['tide'], 1]);
 });
 test('a search hides the sections; it lists 30, and more with a click', async t => {
   const { frame } = await open(t, 'new', { before: many(45, () => ({ folder: 'Planning' })) });

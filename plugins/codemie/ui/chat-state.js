@@ -94,7 +94,7 @@ export function nameOf(id) {
   // Nobody answered yet; and a chat in the list may have no assistant.
   if (!id) return '';
   const { who, one, rail } = S.chat;
-  return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id)?.assistant.name
+  return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id && c.assistant.name)?.assistant.name
     ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';
 }
 /** A chat's name; one CodeMie hasn't named yet has its first words. */
@@ -104,7 +104,7 @@ export function usedLately(n, but = null) {
   const found = new Map();
   for (const { assistant: a } of S.chat.rail.items) {
     if (found.size === n) break;
-    if (a?.id && a.id !== but && !found.has(a.id) && !isGone(a.id)) found.set(a.id, a);
+    if (a?.id && a.id !== but && !found.has(a.id) && !isGone(a.id)) found.set(a.id, { ...a, name: a.name || nameOf(a.id) });
   }
   return [...found.values()];
 }

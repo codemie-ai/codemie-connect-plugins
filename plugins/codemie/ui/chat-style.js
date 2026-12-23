@@ -11,12 +11,13 @@ export const chatCss = `
 /* Two lists that scroll by themselves: the folders are at hand however many chats stand above them. */
 .cmx .rail-scroll{position:relative;flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;padding:0 10px 10px;overflow:hidden auto}
 .cmx .rail-folders{position:relative;flex:0 1 auto;min-height:36px;max-height:55%;padding:2px 10px;border-top:1px solid var(--line);overflow:hidden auto}
-.cmx .rail h2{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:32px;padding-right:4px;background:var(--surface-2)}
+.cmx .rail-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:32px;padding-right:4px;background:var(--surface-2)}
+.cmx .rail h2{flex:1;min-width:0;display:flex}
 .cmx .rail-part{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:28px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--text-2);
   font:inherit;font-size:11px;font-weight:600;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .rail-part:hover{color:var(--text)}
 .cmx .rail h3{padding:8px 8px 3px;font-size:11px;line-height:16px;font-weight:400;color:var(--text-2)}
-.cmx .rail h2+h3{padding-top:1px}
+.cmx .rail-head+h3{padding-top:1px}
 .cmx .rail-item{position:relative;display:flex;align-items:center;min-width:0;border-radius:8px}
 .cmx .rail-item:hover{background:var(--hover)}
 .cmx .rail-item.on{background:var(--selected)}

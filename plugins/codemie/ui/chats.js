@@ -41,7 +41,16 @@ export function closeChats() {
 // ---------------------------------------------------------------- reading them
 /** Counts what is changed here: a reading that was asked for before a change doesn't undo it. */
 let changes = 0;
+/** What of a chat was changed here after `asked` of these: it is newer than what CodeMie sent. */
+export function changedSince(id, asked) {
+  const c = itemOf(id);
+  return c?.change > asked ? Object.fromEntries(['name', 'folder', 'pinned'].filter(k => c[k] !== undefined && (k !== 'name' || c.name)).map(k => [k, c[k]])) : {};
+}
+export const changesNow = () => changes;
 const at = c => Date.parse(c.updated) || 0;
+/** The date CodeMie has told of a chat that was written in here (`noteChat`). It has a new one with the
+ *  question or with the answer: until then the list of the newest may leave the chat out. */
+const toldAt = c => (c.told === undefined ? at(c) : Date.parse(c.told) || 0);
 const sort = rail => rail.items.sort((a, b) => at(b) - at(a));
 
 /** The chats that are here and the ones that CodeMie sent, by id. `asked`: the changes there were when it
@@ -52,14 +61,17 @@ function merge(rail, items, asked) {
   for (const c of items) {
     rail.came.add(c.id);
     const was = had.get(c.id);
-    if (!rail.gone.has(c.id)) sent.set(c.id, was?.change > asked ? was : { ...c, words: was?.words });
+    if (rail.gone.has(c.id)) continue;
+    // Written in here, and CodeMie hasn't dated it anew yet.
+    const own = was?.told && was.told === c.updated ? { updated: was.updated, told: was.told } : {};
+    sent.set(c.id, was?.change > asked ? was : { ...c, words: was?.words, ...own });
   }
   return { had, sent };
 }
 /** The chats that CodeMie doesn't have any more go: `came` are the ones it has, of all that were used after
  *  `since`. One that was made or changed here after it was asked stays. */
 function drop(rail, came, since, asked) {
-  rail.items = rail.items.filter(c => came.has(c.id) || c.isNew || c.change > asked || at(c) <= since);
+  rail.items = rail.items.filter(c => came.has(c.id) || c.isNew || c.change > asked || toldAt(c) <= since);
 }
 /** All of them have come. */
 function done(rail) {
@@ -134,7 +146,7 @@ export function noteChat(one, { now = false } = {}) {
   const known = itemOf(one.id);
   const words = firstWords(one.turns[0]?.user?.text) || known?.words || '';
   if (!known && !now) return;
-  const next = { ...(known ?? { id: one.id, isNew: true, updated: null }), ...rowOf(one, known), words, ...(now ? { updated: new Date().toISOString(), change: ++changes } : {}) };
+  const next = { ...(known ?? { id: one.id, isNew: true, updated: null }), ...rowOf(one, known), words, ...(now ? { told: known?.told ?? known?.updated ?? null, updated: new Date().toISOString(), change: ++changes } : {}) };
   if (known) Object.assign(known, next);
   if (now) rail.items = [known ?? next, ...rail.items.filter(c => c.id !== one.id)];
 }
@@ -200,4 +212,4 @@ async function look() {
 /** An answer began in a chat that isn't on screen. */
 export const watch = () => { if (pageOpen()) look(); };
 /** The window is seen again. */
-export const seenAgain = () => { if (pageOpen() && !document.hidden) { look(); readRest(); } };
+export const seenAgain = () => { if (!pageOpen() || document.hidden) return; if (S.account.state === 'in') openChats(); else look(); };

@@ -6,7 +6,7 @@ import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAn
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, holdSight, paintAnswer, paintSides, toEnd } from './live.js';
-import { noteChat, refreshChats } from './chats.js';
+import { changedSince, changesNow, noteChat, refreshChats } from './chats.js';
 import { lookIn } from './onway.js';
 import { freshen } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
@@ -94,13 +94,14 @@ function leaveOne(one) {
 export async function readOne(one) {
   const s = S.chat;
   const mine = one.reads.take();
+  const asked = changesNow();
   if (one.state === 'error') Object.assign(one, { state: 'loading', fault: null });
   if (one.stream) attach(one);
   redraw();
   try {
     const got = await call('chat.get', { chat: one.id });
     if (!mine() || S.chat !== s) return;
-    merge(one, got);
+    merge(one, { ...got, ...changedSince(one.id, asked) });
   } catch (e) {
     if (!mine() || S.chat !== s) return;
     const fault = asFault(e);

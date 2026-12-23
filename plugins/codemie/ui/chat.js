@@ -81,7 +81,9 @@ export function addChat() {
   startLive();
   startComposer();
   unfollowAll();
-  page('chat', { label: 'Chat', state: fresh, view, after, open(route) { wantsBox = true; openChat(route); }, close() { closeChat(); leaveRail(); } });
+  // The new chat on screen gets its address with CodeMie's id: nothing on the page moves for that.
+  const isAt = route => !!S.chat.one?.isNew && S.chat.one.id === route;
+  page('chat', { label: 'Chat', state: fresh, view, after, isAt, open(route) { wantsBox ||= !isAt(route); openChat(route); }, close() { closeChat(); leaveRail(); } });
   listenTo('visibilitychange', () => { wakeAll(); seenAgain(); });
   // In a narrow window the list of chats lies over the rest: a click beside it, whatever it does, closes it.
   listenTo('click', ({ target }) => {
