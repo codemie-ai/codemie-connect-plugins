@@ -133,7 +133,7 @@ export function drawPart(part) {
   const old = answers.find(a => a?.at && a.fault && a.state === 'done');
   let body;
   if (part.off) body = turnedOff();
-  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span>${old === first ? 'These figures' : 'Some of this'} couldn’t be read again: ${esc(old.fault.title)}. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
+  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span><b>${esc(old.fault.title)}.</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
   else body = waits ? waitingFor(first) : failed(part.id, first.fault);
   const busy = waits && first?.at;
   const table = box().tables.has(part.id);

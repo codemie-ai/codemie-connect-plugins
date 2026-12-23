@@ -132,7 +132,6 @@ export const chatCss = `
 .cmx .hint{margin-top:7px;font-size:11.5px;line-height:16px;color:var(--text-3);text-align:center;overflow-wrap:anywhere}
 .cmx .hint.now{color:var(--text-2)}
 .cmx .hint .link{font-size:11.5px}
-.cmx .pop-foot{padding:8px 10px 6px;font-size:11.5px;line-height:16px;color:var(--text-3)}
 .cmx.pop .facts{padding:4px 10px 6px}
 .cmx .form{display:grid;gap:6px;font-size:12px}
 .cmx .form .field{width:100%}

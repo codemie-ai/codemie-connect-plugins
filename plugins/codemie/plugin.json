@@ -35,7 +35,7 @@
     },
     {
       "key": "budget",
-      "label": "Tell me when I have used 80 % of a budget",
+      "label": "Tell me when I have used 80% of a budget",
       "type": "bool",
       "default": true,
       "help": "Once for each budget until it starts again."

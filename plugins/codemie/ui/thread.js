@@ -1,26 +1,20 @@
 // The thread: what was asked and answered, as HTML from the chat's state, and what can be done with
 // a message. The answer that arrives is drawn by live.js between two redraws, from the same pieces.
 import {
-  blank, btn, busy, call, closeMenu, closeSheet, copy, day, esc, face, Fault, fileIcon, ibtn, icon, isStill, item, kb, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, usd, waiting,
+  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileIcon, ibtn, icon, isStill, item, kb, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, took, usd, waiting,
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
 import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf } from './chat-state.js';
 import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, textOf } from './live.js';
-import { askHtml, stepsHtml, took } from './steps.js';
+import { askHtml, stepsHtml } from './steps.js';
 import { answerAgain, say } from './send.js';
 import { answerCalls, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
 import { draftOf, picksOf } from './unsent.js';
 
-const pad = n => String(n).padStart(2, '0');
 /** 14:20, or with its day when that isn't today. */
-function when(iso) {
-  const at = new Date(iso ?? NaN);
-  if (Number.isNaN(at.getTime())) return '';
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  return at.toDateString() === new Date().toDateString() ? time : `${day(iso)}, ${time}`;
-}
+const when = iso => clock(iso) && (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${day(iso)}, ${clock(iso)}`);
 
 // ---------------------------------------------------------------- files
 /** A file of a message: a picture opens, any other is saved. */

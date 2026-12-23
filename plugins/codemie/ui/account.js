@@ -113,18 +113,30 @@ export const projectTitle = name => titleOf(S.account.projects?.find(p => p.name
 export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}" aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}"><span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
 
 /** These see every project, so the server looks for those too. */
-const seesAll = () => ['admin', 'auditor'].includes(S.account.role);
+export const seesAll = () => ['admin', 'auditor'].includes(S.account.role);
+/** Their search starts here: an empty one can be the whole company. */
+export const LETTERS = 2;
+/** The most `projects.search` answers. */
+export const PROJECTS_MOST = 20;
 /** Own projects first. */
 const find = { page: '', q: '', more: [], state: '', el: null, turn: guard(), timer: null };
+/** What a list lacks, or how to find what isn't in it. */
+function about(q, listed) {
+  if (find.state) return '';
+  if (seesAll() && q.length < LETTERS) return 'Type two letters or more to find other projects.';
+  if (!listed) return q ? 'No project matches.' : 'You are in no project.';
+  return find.more.length >= PROJECTS_MOST ? `The first ${PROJECTS_MOST}. Type more of the name to find others.` : '';
+}
 function projectRows() {
   const value = S[find.page]?.project ?? '';
   const q = find.q.trim().toLowerCase();
   const own = (S.account.projects ?? []).filter(p => !q || `${p.name} ${p.title}`.toLowerCase().includes(q));
   const all = [...own, ...find.more.filter(p => !own.some(o => o.name === p.name))];
   const row = (name, label) => item(label, 'project', { on: value === name, data: { page: find.page, name } });
+  const words = about(q, all.length);
   return `${(S.account.projects ?? []).length > 7 || seesAll() ? search('find-project', 'Find a project', find.q) : ''}
-    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${q && !all.length && !find.state ? '<p class="pop-none">No project by that name.</p>' : ''}
-      ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>`;
+    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${words && !all.length ? `<p class="pop-none" role="status">${words}</p>` : ''}
+      ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>${words && all.length ? `<p class="pop-foot">${words}</p>` : ''}`;
 }
 const paintProjects = () => paintMenu(find.el, projectRows());
 on('pick-project', el => {
@@ -135,7 +147,7 @@ function look() {
   clearTimeout(find.timer);
   const mine = find.turn.take();
   const q = find.q.trim();
-  find.state = seesAll() && q ? 'looking' : '';
+  find.state = seesAll() && q.length >= LETTERS ? 'looking' : '';
   paintProjects();
   if (!find.state) return;
   find.timer = setTimeout(async () => {
@@ -200,7 +212,7 @@ function accountRow() {
   const where = origin ? origin.replace(/^https?:\/\//, '') : '';
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
   if (state === 'trouble') return `<div class="set-line">${icon('alert')}<div class="grow"><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p></div>${btn('Try again', 'again')}</div>`;
-  if (state !== 'in') return `<div class="set-line">${icon('lock')}<div class="grow"><b>${state === 'expired' ? 'Your sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>${signInButton()}</div>`;
+  if (state !== 'in') return `<div class="set-line">${icon('lock')}<div class="grow"><b>${state === 'expired' ? 'Your CodeMie sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>${signInButton()}</div>`;
   return `<div class="set-line">${face(name, { round: true })}<div class="grow"><b>${esc(name || 'Signed in')}</b><p>${esc([ROLES[role], where].filter(Boolean).join(' · '))}</p></div>${btn('Sign out', 'sign-out', { disabled: busy('sign-in') })}</div>`;
 }
 

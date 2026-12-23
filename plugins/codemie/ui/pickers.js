@@ -1,6 +1,6 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { atEnd, call, closeMenu, esc, go, guard, item, link, listenTo, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
+import { atEnd, call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isFirst, isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
 import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
@@ -147,7 +147,7 @@ async function readPicker() {
 export function openPicker(kind, anchor, { box = false, ...opts } = {}) {
   picker = { kind, q: '', items: null, of: null, fault: null, box: box && { ...box, text: draftOf().text }, el: null };
   const mine = picker;
-  picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onClose: () => { if (picker === mine) { picker = null; turn.drop(); clearTimeout(typing); } } });
+  picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onReturn: pickFirst, onClose: () => { if (picker === mine) { picker = null; turn.drop(); clearTimeout(typing); } } });
   if (!mine.el) { picker = null; return; }
   readPicker();
 }
@@ -159,7 +159,7 @@ on('find-pick', el => {
   typing = setTimeout(readPicker, TYPING);
 });
 on('pick-again', () => { if (picker) { picker.el.querySelector('input')?.focus(); readPicker(); } });
-/** Picks the first row, of what is typed: rows of an older search are read anew before. */
+/** Return picks the first row, of what is typed: rows of an older search are read anew before. */
 async function pickFirst() {
   const mine = picker;
   const q = mine.q.trim();
@@ -170,15 +170,8 @@ async function pickFirst() {
   }
   mine.el.querySelector('.pop-list .menu-item')?.click();
 }
-/** Return in the search picks the first row; called once, when the plugin starts. */
-export function startPickers() {
-  listenTo('keydown', event => {
-    if (!picker || event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.target.dataset?.input !== 'find-pick') return;
-    event.preventDefault();
-    if (!event.repeat) pickFirst();
-  });
-  atEnd(() => { clearTimeout(typing); turn.drop(); picker = null; });
-}
+/** Called once, when the plugin starts. */
+export const startPickers = () => atEnd(() => { clearTimeout(typing); turn.drop(); picker = null; });
 
 /** The character that opened the picker goes. A message that wasn't taken may have come in front of it
  *  meanwhile, or a starter behind it: it is found by the words on its other side. */

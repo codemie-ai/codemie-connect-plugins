@@ -138,7 +138,7 @@ function level(id, report, args, canOpen) {
           // The rows of branches don't know whether a price was missing; their report does.
           { id: 'cost', head: 'Est. cost', fig: r => estimate(r, 'cost_usd', id === 'branches' ? answers.some(a => a.meta?.cost_incomplete) : r.cost_incomplete) },
         ],
-      }) : none(t, asked && 'Nothing by that name');
+      }) : none(t, asked && `No ${l.one} matches`);
     },
   };
 }
@@ -178,7 +178,7 @@ export function sessionsPart(id, args, { people = seesOthers(), alone = false, m
       const answers = all.slice(0, -1);
       const t = readList(answers, 'sessions');
       if (!t.rows.length && alone && t.known) return said('CodeMie shows sessions without a project only to admins and auditors.');
-      if (!t.rows.length) return none(t, (framework || asked) && `No session${framework ? ` with ${framework}` : ''}${asked ? ' that fits your search' : ''}`);
+      if (!t.rows.length) return none(t, (framework || asked) && `No session${framework ? ` with ${framework}` : ''}${asked ? ' matches' : ''}`);
       return grid(id, {
         label: 'Sessions', rows: t.rows, fixed: true, cut: t.cut, count: t.count, size: 25, answers,
         columns: [

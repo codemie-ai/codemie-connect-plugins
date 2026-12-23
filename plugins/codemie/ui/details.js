@@ -1,7 +1,7 @@
 // One assistant and one skill, opened: what it does, what it is made of, who sees it, and what the
 // user can do with it. Its state is `S.assistants.one` and `S.skills.one`.
 import {
-  ask, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, waiting,
+  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { installButton, placesOf, placeText, stateTag } from './installed.js';
@@ -40,11 +40,9 @@ export const by = who => (who ? `<div class="card-by">by ${esc(who)}</div>` : ''
 /** The star of an assistant or a skill; nothing on a server without favorites. */
 export const star = (id, x, cls = '') => (S.account.features?.favorites === false ? ''
   : ibtn('star', x.favorite ? `Remove ${x.name || 'it'} from favorites` : `Add ${x.name || 'it'} to favorites`, 'fav', { cls: `star ${cls}`.trim(), on: !!x.favorite, data: { page: id, id: x.id } }));
-const back = id => `<div>${btn(id === 'skills' ? 'Skills' : 'Assistants', 'go', { ic: 'chevron-left', cls: 'ghost sm', data: { to: id } })}</div>`;
+const back = id => backTo(id === 'skills' ? 'Skills' : 'Assistants', id);
 const head = (face_, x, actions) => `<header class="detail-head">${face_}<div class="grow"><h1 tabindex="-1">${esc(x.name || 'Untitled')}</h1>
   <div class="small muted">${esc([x.by && `by ${x.by}`, day(x.updated) && `updated ${day(x.updated)}`].filter(Boolean).join(' · '))}</div></div><div class="acts">${actions}</div></header>`;
-/** Rows of a name and its value; one that isn't known has no row. */
-const facts = rows => `<dl class="facts">${rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 const known = n => (n === null || n === undefined ? null : compact(n));
 const kits = rows => `<div class="kits">${rows.map(([name, what]) => `<div><b>${esc(name || 'Untitled')}</b>${what ? `<p>${esc(what)}</p>` : ''}</div>`).join('')}</div>`;
 const chips = (id, list) => `<div class="chips">${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
@@ -66,7 +64,7 @@ function detail(id, draw) {
     return back(id) + trouble(fault, { back: ALL[id] });
   }
   if (!x) return back(id) + waiting('Loading…');
-  const stale = state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}</b> This is what was read before. ${link('Try again', 'again')}`) : '';
+  const stale = state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}.</b> This is what was read before. ${link('Try again', 'again')}`) : '';
   return `${back(id)}${draw(x, full, stale)}`;
 }
 

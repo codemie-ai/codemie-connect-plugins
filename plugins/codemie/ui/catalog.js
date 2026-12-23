@@ -1,9 +1,9 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, heading, link, mark, note, on, once, page, pick, redraw, S, search, stat, tabs, tag, told,
+  blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, heading, link, mark, note, on, once, page, pick, redraw, S, search, stat, tabs, tag, told, toNew,
 } from './kit.js';
-import { gate, projectButton, ready, trouble, webLink } from './account.js';
+import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
 import { assistantDetail, by, closeOne, openOne, skillDetail, star } from './details.js';
 import { installButton, installedTab, loadInstalled, placesOf } from './installed.js';
@@ -103,7 +103,7 @@ const CARD = {
   assistants(a) {
     const market = S.assistants.tab === 'marketplace';
     const left = market ? stat('thumb-up', a.likes, 'Likes') + stat('people', a.users, 'People who use it')
-      : (a.project ? tag(a.project) : '') + (a.shared === false && !a.global ? tag('Only you', '', 'lock') : '');
+      : (a.project ? tag(projectTitle(a.project)) : '') + (a.shared === false && !a.global ? tag('Only you', '', 'lock') : '');
     return card('assistants', a, face(a.name, { key: a.id }), `${left}<span class="grow"></span>${btn('Chat', 'chat-with', { ic: 'chat', cls: 'sm', data: { id: a.id } })}`);
   },
   skills(s) {
@@ -127,7 +127,7 @@ function cardList(id) {
   }
   const last = at + 1 >= pages;
   return `<div class="cards"${state === 'loading' ? ' aria-busy="true"' : ''}>${items.map(CARD[id]).join('')}</div>
-    ${state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}</b> ${esc(fault.text)} ${failed === 'more' ? '' : link('Try again', 'again')}`) : ''}
+    ${state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}.</b> ${esc(fault.text)} ${failed === 'more' ? '' : link('Try again', 'again')}`) : ''}
     ${last || state === 'loading' ? '' : `<div class="more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'more', { data: { page: id }, disabled: state === 'more' })}<span class="faint">${esc(`${items.length} of ${total ?? 'many'}`)}</span></div>`}`;
 }
 
@@ -163,11 +163,24 @@ export const addSkills = () => page('skills', {
 
 // ---------------------------------------------------------------- what a click does
 const again = id => open(id)('');
-on('tab', el => { S[el.dataset.page].tab = el.dataset.id; redraw(); return again(el.dataset.page); });
+// A button that goes with its own click hands the keyboard on: to the tab it chose, or the search.
+on('tab', el => {
+  const { page: id, id: tab } = el.dataset;
+  S[id].tab = tab;
+  if (el.getAttribute('role') !== 'tab') document.querySelector(`.cmx [role=tab][data-id=${tab}]`)?.focus({ preventScroll: true });
+  redraw();
+  return again(id);
+});
 on('filter', el => { S[el.dataset.page][el.dataset.name] = el.value; return again(el.dataset.page); });
 on('project', el => { closeMenu(true); S[el.dataset.page].project = el.dataset.name; redraw(); return again(el.dataset.page); });
-on('clear', el => { Object.assign(S[el.dataset.page], { q: '', project: '', category: '' }); return again(el.dataset.page); });
-on('more', el => load(el.dataset.page, { more: true }));
+on('clear', el => {
+  Object.assign(S[el.dataset.page], { q: '', project: '', category: '' });
+  const field = document.querySelector('.cmx [data-input=find]');
+  // A redraw leaves the words of the field that has the focus.
+  if (field) { field.value = ''; field.focus({ preventScroll: true }); }
+  return again(el.dataset.page);
+});
+on('more', el => { toNew('.cmx .card-title'); return load(el.dataset.page, { more: true }); });
 on('find', el => {
   const id = el.dataset.page;
   S[id].q = el.value;

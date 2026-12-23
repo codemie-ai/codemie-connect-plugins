@@ -1,5 +1,5 @@
 // CodeMie's host half: Today's widget, two notices (an answer that is ready or waits, a budget past
-// 80 %) and what the pages ask it for (the settings, a meeting's notes). Of CodeMie it may use the
+// 80%) and what the pages ask it for (the settings, a meeting's notes). Of CodeMie it may use the
 // account, the list of chats, the answers under way and the reports, and it hears Connect's own six
 // error codes only. Nothing of a chat is kept on disk: only which budgets were told.
 
@@ -34,11 +34,11 @@ function resetDay(iso) {
   return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-/** “87 %”; of a part that is known not rounded up, since the words say “at least”. */
-const share = ({ percent, isPart }) => `${isPart ? Math.floor(percent) : Math.round(percent)} %`;
+/** “87%”; of a part that is known not rounded up, since the words say “at least”. */
+const share = ({ percent, isPart }) => `${isPart ? Math.floor(percent) : Math.round(percent)}%`;
 /** The report's rows as budgets. The kind is in the name only: `<who>`, `<who> (cli)`,
  *  `<who> (premium)`, where `who` is the user or a project. The user's own come first. */
-function budgetsOf(report, username) {
+function budgetsOf(report, { username, projects }) {
   const rows = Array.isArray(report?.data?.rows) ? report.data.rows : [];
   const list = rows.filter(r => typeof r?.project_name === 'string').map(r => {
     const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
@@ -49,7 +49,7 @@ function budgetsOf(report, username) {
     const percent = spent === null ? null : isNumber(r.total) ? r.total : limit > 0 && !r.is_shared_limit ? spent / limit * 100 : null;
     const isPart = spent !== null && !!(r.spend_unavailable || r.spend_partial);
     const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
-    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, isPart, reset: r.budget_reset_at ?? null };
+    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${projects?.find(p => p.name === who)?.title || who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, isPart, reset: r.budget_reset_at ?? null };
   });
   return [...list.filter(b => b.mine), ...list.filter(b => !b.mine)];
 }
@@ -111,8 +111,8 @@ export function apply(ctx) {
 
   // ---------------------------------------------------------------- budgets
   async function budgets() {
-    const { state, username } = await call('account.get');
-    return state === 'in' ? budgetsOf(await call('analytics.get', { report: 'budgets' }), username) : [];
+    const account = await call('account.get');
+    return account.state === 'in' ? budgetsOf(await call('analytics.get', { report: 'budgets' }), account) : [];
   }
   async function watchBudgets() {
     if (!setting('budget')) return;
@@ -132,7 +132,7 @@ export function apply(ctx) {
     if (!news.length) return;
     const [first] = news;
     if (news.length > 1) {
-      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT} %: ${news.map(b => `${b.name} (${b.isPart ? 'at least ' : ''}${share(b)})`).join(', ')}.`, 400));
+      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT}%: ${news.map(b => `${b.name} (${b.isPart ? 'at least ' : ''}${share(b)})`).join(', ')}.`, 400));
       return;
     }
     const again = resetDay(first.reset) && ` It starts again on ${resetDay(first.reset)}.`;
@@ -153,7 +153,7 @@ export function apply(ctx) {
       next.state = account.state;
       if (account.state === 'in') {
         const [list, report] = await Promise.all([call('chat.list').catch(() => null), call('analytics.get', { report: 'budgets' }).catch(() => null)]);
-        const own = budgetsOf(report, account.username).filter(b => b.mine);
+        const own = budgetsOf(report, account).filter(b => b.mine);
         next.chats = list?.items ?? null;
         next.budget = own.find(b => b.plain) ?? own[0] ?? null;
         if (!next.chats && !next.budget) {

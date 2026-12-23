@@ -1,7 +1,7 @@
 // The panel for one chat: who answers and what its tools ask first, the model, skills and data, how
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
-import { btn, closeMenu, data, esc, face, ibtn, num, on, once, pick, redraw, S, usd } from './kit.js';
+import { btn, closeMenu, data, esc, face, facts, ibtn, num, on, once, pick, redraw, S, usd } from './kit.js';
 import { isFirst, isOutside, learn, main, takesWords } from './chat-state.js';
 import { modelName, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
@@ -42,7 +42,7 @@ export function totalsHtml(totals) {
   const { input, output, cost, partial } = totals;
   const least = partial ? 'at least ' : '';
   const tokens = n => (n === null ? 'not known' : `${least}${num(n)} tokens`);
-  return `<dl class="facts"><dt>Sent to the model</dt><dd>${tokens(input)}</dd><dt>Answers</dt><dd>${tokens(output)}</dd><dt>Cost</dt><dd>${cost === null ? 'not known' : `${least}${usd(cost)}`}</dd></dl>`;
+  return facts([['Sent to the model', tokens(input)], ['Answers', tokens(output)], ['Cost', cost === null ? 'not known' : `${least}${usd(cost)}`]]);
 }
 
 export function settingsHtml() {

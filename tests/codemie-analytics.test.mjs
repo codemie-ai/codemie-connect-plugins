@@ -75,7 +75,7 @@ test('Insights: a budget’s kind comes from its row’s name, and a shared one 
   assert.match(text, /64\.2% of \$1 000\.00, used by everyone in the project Starts again on 1 Jan/);
   assert.match(text, /You spent \$30\.00/);
   assert.equal(frame.doc.querySelectorAll('[data-w=budgets] [role=meter]').length, 3, 'no meter without a percentage');
-  assert.equal(frame.doc.querySelector('[data-w=budgets] .warn [role=meter]').getAttribute('aria-valuenow'), '90');
+  assert.equal(frame.doc.querySelector('[data-w=budgets] .an-near [role=meter]').getAttribute('aria-valuenow'), '90');
 });
 
 test('money over time is the last 7 days whatever the period, and a gap is not zero', async t => {
@@ -356,7 +356,7 @@ test('one session: its figures, what grew, its timeline and its tools', async t 
   assert.match(bars[2], /^left:0%/, 'a start before the session is held at its edge');
   assert.match(part(frame, 'timeline'), /\/review[^/]*time not reported/);
   assert.match(part(frame, 'session-tools'), /Read 60/);
-  assert.equal(frame.find('go', { to: 'analytics/ai/sessions' }).textContent, 'Back to sessions');
+  assert.equal(frame.find('go', { to: 'analytics/ai/sessions' }).textContent, 'Sessions');
 
   const long = await analytics(t, { route: 'ai/session/tr-1', more: { 'ai.session': ai({ ...session1, prompt: `First line ${'and more '.repeat(60)}`, tools: Array.from({ length: 20 }, (_, i) => ({ tool_name: `Tool ${i}`, call_count: 30 - i, success_count: 30 - i })) }) } });
   assert.ok(long.frame.doc.querySelector('h1').textContent.length <= 141, 'a prompt can be long: its beginning is the title');

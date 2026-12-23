@@ -54,6 +54,11 @@ export const heading = (title, intro, actions = '') => `<header class="page-head
 /** A framed part of a page; `html` is HTML. */
 export const panel = (title, html, action = '') => `<section class="panel"><div class="panel-head"><h3>${esc(title)}</h3>${action}</div>${html}</section>`;
 
+/** Rows of a name and its value; one that isn't known has no row. */
+export const facts = (rows, cls = '') => `<dl class="facts${cls ? ` ${cls}` : ''}">${rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+/** The way back from a page that was opened out of another: that one's name and its route. */
+export const back = (label, to) => `<div>${btn(label, 'go', { ic: 'chevron-left', cls: 'ghost sm', data: { to } })}</div>`;
+
 /** A page or part with nothing to show: what, why, and what to do (`actions` is HTML). */
 export const blank = (ic, title, text, actions = '') =>
   `<div class="blank"><span class="blank-ic">${icon(ic)}</span><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}${actions ? `<div class="blank-act">${actions}</div>` : ''}</div>`;
@@ -80,6 +85,18 @@ export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
 export const kb = n => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /** Money: $12.40, and “under $0.01” for less. */
 export const usd = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`);
+const pad = n => String(n).padStart(2, '0');
+/** The time of a moment on this Mac's clock, as 14:20; '' for none. */
+export const clock = at => { const d = new Date(at ?? NaN); return Number.isNaN(d.getTime()) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+/** How long something took: 4.2 s, 38 s, 2 min 5 s, 42 min, 1 h 5 min. */
+export function took(seconds) {
+  if (seconds < 10) return `${Math.round(seconds * 10) / 10} s`;
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  if (s < 600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+  const min = Math.round(s / 60);
+  return min < 60 ? `${min} min` : `${num(Math.floor(min / 60))} h${min % 60 ? ` ${min % 60} min` : ''}`;
+}
 /** “1 file”, “3 files”. */
 export const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const KINDS = [[/\.(sh|py|js|mjs|ts|rb|go|sql|json|ya?ml|toml|html|css)$/i, 'file-code'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(png|jpe?g|gif|webp|svg)$/i, 'picture']];

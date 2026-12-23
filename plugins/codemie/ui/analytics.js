@@ -95,7 +95,7 @@ function view(route) {
   const subs = at.tab === 'ai' ? tabs('an-sub', 'AI Attribution', SUBS.filter(s => s[0] !== 'people' || seesOthers()), at.sub) : '';
   return frame(top + filterRow() + subs + (wrong() || (at.tab === 'ai' ? about() : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('')) + progress());
 }
-const wrong = () => { const words = wrongDates(); return words && blank('clock', words, 'Change the dates above.', btn('Clear all filters', 'an-clear')); };
+const wrong = () => { const words = wrongDates(); return words && blank('clock', words, 'Change the dates above.', btn('Clear filters', 'an-clear')); };
 
 on('an-tab', el => go(`analytics/${el.dataset.id}${el.dataset.id === 'ai' ? '/overview' : ''}`));
 on('an-sub', el => go(`analytics/ai/${el.dataset.id}`));

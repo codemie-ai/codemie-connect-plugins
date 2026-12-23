@@ -4,13 +4,12 @@ export const analyticsCss = `
    differently too, on the light and the dark surface; the first also draws everything single. */
 .cmx{--an-1:var(--chart-1);--an-2:var(--chart-4);--an-3:var(--chart-6)}
 html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
-.cmx .t1{--c:var(--an-1)}.cmx .t2{--c:var(--an-2)}.cmx .t3{--c:var(--an-3)}
+.cmx .an-t1{--c:var(--an-1)}.cmx .an-t2{--c:var(--an-2)}.cmx .an-t3{--c:var(--an-3)}
 
 /* ---------------------------------------------------------------- the page */
 .cmx .an-filters .btn{height:32px}
 .cmx .an-date{width:146px;height:32px;font-size:12px}
 .cmx .an-sees{margin-top:-8px;font-size:12px;line-height:18px;color:var(--text-3)}
-.cmx .an-back{justify-self:start}
 .cmx .an-sec{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 .cmx .an-head{display:flex;align-items:flex-end;gap:8px 16px;flex-wrap:wrap;margin-top:6px}
 .cmx .an-head h2{font-size:15px;line-height:22px;letter-spacing:-.3px}
@@ -52,8 +51,8 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-budget>p:not(.an-sub){margin-top:3px;font-size:12px;color:var(--text-2)}
 .cmx .an-meter{height:6px;margin:8px 0 6px;border-radius:3px;background:color-mix(in srgb,var(--c,var(--an-1)) 20%,var(--surface));overflow:hidden}
 .cmx .an-meter i{display:block;height:100%;border-radius:3px;background:var(--c,var(--an-1))}
-.cmx .an-budget.warn{--c:var(--warn)}
-.cmx .an-budget.over{--c:var(--danger)}
+.cmx .an-near{--c:var(--warn)}
+.cmx .an-over{--c:var(--danger)}
 .cmx .an-budget .an-sub{display:flex;gap:6px}
 .cmx .an-budget .an-sub .ic{width:13px;height:13px;margin-top:2px;color:var(--c)}
 .cmx .an-facts{grid-template-columns:repeat(auto-fill,minmax(110px,max-content) minmax(140px,1fr));max-width:760px}
@@ -87,15 +86,15 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-legend li{display:flex;align-items:center;gap:6px}
 .cmx .an-legend i,.cmx.an-tip i{width:10px;height:10px;border-radius:3px;background:var(--c)}
 .cmx .an-plot{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:8px 0 24px}
-.cmx .an-plot.printed{grid-template-columns:minmax(0,1fr);padding-top:22px}
+.cmx .an-plot.an-printed{grid-template-columns:minmax(0,1fr);padding-top:22px}
 .cmx .an-y{position:relative;font-size:11px;line-height:14px;color:var(--text-3)}
 .cmx .an-y span{position:absolute;right:0;transform:translateY(50%);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmx .an-area{position:relative;display:flex;height:180px}
-.cmx .printed .an-area{height:140px}
+.cmx .an-printed .an-area{height:140px}
 .cmx .an-line{position:absolute;left:0;right:0;height:1px;background:var(--grid);pointer-events:none}
 .cmx .an-line.zero{background:var(--line-strong)}
 .cmx .an-col{position:relative;flex:1 1 0;min-width:0;border-radius:4px}
-.cmx .an-plot:not(.printed) .an-col:hover{background:var(--hover)}
+.cmx .an-plot:not(.an-printed) .an-col:hover{background:var(--hover)}
 .cmx :is(.an-col,.an-cell):focus-visible{outline:2px solid var(--accent);outline-offset:1px;z-index:1}
 .cmx .an-seg{position:absolute;left:50%;width:min(24px,calc(100% - 2px));min-height:1px;transform:translateX(-50%);background:var(--c)}
 .cmx .an-seg.top{min-height:2px;border-radius:4px 4px 0 0}
@@ -104,15 +103,15 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-gap{position:absolute;inset:0 1px}
 .cmx :is(.an-gap,.an-cell.none){background:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 6px)}
 .cmx .an-x{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:11px;line-height:14px;white-space:nowrap;color:var(--text-3);pointer-events:none}
-.cmx .printed .an-col b{position:absolute;left:0;right:0;margin-bottom:3px;font-size:12px;line-height:16px;font-weight:500;text-align:center}
+.cmx .an-printed .an-col b{position:absolute;left:0;right:0;margin-bottom:3px;font-size:12px;line-height:16px;font-weight:500;text-align:center}
 .cmx .an-path{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .cmx .an-path path{fill:none;stroke:var(--an-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .cmx .an-dot{position:absolute;left:50%;width:9px;height:9px;transform:translate(-50%,50%);border:2px solid var(--surface);box-sizing:content-box;border-radius:50%;background:var(--an-1);opacity:0}
 .cmx .an-col:is(:hover,:focus-visible,:last-child) .an-dot{opacity:1}
 .cmx .an-heat{display:grid;grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px;align-items:center;font-size:11px;line-height:14px;color:var(--text-3)}
 .cmx .an-cell{height:24px;border-radius:3px;background:color-mix(in srgb,var(--an-1) var(--n,0%),var(--surface))}
-.cmx .an-cell.s0{background:color-mix(in srgb,var(--text) 6%,var(--surface))}
-.cmx .s1{--n:24%}.cmx .s2{--n:42%}.cmx .s3{--n:60%}.cmx .s4{--n:80%}.cmx .s5{--n:100%}
+.cmx .an-s0{background:color-mix(in srgb,var(--text) 6%,var(--surface))}
+.cmx .an-s1{--n:24%}.cmx .an-s2{--n:42%}.cmx .an-s3{--n:60%}.cmx .an-s4{--n:80%}.cmx .an-s5{--n:100%}
 .cmx .an-heat .an-cell:hover{outline:2px solid var(--text-2)}
 .cmx .an-hour{padding-top:4px;text-align:center;white-space:nowrap}
 .cmx .an-scale{display:flex;align-items:center;justify-content:flex-end;gap:3px;margin-top:8px;font-size:11px;color:var(--text-3)}

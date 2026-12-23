@@ -1,7 +1,7 @@
 // Analytics → Insights: the budgets, what CodeMie costs, and what the money goes on.
-import { count as counted, esc, icon, link, on, S } from './kit.js';
+import { clock, count as counted, esc, icon, link, on, S } from './kit.js';
 import { projectTitle } from './account.js';
-import { addUp, clock, dash, dayAt, dayName, fig, isPart, isZero, listOf, metric, readTable, say, share, show, today } from './figures.js';
+import { addUp, dash, dayAt, dayName, fig, isPart, isZero, listOf, metric, readTable, say, share, show, today } from './figures.js';
 import { columns, tiles, twin } from './charts.js';
 import { during, filters, narrowed, only, seesOthers } from './filters.js';
 import { grid, pagesOf, ranking, rewind } from './grid.js';
@@ -44,11 +44,11 @@ function budgetOf(r) {
 }
 function budgetCard({ name, spent, limit, used, shared, reset }) {
   const known = used.value !== null;
-  const tone = used.value >= 100 ? 'over' : used.value >= 80 ? 'warn' : '';
+  const tone = used.value >= 100 ? ' an-over' : used.value >= 80 ? ' an-near' : '';
   // Below the warning by what is known, and perhaps past it by what isn't.
   const unsure = known && !tone && used.partial;
   const about = [shared && known ? '' : known ? `${show(used)} used` : 'How much is used isn’t known', reset && `starts again on ${esc(reset)}`].filter(Boolean).join(', ');
-  return `<div class="an-budget ${tone}"><span class="an-label">${esc(name)}</span><p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
+  return `<div class="an-budget${tone}"><span class="an-label">${esc(name)}</span><p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
     ${known ? `<div class="an-meter" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(Math.max(used.value, 0), 100))}" aria-valuetext="${esc(say(used))} used"><i style="width:${Math.min(Math.max(used.value, 0), 100)}%"></i></div>` : ''}
     <p class="an-sub">${tone || unsure ? icon('alert') : ''}<span>${about.replace(/^s/, 'S')}${shared ? `${about ? '. ' : ''}You spent ${show(spent)}` : ''}${unsure ? '. Some spending isn’t known, so it may be past 80% already.' : ''}</span></p></div>`;
 }

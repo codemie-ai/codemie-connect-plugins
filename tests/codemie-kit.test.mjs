@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { md } from '../plugins/codemie/ui/markdown.js';
-import { btn, call, copy, esc, go, guard, icon, on, page, S } from '../plugins/codemie/ui/kit.js';
+import { btn, call, copy, esc, go, guard, icon, on, page, S, took } from '../plugins/codemie/ui/kit.js';
 import { fakeCodemie, installed, ORIGIN } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 
@@ -24,6 +24,11 @@ function safe(html) {
 test('esc covers text and attributes', () => {
   assert.equal(esc(`<b a="1" c='2'>&`), '&lt;b a=&quot;1&quot; c=&#39;2&#39;&gt;&amp;');
   assert.equal(esc(null), '');
+});
+
+test('how long something took is written one way: seconds while they matter, then minutes and hours', () => {
+  const said = [0.34, 4.2, 9.97, 38, 59.7, 119.7, 125, 599.8, 2529, 3600, 3900, 37 * 3600 + 120];
+  assert.deepEqual(said.map(took), ['0.3 s', '4.2 s', '10 s', '38 s', '1 min', '2 min', '2 min 5 s', '10 min', '42 min', '1 h', '1 h 5 min', '37 h 2 min']);
 });
 
 test('markdown: the usual elements', () => {

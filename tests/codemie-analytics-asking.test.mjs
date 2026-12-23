@@ -151,7 +151,7 @@ test('refresh asks past the kept answers, the old figures stay meanwhile and whe
   codemie.fail('analytics.get', 'offline');
   await frame.click('an-refresh');
   assert.match(part(frame, 'cli-summary'), /Sessions 40/);
-  assert.match(part(frame, 'cli-summary'), /couldn’t be read again/);
+  assert.match(part(frame, 'cli-summary'), /This is what was read before/);
 });
 
 test('a slow report says that CodeMie still works on it', async t => {
@@ -226,11 +226,11 @@ test('old figures whose new reading failed: “Try again” takes the note away 
   const { frame, codemie } = await analytics(t, { route: 'cli' });
   codemie.fail('analytics.get', 'offline');
   await frame.click('an-refresh');
-  assert.match(part(frame, 'agents'), /couldn’t be read again/);
+  assert.match(part(frame, 'agents'), /This is what was read before/);
   codemie.heal('analytics.get');
   const held = codemie.hold('analytics.get');
   await frame.click('an-again', { w: 'agents' });
-  assert.doesNotMatch(part(frame, 'agents'), /couldn’t be read again/);
+  assert.doesNotMatch(part(frame, 'agents'), /This is what was read before/);
   assert.match(part(frame, 'agents'), /Shell helper/);
   held.release();
   await settle();
@@ -256,7 +256,7 @@ test('a second report or a later page that couldn’t be read again is told too'
   down = true;
   await frame.click('an-refresh');
   await settle();
-  assert.match(part(frame, 'summary'), /Some of this couldn’t be read again[\s\S]*Try again/);
+  assert.match(part(frame, 'summary'), /Some of this is what was read before[\s\S]*Try again/);
   assert.match(tilesOf(frame, 'summary')['MCP calls'], /^1 234/);
   down = false;
   await frame.click('an-again', { w: 'summary' });
@@ -326,12 +326,23 @@ test('an auditor sees what an admin sees; for a role the page doesn’t know it 
   assert.equal(codemie.asked('analytics.people').length, 0);
   assert.match(frame.menu(), /two letters/);
   await frame.key('Escape');
-  await frame.show('analytics', 'ai/repositories');
-  assert.doesNotMatch(words(frame.html()), /only to admins/);
 
   const odd = await analytics(t, { role: 'steward' });
   assert.doesNotMatch(odd.text, /You see |your own usage|everyone’s/i);
   assert.equal(odd.frame.doc.querySelectorAll('.an-sees').length, 0);
+});
+
+test('sessions without a project: an admin and an auditor are told there are none, others that they can’t see them', async t => {
+  const stray = async role => {
+    const { frame, codemie } = await analytics(t, { role, route: 'ai/repositories', more: { 'ai.sessions': sessions([]) } });
+    await frame.click('an-open', { none: 'project' });
+    await frame.click('an-open', { none: 'repository' });
+    const { project, repository } = last(codemie, 'ai.sessions');
+    assert.deepEqual([project, repository], [null, null], role);
+    return part(frame, 'sessions-in');
+  };
+  for (const role of ['admin', 'auditor']) assert.match(await stray(role), /Nothing in the last 30 days\./, role);
+  for (const role of ['member', 'project_admin']) assert.match(await stray(role), /only to admins and auditors/, role);
 });
 
 test('the people menu: an admin types two letters first, and an old answer isn’t one to a new search', async t => {
@@ -354,7 +365,7 @@ test('the people menu: an admin types two letters first, and an old answer isn�
   assert.doesNotMatch(frame.menu(), /Dana 7/, 'found by the search before');
   await wait(300);
   await settle();
-  assert.match(frame.menu(), /Nobody by that name/);
+  assert.match(frame.menu(), /No person matches\./);
   await frame.type('an-look', 'm');
   assert.match(frame.menu(), /two letters/);
   await frame.key('Escape');
@@ -365,7 +376,7 @@ test('the people menu: an admin types two letters first, and an old answer isn�
   await frame.type('an-look', 'zz');
   await wait(300);
   await settle();
-  assert.match(frame.menu(), /Nobody by that name in the projects you chose/);
+  assert.match(frame.menu(), /No person matches in the projects you chose\./);
 });
 
 test('the people menu with own dates says which days its list covers', async t => {
@@ -382,6 +393,20 @@ test('the people menu with own dates says which days its list covers', async t =
   assert.equal(codemie.asked('analytics.people').at(-1).period, 'last_60_days', 'the shortest period that holds the chosen days');
   assert.match(words(frame.menu()), /Nobody was active in the last 60 days/);
   assert.doesNotMatch(frame.menu(), /in this period/);
+});
+
+test('the people menu with projects chosen says so, whether it is empty or not', async t => {
+  const { frame, codemie } = await analytics(t, { role: 'project_admin' });
+  await frame.click('an-choose', { kind: 'projects' });
+  await frame.click('an-toggle', { id: 'harbor' });
+  await frame.key('Escape');
+  await frame.click('an-choose', { kind: 'people' });
+  assert.deepEqual(codemie.asked('analytics.people').at(-1).projects, ['harbor']);
+  assert.match(words(frame.menu()), /Active in the projects you chose in the last 30 days\./);
+  await frame.key('Escape');
+  codemie.data.people = [];
+  await frame.click('an-choose', { kind: 'people' });
+  assert.match(words(frame.menu()), /Nobody was active in the projects you chose in the last 30 days\./);
 });
 
 test('own dates over 90 days: AI Attribution names the days it covers, everywhere', async t => {
@@ -437,7 +462,7 @@ test('“nothing” says when filters, a framework or a search narrowed it', asy
   await frame.type('an-find', 'gull', { w: 'sessions' });
   await wait(350);
   await settle();
-  assert.match(part(frame, 'sessions'), /No session with Tide charts that fits your search in the last 30 days/);
+  assert.match(part(frame, 'sessions'), /No session with Tide charts matches in the last 30 days/);
 });
 
 test('people without a count: a full page may not be the last', async t => {
@@ -445,11 +470,18 @@ test('people without a count: a full page may not be the last', async t => {
   const { frame, codemie } = await analytics(t, { route: 'ai/people', more: { 'ai.people': ({ page = 0 }) => ai({ rows: page ? rows(page, 3) : rows(0, 100), total_count: null }) } });
   assert.match(part(frame, 'people'), /25 of the first 100/);
   await frame.type('an-find', 'nobody', { w: 'people' });
-  assert.match(part(frame, 'people'), /Nothing by that name\.[\s\S]*None of the first 100/);
+  assert.match(part(frame, 'people'), /No person matches\.[\s\S]*None of the first 100/);
   await frame.type('an-find', '', { w: 'people' });
-  for (let i = 0; i < 4; i += 1) await frame.click('an-more', { w: 'people' });
+  for (let i = 0; i < 3; i += 1) await frame.click('an-more', { w: 'people' });
+  assert.match(part(frame, 'people'), /100, and there may be more/, 'nobody knows yet');
+  await frame.click('an-more', { w: 'people' });
   assert.equal(last(codemie, 'ai.people').page, 1);
   assert.match(part(frame, 'people'), /103 of 103/);
+
+  const whole = await analytics(t, { route: 'ai/people', more: { 'ai.people': ({ page = 0 }) => ai({ rows: page ? [] : rows(0, 100), total_count: null }) } });
+  for (let i = 0; i < 4; i += 1) await whole.frame.click('an-more', { w: 'people' });
+  assert.match(part(whole.frame, 'people'), /100 of 100/, 'there were no more');
+  assert.equal(whole.frame.doc.querySelectorAll('[data-w=people] .an-foot button').length, 0);
 });
 
 test('only the Insights feature is off: what hangs on it in CLI Insights says so and isn’t asked for', async t => {

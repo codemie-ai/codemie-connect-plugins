@@ -1,7 +1,7 @@
 // AI Attribution, closer: one person's page and one session's page.
-import { btn, count as counted, esc, face, panel, S } from './kit.js';
+import { back, clock, count as counted, esc, face, facts, panel, S } from './kit.js';
 import { projectTitle } from './account.js';
-import { clock, estimate, fig, lasted, lines, listOf, readList, say, share, show, tokensOf, when } from './figures.js';
+import { estimate, fig, lasted, lines, listOf, readList, say, share, show, tokensOf, when } from './figures.js';
 import { line, tiles, timeline, twin } from './charts.js';
 import { filters } from './filters.js';
 import { pagesOf, ranking } from './grid.js';
@@ -9,9 +9,10 @@ import { empty, unknown } from './insights.js';
 import { begin, NOWHERE, sessionsPart, success } from './attribution.js';
 import { answerTo } from './reports.js';
 
-const BACK = { 'ai/people': 'Back to people', 'ai/repositories': 'Back to repositories', 'ai/sessions': 'Back to sessions' };
-const back = route => btn(BACK[route] ?? (route.startsWith('ai/person/') ? 'Back to the person' : 'Back'), 'go', { ic: 'chevron-left', cls: 'sm an-back', data: { to: `analytics/${route}` } });
-const head = (route, picture, title, text) => `${back(route)}<header class="detail-head">${picture}<div class="grow"><h1 tabindex="-1">${esc(title)}</h1><p class="muted">${esc(text)}</p></div></header>`;
+const PAGES = { 'ai/overview': 'Overview', 'ai/people': 'People', 'ai/repositories': 'Repositories', 'ai/sessions': 'Sessions' };
+/** The name of the page `route`: a person's is who it is, as far as that is known. */
+const nameOf = route => PAGES[route] ?? (route.startsWith('ai/person/') ? personAt(route.slice('ai/person/'.length))?.mail || 'The person' : 'Analytics');
+const head = (route, picture, title, text) => `${back(nameOf(route), `analytics/${route}`)}<header class="detail-head">${picture}<div class="grow"><h1 tabindex="-1">${esc(title)}</h1><p class="muted">${esc(text)}</p></div></header>`;
 
 // ---------------------------------------------------------------- a person
 /** Who the address names; null when it is a short name the page no longer knows. */
@@ -82,7 +83,6 @@ const growth = (ask, id, title, sub, kind, list) => ({
   twin: () => twin(['Request', title], thinned(list).map(p => [`${p.n}${p.at ? `, ${esc(p.at)}` : ''}`, show(p.fig)])),
 });
 
-const fact = (name, value) => (value ? `<dt>${name}</dt><dd>${esc(value)}</dd>` : '');
 function sessionFigures(a) {
   const s = a.data ?? {};
   const requests = listOf(s.events).filter(e => e.event_type === 'api_request').length;
@@ -96,7 +96,10 @@ function sessionFigures(a) {
     // The report's own count of requests is always 0.
     { label: 'Requests to the model', fig: fig(requests || null, 'count', { why: 'Not reported' }), note: requests && ofAgents(s) ? 'Without those of its agents' : '' },
     { label: 'Tool calls', fig: calls, note: failed > 0 ? `${failed} of them failed` : '' }, { label: 'Net lines', fig: lines(s.net_lines) },
-  ])}<div class="panel"><dl class="facts an-facts">${fact('Started', when(s.start_time))}${fact('Person', s.developer_name || s.user_email)}${fact('Repository', s.repository || NOWHERE)}${fact('Branch', s.branch)}${fact('Agent', s.harness_name)}${fact('Model', s.model_name)}${fact('Framework', s.delivery_framework)}${fact('Agents it started', s.agent_count ? counted(s.agent_count, 'agent') : '')}${fact('Skills it loaded', s.skill_count ? counted(s.skill_count, 'skill') : '')}</dl></div>${String(s.prompt ?? '').trim().length > TITLE ? panel('Prompt', `<p class="prose long">${esc(s.prompt)}</p>`) : ''}`;
+  ])}<div class="panel">${facts([
+    ['Started', when(s.start_time)], ['Person', s.developer_name || s.user_email], ['Repository', s.repository || NOWHERE], ['Branch', s.branch], ['Agent', s.harness_name], ['Model', s.model_name],
+    ['Framework', s.delivery_framework], ['Agents it started', s.agent_count ? counted(s.agent_count, 'agent') : ''], ['Skills it loaded', s.skill_count ? counted(s.skill_count, 'skill') : ''],
+  ], 'an-facts')}</div>${String(s.prompt ?? '').trim().length > TITLE ? panel('Prompt', `<p class="prose long">${esc(s.prompt)}</p>`) : ''}`;
 }
 const ROWS = 60;
 /** The report holds so many tools at most. */

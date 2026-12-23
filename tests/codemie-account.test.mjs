@@ -169,7 +169,7 @@ test('the project menu of an admin says that it looks, finds nothing, or could n
   const held = codemie.hold('projects.search');
   await frame.type('find-project', 'orch');
   assert.match(words(), /Looking for more projects…/);
-  assert.doesNotMatch(words(), /No project by that name/);
+  assert.doesNotMatch(words(), /No project matches/);
   await wait();
   assert.match(words(), /Looking for more projects…/);
   held.release();
@@ -177,11 +177,11 @@ test('the project menu of an admin says that it looks, finds nothing, or could n
   assert.match(words(), /Orchard/);
   assert.doesNotMatch(words(), /Looking/);
   await find('zzz');
-  assert.match(words(), /No project by that name/);
+  assert.match(words(), /No project matches/);
   codemie.fail('projects.search', 'offline');
   await find('lan');
   assert.match(words(), /couldn’t be read/);
-  assert.doesNotMatch(words(), /No project by that name/);
+  assert.doesNotMatch(words(), /No project matches/);
   codemie.heal('projects.search');
   await frame.click('find-project-again');
   await wait();

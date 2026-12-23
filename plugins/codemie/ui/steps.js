@@ -2,7 +2,7 @@
 // that wait for the user's OK. All of it is worked out from a call's name, its input and its state,
 // as the service tells them; how a tool's name is spelled is its author's affair, so a name nothing
 // is known about is shown as it is.
-import { btn, count, data, esc, icon, link } from './parts.js';
+import { btn, count, data, esc, icon, link, took } from './parts.js';
 import { md } from './markdown.js';
 
 // ---------------------------------------------------------------- one call: what it does, to what
@@ -138,8 +138,6 @@ export function groupsOf(steps) {
 }
 
 // ---------------------------------------------------------------- drawing
-/** 4.2 s, 38 s, 2 min 5 s. */
-export const took = s => (s >= 60 ? `${Math.floor(s / 60)} min${Math.round(s % 60) ? ` ${Math.round(s % 60)} s` : ''}` : s >= 10 ? `${Math.round(s)} s` : `${Math.round(s * 10) / 10} s`);
 /** How a folded text begins: this many lines, this many characters. */
 const LINES = 14;
 const LONG = 2_000;

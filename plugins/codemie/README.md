@@ -15,11 +15,11 @@ Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and 
   CodeMie has it. **Open in CodeMie** in a chat's ⋯ menu shows the same chat in your browser.
 - **Analytics**, in three tabs with one row of filters (period, project, people): **Insights** for budgets and money,
   **CLI Insights** for how coding agents are used, **AI Attribution** for what they delivered, from a project down to
-  one session. You see your own numbers; those who manage a project see its people too. A dash means that CodeMie has
-  no figure, “at least” that a part of it is missing.
+  one session. You see your own numbers; those who manage a project see its people too, admins and auditors
+  everybody. A dash means that CodeMie has no figure, “at least” that a part of it is missing.
 - **Today** has a CodeMie widget with your budget and your last chats, the ones that wait for you first.
 - **Notices**, each with its switch in Settings → Plugins → CodeMie: an answer is ready or waits for your OK while its
-  chat isn't on screen, and a budget is 80 % used (once until it starts again).
+  chat isn't on screen, and a budget is 80% used (once until it starts again).
 - **Ask CodeMie** in a meeting's ⋯ menu starts a new chat with that meeting's notes as a file.
 - **⌘K** finds New CodeMie chat, CodeMie assistants, CodeMie skills and CodeMie analytics.
 

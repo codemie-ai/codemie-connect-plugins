@@ -1,7 +1,7 @@
 // What CodeMie's reports say, as figures. A figure knows its unit, whether it is only a part, and
 // whether there is one at all: null is “no figure” and is never drawn as 0. Tables and metrics are
 // read by id, so a column that moved, came or went changes nothing else. No DOM, no state.
-import { compact, esc, num, usd } from './parts.js';
+import { clock, compact, esc, num, took, usd } from './parts.js';
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -93,7 +93,7 @@ export function readTable(pages) {
 /** Connect asks for so many rows a page. */
 const PAGE = 100;
 /** The same for AI Attribution, whose rows come without columns and keep their paging inside. Not
- *  every list tells how long it is: then a full page may not be the last. */
+ *  every list tells how long it is: a full page may be the last then, and `cut` is 'maybe'. */
 export function readList(pages, key = 'rows') {
   const known = pages.filter(p => isObject(p?.data));
   const paging = known.at(-1)?.data.pagination ?? {};
@@ -101,8 +101,8 @@ export function readList(pages, key = 'rows') {
   const rows = known.flatMap(p => listOf(p.data[key]));
   const count = [paging.total_count, people, total].find(isNum) ?? null;
   const got = listOf(known.at(-1)?.data[key]).length;
-  const cut = paging.has_more ?? (count === null ? got >= PAGE : got > 0 && count > rows.length);
-  return { rows, count, cut: cut === true, known: holds(pages, key) };
+  const told = paging.has_more ?? (count === null ? null : got > 0 && count > rows.length);
+  return { rows, count, cut: told === null ? got >= PAGE && 'maybe' : told === true, known: holds(pages, key) };
 }
 
 /** An estimate of AI Attribution, from catalogue prices: a model without a price makes it a part. */
@@ -124,15 +124,8 @@ const thisYear = y => (y === new Date().getFullYear() ? '' : ` ${y}`);
 /** “18 Dec”, with the year when it isn't this one. */
 export const dayName = day => (isDay(day) ? `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}${thisYear(Number(day.slice(0, 4)))}` : '');
 const moment = v => { const d = new Date(typeof v === 'string' || typeof v === 'number' ? v : NaN); return Number.isNaN(d.getTime()) ? null : d; };
-/** “15:58”, on this Mac's clock. */
-export const clock = v => { const d = moment(v); return d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
 /** The day of a moment, on this Mac's clock. */
 export const dayAt = v => { const d = moment(v); return d ? `${d.getDate()} ${MONTHS[d.getMonth()]}${thisYear(d.getFullYear())}` : ''; };
 export const when = v => (moment(v) ? `${dayAt(v)}, ${clock(v)}` : '');
-/** “42 min”, “1 h 5 min”, “20 s”. */
-export function lasted(ms) {
-  if (!isNum(ms) || ms < 0) return '';
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
-  const min = Math.round(ms / 60_000);
-  return min < 60 ? `${min} min` : `${num(Math.floor(min / 60))} h${min % 60 ? ` ${min % 60} min` : ''}`;
-}
+/** A duration CodeMie gives in milliseconds; '' for none. */
+export const lasted = ms => (isNum(ms) && ms >= 0 ? took(ms / 1000) : '');

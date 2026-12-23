@@ -43,7 +43,7 @@ const row = i => `<div>${mark(i.kind === 'assistant' ? 'chat' : 'skill', 's')}<d
 /** The tab “On this Mac”. */
 export function installedTab() {
   const { items, state, fault } = S.skills.installed;
-  const signedOut = ['out', 'expired'].includes(S.account.state) ? note('warn', 'lock', `<b>You are not signed in.</b> Sign in to see which skills have an update. ${signInButton('sm')}`) : '';
+  const signedOut = ['out', 'expired'].includes(S.account.state) ? note('warn', 'lock', `<b>${S.account.state === 'expired' ? 'Your CodeMie sign-in has ended.</b> Sign in again' : 'You are not signed in.</b> Sign in'} to see which skills have an update. ${signInButton('sm')}`) : '';
   if (!items) return state === 'error' ? trouble(fault) : waiting('Looking at the skills on this Mac…');
   if (!items.length) return signedOut + blank('download', 'Nothing installed yet', 'Skills you install from CodeMie are listed here with the place they went to.', btn('Browse skills', 'tab', { cls: 'primary', data: { page: 'skills', id: 'project' } }));
   return `${signedOut}${note('info', 'info', 'These are the skills Connect put on this Mac. Skills you made yourself, or added another way, are not listed and never touched.')}

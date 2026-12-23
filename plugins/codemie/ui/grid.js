@@ -20,12 +20,12 @@ export const rewind = (...ids) => { for (const [id, l] of S.analytics.lists) if 
 export const pagesOf = (id, report, args) => Array.from({ length: listState(id).pages }, (_, page) => [report, { ...args, ...(page ? { page } : {}) }]);
 
 /** How much of the list is on screen, and the way to the rest. `answers`: its pages; `single`: the
- *  report has no more than the one. */
+ *  report has no more than the one; `cut` is 'maybe' when nobody said whether there are more rows. */
 function foot(id, { shown, found, loaded, cut, count, size, answers, sorts, single }) {
   const next = answers.at(-1);
   const waits = answers.length > 1 && next.state !== 'done';
   if (found <= size && !cut) return '';
-  const whole = !cut ? `${shown} of ${found}` : !found && loaded ? `None of the first ${loaded}` : found < loaded ? `${shown} of ${found} found` : shown < loaded ? `${shown} of the first ${loaded}` : count ? `${shown} of about ${count}` : `${shown}, and there are more`;
+  const whole = !cut ? `${shown} of ${found}` : !found && loaded ? `None of the first ${loaded}` : found < loaded ? `${shown} of ${found} found` : shown < loaded ? `${shown} of the first ${loaded}` : count ? `${shown} of about ${count}` : `${shown}, and there ${cut === 'maybe' ? 'may be' : 'are'} more`;
   const failed = answers.length > 1 && next.fault && !next.at;
   const button = shown < found || (cut && !single) ? btn(waits ? 'Loading…' : failed ? 'Try again' : 'Show more', failed ? 'an-again' : 'an-more', { cls: 'sm', data: { w: id, from: shown, found }, disabled: waits }) : '';
   return `<div class="an-foot"><span>${whole}${cut && sorts ? '. Sorting and search cover the loaded rows only' : ''}${failed ? `. ${esc(next.fault.title)}` : ''}</span>${button}</div>`;
@@ -56,7 +56,8 @@ export function ranking(id, { rows, cut = false, count = null, size = 8, answers
 
 const compare = (a, b) => (typeof a === 'string' && typeof b === 'string' ? a.localeCompare(b) : a - b);
 /** A table. `columns`: `{id, head, fig(row)}` for a figure, or `{id, head, text(row), html?(row)}`
- *  for words, sorted by `value(row)` when that isn't the text. Its heads sort unless `fixed` (the server did); `find` is its search box's label. */
+ *  for words, sorted by `value(row)` when that isn't the text. Its heads sort unless `fixed` (the
+ *  server did); `find` is its search box's label, such as “Find a person”. */
 export function grid(id, { label, columns, rows, sort, fixed = false, find, cut = false, count = null, size = 8, answers = [], empty = '' }) {
   const l = listState(id);
   const by = columns.find(c => c.id === (l.by ?? sort));
@@ -77,7 +78,7 @@ export function grid(id, { label, columns, rows, sort, fixed = false, find, cut 
     return `<th scope="col"${c.fig ? ' class="r"' : ''}${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${words}</th>`;
   };
   const cell = (c, r, i) => { const html = c.fig ? show(c.fig(r)) : c.html?.(r) ?? (esc(c.text(r)) || dash('Not reported')); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
-  return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}${list.length ? `<div class="tbl-wrap an-table"><table class="tbl" aria-label="${esc(label)}"><thead><tr>${columns.map(head).join('')}</tr></thead><tbody>${list.slice(0, shown).map(r => `<tr>${columns.map((c, i) => cell(c, r, i)).join('')}</tr>`).join('')}</tbody></table></div>` : q && rows.length ? '<p class="an-empty">Nothing by that name.</p>' : empty}
+  return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}${list.length ? `<div class="tbl-wrap an-table"><table class="tbl" aria-label="${esc(label)}"><thead><tr>${columns.map(head).join('')}</tr></thead><tbody>${list.slice(0, shown).map(r => `<tr>${columns.map((c, i) => cell(c, r, i)).join('')}</tr>`).join('')}</tbody></table></div>` : q && rows.length ? `<p class="an-empty">No ${esc(find.split(' ').at(-1))} matches.</p>` : empty}
     ${foot(id, { shown, found: list.length, loaded: rows.length, cut, count, size, answers, sorts: !fixed })}`;
 }
 on('an-sort', el => {

@@ -48,8 +48,8 @@ function plot({ label, kind, series, low, high, printed }, draw) {
   const place = v => (v - bottom) / (top - bottom) * 100;
   const write = AXIS[kind] ?? compact;
   const step = ticks[1] - ticks[0];
-  return `${series?.length > 1 ? `<ul class="an-legend">${series.map((s, i) => `<li><i class="t${i + 1}"></i>${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ul>` : ''}
-    <div class="an-plot${printed ? ' printed' : ''}">${printed ? '' : `<div class="an-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${at(place(v))}">${esc(write(v, step))}</span>`).join('')}</div>`}
+  return `${series?.length > 1 ? `<ul class="an-legend">${series.map((s, i) => `<li><i class="an-t${i + 1}"></i>${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ul>` : ''}
+    <div class="an-plot${printed ? ' an-printed' : ''}">${printed ? '' : `<div class="an-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${at(place(v))}">${esc(write(v, step))}</span>`).join('')}</div>`}
       <div class="an-area" role="group" aria-label="${esc(label)}" data-chart="">${ticks.filter(v => !printed || v === 0).map(v => `<span class="an-line${v === 0 ? ' zero' : ''}" style="bottom:${at(place(v))}"></span>`).join('')}${draw(place)}</div></div>`;
 }
 
@@ -67,9 +67,9 @@ export function columns({ label, kind, unit, series, data, printed }) {
       const [from, to] = [place(Math.min(base, base + f.value)), place(Math.max(base, base + f.value))];
       base += f.value;
       const under = f.value > 0 && n !== last;
-      return `<i class="an-seg t${n + 1}${under ? '' : f.value > 0 ? ' top' : ' low'}" style="bottom:${at(from)};height:${under ? `calc(${at(to - from)} - 2px)` : at(to - from)}"></i>`;
+      return `<i class="an-seg an-t${n + 1}${under ? '' : f.value > 0 ? ' top' : ' low'}" style="bottom:${at(from)};height:${under ? `calc(${at(to - from)} - 2px)` : at(to - from)}"></i>`;
     }).join('');
-    const values = d.parts.map((f, n) => [unitOf(f, unit), d.parts.length > 1 ? series[n].name : '', `t${n + 1}`]);
+    const values = d.parts.map((f, n) => [unitOf(f, unit), d.parts.length > 1 ? series[n].name : '', `an-t${n + 1}`]);
     if (d.parts.length > 1) values.push([say(addUp(d.parts)), 'Total']);
     // No figure at all isn't nothing: such a place is hatched.
     const gap = d.parts.every(f => f.value === null) ? '<i class="an-gap"></i>' : '';
@@ -82,7 +82,7 @@ export function line({ label, kind, data }) {
   const x = i => (i + 0.5) / data.length * 100;
   return plot({ label, kind, low: 0, high: Math.max(...data.map(d => d.fig.value ?? 0)) }, place => {
     const points = data.map((d, i) => (d.fig.value === null ? null : `${x(i).toFixed(2)} ${(100 - place(d.fig.value)).toFixed(2)}`)).filter(Boolean);
-    return `<svg class="an-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M${points.join('L')}" vector-effect="non-scaling-stroke"></path></svg>${data.map((d, i) => `<div class="an-col"${mark(i, d.tip, [[say(d.fig), '', 't1']])}>${d.fig.value === null ? '' : `<i class="an-dot" style="bottom:${at(place(d.fig.value))}"></i>`}${d.label ? `<span class="an-x">${esc(d.label)}</span>` : ''}</div>`).join('')}`;
+    return `<svg class="an-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M${points.join('L')}" vector-effect="non-scaling-stroke"></path></svg>${data.map((d, i) => `<div class="an-col"${mark(i, d.tip, [[say(d.fig), '', 'an-t1']])}>${d.fig.value === null ? '' : `<i class="an-dot" style="bottom:${at(place(d.fig.value))}"></i>`}${d.label ? `<span class="an-x">${esc(d.label)}</span>` : ''}</div>`).join('')}`;
   });
 }
 
@@ -91,11 +91,11 @@ export const hourName = h => `${String(h).padStart(2, '0')}:00–${String(h + 1)
 /** A week by hours, darker for more: `rows` are seven lists of 24 figures, `names` their days. */
 export function heat({ label, unit, names, rows }) {
   const most = Math.max(...rows.flat().map(f => f.value ?? 0));
-  const shade = f => (f.value === null ? 'none' : `s${f.value > 0 ? Math.ceil(f.value / most * 5) : 0}`);
+  const shade = f => (f.value === null ? 'none' : `an-s${f.value > 0 ? Math.ceil(f.value / most * 5) : 0}`);
   return `<div class="an-heat" role="group" aria-label="${esc(label)}" data-chart="24">
       ${rows.map((row, y) => `<span class="an-day" aria-hidden="true">${esc(names[y].slice(0, 3))}</span>${row.map((f, x) => `<div class="an-cell ${shade(f)}"${mark(y + x, `${names[y]}, ${hourName(x)}`, [[unitOf(f, unit), '']])}></div>`).join('')}`).join('')}
       <span></span>${HOURS.map(h => `<span class="an-hour" aria-hidden="true">${h % 3 ? '' : String(h).padStart(2, '0')}</span>`).join('')}</div>
-    <p class="an-scale" aria-hidden="true">Fewer${[0, 1, 2, 3, 4, 5].map(n => `<i class="an-cell s${n}"></i>`).join('')}More</p>`;
+    <p class="an-scale" aria-hidden="true">Fewer${[0, 1, 2, 3, 4, 5].map(n => `<i class="an-cell an-s${n}"></i>`).join('')}More</p>`;
 }
 
 /** What ran when: `spans` are `[{label, left, width, words, sub}]` in percent of the whole. */

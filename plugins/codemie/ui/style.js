@@ -3,8 +3,6 @@
 // are added with `ctx.ui.style` too.
 export const css = `
 .cmx{
-  /* Series of a chart, in the order they are used. */
-  --s1:var(--chart-1);--s2:var(--chart-2);--s3:var(--chart-3);--s4:var(--chart-4);--s5:var(--chart-6);--s6:var(--chart-5);
   --grid:color-mix(in srgb,var(--text) 9%,transparent);
   font-family:var(--font);font-size:13px;line-height:20px;letter-spacing:-.2px;color:var(--text);
 }
@@ -77,6 +75,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .pop-list{min-height:0;overflow:auto}
 .cmx .pop-title{padding:6px 10px 4px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-3)}
 .cmx .pop-none{padding:10px;color:var(--text-3)}
+.cmx .pop-foot{padding:8px 10px 6px;font-size:11.5px;line-height:16px;color:var(--text-3)}
 .cmx .menu-item{gap:9px;padding:5px 10px;font-size:12.5px;font-weight:400;letter-spacing:inherit}
 .cmx .menu-item .ic{width:15px;height:15px;color:var(--text-2)}
 .cmx .menu-item[aria-checked=true] .ic:last-child{color:var(--accent-ink)}

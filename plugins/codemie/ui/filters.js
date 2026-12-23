@@ -5,6 +5,7 @@
 import {
   btn, call, esc, guard, icon, item, link, on, openMenu, paintMenu, pick, S, search, SEPARATOR,
 } from './kit.js';
+import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
 import { rewind } from './grid.js';
 import { refresh, update } from './reports.js';
@@ -20,7 +21,6 @@ const CHOSEN_MOST = 200;
  *  somebody CodeMie gave no id for. */
 export const noFilter = () => ({ period: 'last_30_days', own: false, from: '', to: '', projects: [], people: [] });
 const F = () => S.analytics.filter;
-const seesAll = () => ['admin', 'auditor'].includes(S.account.role);
 export const seesOthers = () => seesAll() || S.account.role === 'project_admin';
 /** Sessions without a project: CodeMie keeps them from everybody else. */
 export const seesStray = seesAll;
@@ -66,7 +66,7 @@ export function widen(ai = false) {
   const at = f.own ? 1 : PERIODS.findIndex(p => p[0] === f.period);
   const next = f.own ? (daysChosen() < 30 ? PERIODS[2] : null) : PERIODS[at + 1];
   return (next ? btn(ai && next[2] > MOST ? `Show the last ${MOST} days` : `Show the ${next[1].toLowerCase()}`, 'an-longer', { data: { id: next[0] } }) : '')
-    + (f.projects.length || f.people.length ? btn('Clear all filters', 'an-clear') : '');
+    + (f.projects.length || f.people.length ? btn('Clear filters', 'an-clear') : '');
 }
 
 // ---------------------------------------------------------------- the row of filters
@@ -90,7 +90,7 @@ export function filterRow({ people = true } = {}) {
   const f = F();
   const set = f.own || f.period !== 'last_30_days' || f.projects.length || (people && f.people.length);
   return `<div class="filters an-filters" role="group" aria-label="Filters">${pick('an-period', 'Period', [...PERIODS.map(p => [p[0], p[1]]), ['own', 'Own dates']], f.own ? 'own' : f.period)}
-      ${f.own ? `${date('from', 'Start date, UTC')}<span class="faint">to</span>${date('to', 'End date, UTC')}` : ''}${chooser('projects')}${people && seesOthers() ? chooser('people') : ''}${set ? link('Clear all filters', 'an-clear') : ''}
+      ${f.own ? `${date('from', 'Start date, UTC')}<span class="faint">to</span>${date('to', 'End date, UTC')}` : ''}${chooser('projects')}${people && seesOthers() ? chooser('people') : ''}${set ? link('Clear filters', 'an-clear') : ''}
       <span class="grow"></span>${btn('Refresh', 'an-refresh', { ic: 'refresh', title: 'CodeMie’s answers are kept for five minutes. This asks again.' })}</div>
     ${people && SEES[S.account.role] ? `<p class="an-sees">${esc(SEES[S.account.role])}</p>` : ''}`;
 }
@@ -123,10 +123,8 @@ export function only(kind, one) {
 }
 
 // ---------------------------------------------------------------- the menus
-/** An admin's search for people starts here: an empty one can be the whole company. */
-const LETTERS = 2;
 /** The most a search answers. */
-const ANSWERS = { projects: 20, people: 50 };
+const ANSWERS = { projects: PROJECTS_MOST, people: 50 };
 /** What the open menu offers: `found` by the search `q`; `state`: looking, failed, off or ''. */
 const menu = { kind: 'projects', q: '', found: [], state: '', el: null, turn: guard(), timer: null };
 const same = (a, b) => a.id === b.id || (!!a.email && a.email === b.email);
@@ -138,16 +136,18 @@ const own = () => (S.account.projects ?? []).map(asProject);
 const looks = () => (seesAll() ? menu.q.trim().length >= LETTERS : menu.kind === 'people');
 /** The shortest period that holds the chosen days: the list of people takes no dates. */
 const covering = () => { const f = F(); return f.own ? (PERIODS.slice(1).find(p => addDays(today(), -p[2]) <= f.from) ?? PERIODS.at(-1))[0] : f.period; };
-/** Under the list: what it covers, and how to find who isn't in it. */
+/** What the list covers or lacks, and how to find who isn't in it. */
 function about(kind, q, listed) {
   const { state, found } = menu;
   if (state) return '';
   const people = kind === 'people';
-  if (seesAll() && !looks()) return people ? 'Type two letters or more to find people.' : 'Type two letters or more to find other projects.';
-  if (!listed && q) return `${people ? 'Nobody' : 'Nothing'} by that name${people && F().projects.length ? ' in the projects you chose' : ''}${people && !seesAll() ? ` ${named(covering())}` : ''}.`;
-  if (!listed) return people ? `Nobody was active ${named(covering())}.` : 'You are in no project.';
+  if (seesAll() && !looks()) return `Type two letters or more to find ${people ? 'people' : 'other projects'}.`;
+  const within = people && F().projects.length ? ' in the projects you chose' : '';
+  const lately = people && !seesAll() ? ` ${named(covering())}` : '';
+  if (!listed && q) return `No ${people ? 'person' : 'project'} matches${within}${lately}.`;
+  if (!listed) return people ? `Nobody was active${within}${lately}.` : 'You are in no project.';
   if (looks() && found.length >= ANSWERS[kind]) return `The first ${ANSWERS[kind]}. Type more of the name to find others.`;
-  return people && !seesAll() ? `Active ${named(covering())}.` : '';
+  return lately && `Active${within}${lately}.`;
 }
 
 function rows() {
@@ -161,12 +161,12 @@ function rows() {
   const all = [...picked.filter(fits)];
   for (const p of [...(kind === 'projects' ? own().filter(fits) : []), ...found]) if (usable(p) && !all.some(x => same(x, p))) all.push(p);
   const row = p => item(p.name || p.email || p.id, 'an-toggle', { many: true, on: picked.some(x => same(x, p)), data: { id: p.id }, note: p.email && p.email !== p.name ? p.email : '' });
-  const waits = state === 'looking' ? `<p class="pop-none">${kind === 'people' ? 'Looking for people…' : 'Looking for more projects…'}</p>` : '';
+  const waits = state === 'looking' ? `<p class="pop-none" role="status">${kind === 'people' ? 'Looking for people…' : 'Looking for more projects…'}</p>` : '';
   const failed = state === 'failed' ? `<p class="pop-none">${kind === 'people' ? 'People' : 'Other projects'} couldn’t be read. ${link('Try again', 'an-look-again')}</p>` : '';
   const off = state === 'off' ? '<p class="pop-none">This list is turned off in your company’s CodeMie.</p>' : '';
   const words = about(kind, q, all.length);
   return `${kind === 'people' || own().length > 7 || seesAll() ? search('an-look', KINDS[kind].find, menu.q) : ''}
-    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, 100).map(row).join('')}${words && `<p class="pop-none">${esc(words)}</p>`}${waits}${failed}${off}</div>`;
+    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, 100).map(row).join('')}${words && !all.length ? `<p class="pop-none" role="status">${esc(words)}</p>` : ''}${waits}${failed}${off}</div>${words && all.length ? `<p class="pop-foot">${esc(words)}</p>` : ''}`;
 }
 const paint = () => paintMenu(menu.el, rows());
 function look(delay) {

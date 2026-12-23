@@ -1,7 +1,7 @@
 // The list of chats beside the thread: search, pinned, folders and days, what a chat's ⋯ menu does,
 // and the marks of answers that are under way in other chats.
 import {
-  btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, isStill, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, isStill, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast, toNew,
 } from './kit.js';
 import { webItem } from './account.js';
 import { asFault, itemOf, nameOf, NEW } from './chat-state.js';
@@ -211,7 +211,7 @@ function paintRail() { paint('.cmx .rail', railHtml()); holdRow(); }
 // ---------------------------------------------------------------- what a click does
 on('new-chat', () => { S.chat.narrow = false; letGo(); go(`chat/${NEW}`); });
 on('chat', el => { S.chat.narrow = false; go(`chat/${el.dataset.id}`); });
-on('chats-more', nextPage);
+on('chats-more', () => { toNew('.cmx .rail [data-act=chat]'); return nextPage(); });
 on('chats-again', refreshChats);
 on('folder', el => { const { open } = S.chat.rail; if (!open.delete(el.dataset.name)) open.add(el.dataset.name); paintRail(); });
 function find() {
