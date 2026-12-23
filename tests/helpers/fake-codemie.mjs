@@ -166,7 +166,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   fake.host = async (op, args = {}) => {
     if (!OPS[op]?.host) {
       fake.problems.push(`${op} isn’t for the host half`);
-      throw failure('unsupported', `unsupported: ${op}`);
+      throw failure('permission', `permission: ${op}`);
     }
     try {
       return await fake.call(op, args);

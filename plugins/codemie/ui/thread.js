@@ -84,13 +84,13 @@ function question(one, turn, isLast) {
     + `${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
 /** How an answer that isn't whole ended, in words. */
-function ending(answer, isLast) {
+function ending(answer, canAsk) {
   if (answer.state === 'stopped') return '<p class="muted small">Stopped before it was done.</p>';
   if (answer.state === 'error') {
     const { detail, text } = answer.error ? new Fault(answer.error.code, answer.error.message) : { text: '' };
     // A reason that CodeMie or the model gave may come without its full stop.
     const why = (detail || text).trim().replace(/([^.!?…])$/, '$1.');
-    return note('warn', 'alert', `<b>The answer ended with an error.</b>${why ? ` ${esc(why)}` : ''}${isLast ? ` ${link('Answer again', 'answer-again')}` : ''}`);
+    return note('warn', 'alert', `<b>The answer ended with an error.</b>${why ? ` ${esc(why)}` : ''}${canAsk ? ` ${link('Answer again', 'answer-again')}` : ''}`);
   }
   return answer.state === 'done' && !answer.text && !answer.files.length ? '<p class="muted small">This answer has no text.</p>' : '';
 }
@@ -111,6 +111,8 @@ function answerHtml(one, turn, isLast) {
   const name = nameOf(answer.assistant) || 'Assistant';
   const d = { turn: turn.index, n };
   const variants = variantsHtml(one, turn);
+  // An answer to an older question can't be asked again: the turn's question is another one now.
+  const canAsk = isLast && askedOf(one, turn) === null;
   // One that only this page has can't be rated or saved by CodeMie.
   const isStored = numberOf(turn, n) !== null;
   const spent = [answer.seconds ? took(answer.seconds) : '', answer.costPending ? 'cost follows' : answer.cost === null ? '' : usd(answer.cost)].filter(Boolean).join(' · ');
@@ -119,10 +121,10 @@ function answerHtml(one, turn, isLast) {
     <div class="did">${did(one, turn, n)}</div>
     <div class="answer${answer.state === 'running' ? ' live' : ''}"><div class="md">${past.join('')}</div><div class="md now">${now}</div></div>
     <div class="asks">${asks(one, turn)}</div>
-    ${going ? '' : `${filesRow(answer.files)}${ending(answer, isLast)}`}
+    ${going ? '' : `${filesRow(answer.files)}${ending(answer, canAsk)}`}
     ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}`
       + `${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}`
-      + `${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}`
+      + `${canAsk && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}`
       + `${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}`
         + `${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}`
         + `${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}`

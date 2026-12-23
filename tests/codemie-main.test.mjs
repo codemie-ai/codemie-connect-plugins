@@ -325,6 +325,11 @@ test('Today: signed out, ended, offline, and no budget', async t => {
   const codemie = fakeCodemie(t);
   for (const op of ['analytics.get', 'chat.list', 'account.get']) codemie.fail(op, 'offline');
   assert.match((await drawn(await load(t, { codemie }))).empty, /Can’t reach CodeMie/);
+  // Without a network Connect still says who was signed in last.
+  const known = fakeCodemie(t);
+  for (const op of ['analytics.get', 'chat.list']) known.fail(op, 'offline');
+  const cut = await drawn(await load(t, { codemie: known }));
+  assert.deepEqual([cut.items.length, cut.empty], [0, 'Can’t reach CodeMie. Check your network or VPN.']);
   const plain = fakeCodemie(t);
   plain.fail('analytics.get', 'unavailable');
   plain.data.chats[0].name = null;

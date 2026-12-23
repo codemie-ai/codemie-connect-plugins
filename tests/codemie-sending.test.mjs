@@ -282,6 +282,75 @@ test('a meeting’s notes leave the computer with the message; when they can’t
   assert.deepEqual(chips(frame), []);
   await endAll(fake);
 });
+test('what is taken out while others go up stays here: notes, a file, and the one that is on its way', async t => {
+  const notes = ({ name }) => ({ title: name, text: `What ${name} was about.` });
+  const begun = async () => {
+    const { fake, frame } = await open(t, 'new', { commands: { notes } });
+    for (const name of ['Planning', 'Salaries']) await frame.slots['call.menu'][0].run({ call: { name, title: name, notes: true } });
+    await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+    assert.deepEqual(chips(frame).map(c => c[0]).sort(), ['kept', 'kept', 'ready']);
+    await frame.write('What did we decide?');
+    const held = fake.hold('files.paste');
+    await frame.key('Enter');
+    const out = async name => { const f = frame.doc.querySelectorAll('.composer .files .file').find(x => x.textContent.includes(name)); f.querySelector('[data-act=drop-file]').click(); await settle(); };
+    return { fake, frame, held, out };
+  };
+  const names = fake => [fake.asked('files.paste').map(f => f.name), sent(fake).map(m => m.files.length)];
+  const shown = frame => frame.doc.querySelectorAll('.msg.user .file').map(f => f.textContent.trim());
+  // Notes that wait for their turn, and a file that was uploaded before.
+  const one = await begun();
+  await one.out('Salaries');
+  await one.out('h-1');
+  one.held.release();
+  await settle();
+  assert.deepEqual(names(one.fake), [['Planning.md'], [1]]);
+  assert.match(shown(one.frame).join(), /^Planning\.md[^,]*$/);
+  await endAll(one.fake);
+  // What is going up can't be called back, but the message goes without it, also when it was refused.
+  const two = await begun();
+  two.fake.refused.set('Planning.md', 'CodeMie takes no Markdown');
+  await two.out('Planning');
+  two.held.release();
+  await settle();
+  assert.deepEqual(names(two.fake), [['Planning.md', 'Salaries.md'], [2]]);
+  await endAll(two.fake);
+  // The message is refused: only what it had comes back, and goes with it the next time.
+  const three = await begun();
+  await three.out('Salaries');
+  three.fake.fail('chat.send', 'offline');
+  const late = three.fake.hold('chat.send');
+  three.held.release();
+  await settle();
+  await three.out('h-1');
+  late.release();
+  await settle();
+  assert.deepEqual(chips(three.frame).map(c => c[1].split('.')[0]).sort(), ['Planning', 'h-1']);
+  three.fake.heal('chat.send');
+  await three.frame.key('Enter');
+  assert.deepEqual(names(three.fake), [['Planning.md'], [2, 2]]);
+  await endAll(three.fake);
+  // The upload fails: what was taken out doesn't come back either.
+  const four = await begun();
+  four.fake.fail('files.paste', 'offline');
+  await four.out('Salaries');
+  four.held.release();
+  await settle();
+  assert.match(hint(four.frame), /^Not sent\./);
+  assert.deepEqual(chips(four.frame).map(c => c[1].split('.')[0]).sort(), ['Planning', 'h-1']);
+});
+test('the file a message wasn’t sent for is taken out: nothing is said of it any more', async t => {
+  const { fake, frame } = await open(t, 'new');
+  await notesFor(frame);
+  fake.refused.set('Planning.md', 'CodeMie takes no Markdown');
+  await frame.write('What did we decide?');
+  await frame.key('Enter');
+  assert.match(hint(frame), /^Not sent\. CodeMie takes no Markdown\./);
+  await frame.click('drop-file');
+  assert.match(hint(frame), /^Return sends/);
+  await frame.key('Enter');
+  assert.deepEqual(sent(fake).map(m => [m.text, m.files.length]), [['What did we decide?', 0]]);
+  await endAll(fake);
+});
 test('CodeMie doesn’t take a meeting’s notes: the message stays, and the file says why', async t => {
   const { fake, frame } = await open(t, 'new');
   await notesFor(frame);

@@ -5,7 +5,7 @@ import { ready } from './account.js';
 import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
-import { announce, paintAnswer, paintSides, toEnd } from './live.js';
+import { announce, holdSight, paintAnswer, paintSides, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
@@ -189,6 +189,8 @@ const listener = one => ({
     redraw();
   },
   ended(live) {
+    // Its steps fold above what the reader may be at.
+    holdSight();
     put(one);
     const { state, error } = live;
     const stored = live.turn && tidy(live.turn);

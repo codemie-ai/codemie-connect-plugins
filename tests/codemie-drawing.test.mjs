@@ -193,3 +193,50 @@ test('scrolled up while an answer runs: a button leads to its end, as long as th
   assert.ok(!isThere(), 'the answer is all there');
   frame.html();
 });
+/** An answer with six steps is being written, and the reader is up in it. A row of steps is 40 high; under
+ *  the steps, each paragraph is 100 high. */
+async function reading(t) {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  for (let i = 0; i < 6; i += 1) fake.step(stream, step(`s-${i}`, { name: i % 2 ? 'send_mail' : 'read_file' }));
+  for (const words of ['Colder.', '\n\nMuch colder.\n\n', 'And colder.']) { fake.write(stream, words); await settle(); }
+  const el = frame.doc.querySelector('.msgs');
+  const said = frame.doc.querySelectorAll('.msg.bot').at(-1);
+  const all = selector => said.querySelectorAll(selector);
+  /** From the top of the first row or paragraph in `node` to the end of its last one. */
+  const place = node => {
+    const [rows, texts] = [all('.step-row'), all('.answer p')];
+    const parts = [...rows.map((x, i) => [x, 300 + i * 40, 40]), ...texts.map((x, i) => [x, 300 + rows.length * 40 + i * 100, 100])].filter(([x]) => node.contains(x));
+    return parts.length && said.contains(node) ? [parts[0][1], parts.at(-1)[1] + parts.at(-1)[2]] : [el.scrollTop, el.scrollTop];
+  };
+  t.mock.method(Object.getPrototypeOf(el), 'getBoundingClientRect', function rect() {
+    const [top, bottom] = place(this);
+    return { top: top - el.scrollTop, bottom: bottom - el.scrollTop };
+  });
+  Object.assign(el, { scrollHeight: 2000, clientHeight: 300 });
+  const scroll = top => { el.scrollTop = top; frame.doc.fire('scroll', el); };
+  scroll(1700);
+  assert.equal(all('.step-row').length, 6);
+  return { el, all, scroll, end: async () => { fake.end(stream); await settle(); assert.equal(all('.step-row').length, 1); } };
+}
+test('an answer ends while the reader is up in it: its steps fold, and what they read stays where it is', async t => {
+  const { el, all, scroll, end } = await reading(t);
+  assert.deepEqual([all('.answer p').length, all('.answer .now p').length], [3, 2]);
+  // 50 of the first paragraph is out of sight.
+  scroll(590);
+  await end();
+  assert.equal(el.scrollTop, 390);
+});
+test('the same in what is still being written: it is drawn anew among the finished blocks', async t => {
+  const { el, all, scroll, end } = await reading(t);
+  scroll(790);
+  await end();
+  assert.equal(all('.answer .now p').length, 0);
+  assert.equal(el.scrollTop, 590);
+});
+test('an answer ends while the reader is at its steps: they fold, and the thread doesn’t jump', async t => {
+  const { el, scroll, end } = await reading(t);
+  scroll(470);
+  await end();
+  assert.equal(el.scrollTop, 470);
+});

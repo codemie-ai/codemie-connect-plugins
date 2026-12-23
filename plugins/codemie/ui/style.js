@@ -190,6 +190,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx :is(.cut,.bubble,.card-title>span,.card-about,.prose,.long,.starter>span,.chip>span,.mi-text>span,.link.name,.detail-head h1),
 .cmx .md :is(p,li,h3,h4,h5,h6){unicode-bidi:plaintext;text-align:start}
 .cmx .md :is(th,td){text-align:start}
+/* Commands, paths and addresses read from the left wherever they stand. */
+.cmx .md :is(.code,code,.file,.remote){direction:ltr;unicode-bidi:isolate}
 .cmx .welcome :is(h2,p){unicode-bidi:plaintext}
 .cmx .tab-panel{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
 

@@ -71,3 +71,8 @@ test('a list and a table in an answer stand on the side their words begin', () =
   assert.match(md('| 1 | שעה | tide |\n|---|---|---|\n| 2 | 14:20 | low |'), /<table class="tbl" dir="rtl">/, 'the first column is where reading begins');
   assert.match(md('| time | גובה |\n|---|---|\n| שעה | 3 |'), /<table class="tbl"><thead>/);
 });
+test('code, a file and a picture’s address read from the left, also among words that run from the right', async t => {
+  const { frame } = await open(t);
+  const css = frame.styles.join('\n');
+  assert.match(css, /\.cmx \.md :is\(\.code,code,\.file,\.remote\)\{direction:ltr;unicode-bidi:isolate\}/);
+});

@@ -570,6 +570,29 @@ test('an answer stands under the question it was given to, also when that was ch
   await frame.show('chat', 'ch-1');
   assert.equal(asks(), 'How did autumn go?');
 });
+test('the answer to an older question is on screen: “Answer again” isn’t offered, and Up changes the newest question', async t => {
+  // The first answer failed: its note offers the same.
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { Object.assign(f.data.chats[0].turns[0].answers[0], { state: 'error', error: { code: 'failed', message: 'Too many words' } }); } });
+  assert.equal(frame.doc.querySelectorAll('[data-act=answer-again]').length, 2);
+  await frame.click('edit-question');
+  await frame.write('How did winter go?');
+  await frame.key('Enter');
+  await endAll(fake);
+  const asks = () => frame.doc.querySelector('.msg.user .bubble').textContent;
+  assert.ok(frame.doc.querySelector('[data-act=answer-again]'));
+  await frame.click('variant', { to: 0 });
+  assert.equal(asks(), 'How did autumn go?');
+  assert.ok(!frame.doc.querySelector('[data-act=answer-again]'), 'it would ask the other one');
+  boxOf(frame).focus();
+  await frame.key('ArrowUp');
+  assert.deepEqual([asks(), boxOf(frame).value], ['How did winter go?', 'How did winter go?']);
+  await frame.key('Escape');
+  // Another answer to the same question: both ask that one.
+  await frame.click('answer-again');
+  await endAll(fake);
+  await frame.click('variant', { to: 1 });
+  assert.ok(frame.doc.querySelector('[data-act=answer-again]'));
+});
 test('a cost that comes later is announced, and found once the chat’s totals are read', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { Object.assign(f.data.chats[0].turns[0].answers[0], { cost: null, costPending: true }); } });
   assert.match(words(thread(frame)), /5 s · cost follows/);

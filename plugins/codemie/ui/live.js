@@ -93,7 +93,8 @@ export function keepsToEnd(was, is, stick) {
 let stick = true;
 let last = { top: 0, height: 0, view: 0 };
 /** What the reader's place is found by after the next drawing: `{top, height}` from before older turns
- *  come in above, or `{first, at}`, the first thing in sight and where it was. */
+ *  come in above, or `{first, at, text, n, from}`: the first thing in sight and where it was; if it is
+ *  in an answer's text, also that, the number of its block there, and where the block began. */
 let held = null;
 const thread = () => document.querySelector('.cmx .msgs');
 const measure = el => ({ top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight });
@@ -111,6 +112,8 @@ export function putAbove(html) {
   document.querySelector('.cmx .turns')?.insertAdjacentHTML('afterbegin', html);
 }
 const topOf = el => el.getBoundingClientRect().top;
+/** The blocks of an answer's text, the finished ones and the ones still being written. */
+const blocksOf = text => [...text?.children ?? []].flatMap(md => [...md.children]);
 /** The messages are about to get another width: what the reader sees first stays where it is. */
 export function holdSight() {
   const el = thread();
@@ -123,15 +126,22 @@ export function holdSight() {
     if (!next) break;
     first = next;
   }
-  if (first) held = { first, at: topOf(first) - top };
+  if (!first) return;
+  const text = first.closest('.answer');
+  const n = blocksOf(text).findIndex(b => b.contains(first));
+  held = { first, at: topOf(first) - top, text, n, from: n < 0 ? 0 : topOf(blocksOf(text)[n]) - top };
 }
 /** After something was drawn: at the end, or where the reader was. */
 export function stay() {
   const el = thread();
   if (!el) return;
-  if (held?.first) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
-  else if (held) el.scrollTop = held.top + el.scrollHeight - held.height;
-  else if (stick) el.scrollTop = el.scrollHeight;
+  // What was at the top of the view may be gone: a step that folded; or a block that was still being
+  // written, which is drawn anew among the finished ones when the answer ends.
+  const block = held?.text?.isConnected && blocksOf(held.text)[held.n];
+  if (held?.first?.isConnected) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
+  else if (block) el.scrollTop += topOf(block) - topOf(el) - held.from;
+  else if (held?.height) el.scrollTop = held.top + el.scrollHeight - held.height;
+  else if (!held && stick) el.scrollTop = el.scrollHeight;
   held = null;
   last = measure(el);
   lookBelow();

@@ -60,11 +60,12 @@ export async function sendDraft() {
       const before = edit?.before ?? { text: '', files: [], to: null };
       Object.assign(d, { edit: null, text: edit ? joined(before.text, rest) : rest, files: [...before.files, ...more], to: d.to ?? before.to });
     },
-    back() {
+    back(gone) {
       // It is in the box again, whatever was typed over it or taken out meanwhile.
       const [was, now] = [text.trim(), d.text.trim()];
       if (!now.startsWith(was)) d.text = was.startsWith(now) ? text : joined(text, d.text);
-      d.files = [...files.filter(f => !d.files.includes(f)), ...d.files];
+      for (const f of gone) f.isOut = false;
+      d.files = [...gone.filter(f => !d.files.includes(f)), ...d.files];
     },
   });
 }
@@ -110,7 +111,7 @@ function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted }) {
   tell(`Your message to ${name} wasn’t sent.${why} ${where}`);
 }
 /** `again`: the turn that is asked anew; `text` null: with the question it has. `back` puts a message
- *  that wasn't taken into its box again; null when it never was in one. */
+ *  that wasn't taken into its box again, with the files it had when it went; null when it never was in one. */
 async function deliver({ assistant, text, files, again, taken, back }) {
   const s = S.chat;
   const { one } = s;
@@ -129,7 +130,12 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   redraw();
   let got;
   try {
-    await bringUp(files ?? []);
+    try {
+      await bringUp(files ?? []);
+    } finally {
+      // What was taken out before the message goes stays out.
+      files = files?.filter(f => !f.isOut);
+    }
     // Another account signed in meanwhile: this message isn't its own.
     if (S.chat !== s) return;
     got = await call('chat.send', { ...args, ...(text === null ? {} : { files: files.map(f => f.file) }) });
@@ -139,7 +145,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
     d.sending = null;
     // Nothing was in a box, and the chat that should have had the answer is gone.
     if (isDeleted && !back) return;
-    back?.();
+    back?.(files);
     if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = fault;
     if (isDeleted) startAnew(unit, assistant.id, one.asks); else if (one) dropEdit(one);
     if (!one) {
@@ -231,6 +237,8 @@ export function editLast(one) {
   const d = draftOf(one?.id);
   if (!last?.user || isGoing(one) || d.sending !== null) return false;
   const before = d.edit?.before ?? { text: d.text, files: d.files, to: d.to };
+  // An older answer on screen may stand under an older question.
+  S.chat.variants.delete(`${one.id}:${last.index}`);
   // As a text field has it, so that a change can be told.
   const text = String(last.user.text ?? '').replace(/\r\n?/g, '\n');
   const files = (last.user.files ?? []).map(f => ({ ...f, key: f.file, state: 'ready' }));
