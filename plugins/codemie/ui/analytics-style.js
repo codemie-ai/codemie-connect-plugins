@@ -100,7 +100,9 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-seg{position:absolute;left:50%;width:min(24px,calc(100% - 2px));min-height:1px;transform:translateX(-50%);background:var(--c)}
 .cmx .an-seg.top{min-height:2px;border-radius:4px 4px 0 0}
 .cmx .an-seg.low{border-radius:0 0 4px 4px}
-.cmx .an-gap{position:absolute;inset:0 1px;background:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 6px)}
+.cmx .an-legend small{font-size:11.5px;color:var(--text-3)}
+.cmx .an-gap{position:absolute;inset:0 1px}
+.cmx :is(.an-gap,.an-cell.none){background:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 6px)}
 .cmx .an-x{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:11px;line-height:14px;white-space:nowrap;color:var(--text-3);pointer-events:none}
 .cmx .printed .an-col b{position:absolute;left:0;right:0;margin-bottom:3px;font-size:12px;line-height:16px;font-weight:500;text-align:center}
 .cmx .an-path{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}

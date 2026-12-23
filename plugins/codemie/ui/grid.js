@@ -2,7 +2,7 @@
 // so sorting and searching happen here over what is loaded, and the foot says how much that is.
 // Where the server can search or sort by itself (AI Attribution), the page asks it instead.
 import { atEnd, btn, data, esc, on, redraw, S, search } from './kit.js';
-import { show } from './figures.js';
+import { dash, show } from './figures.js';
 import { bars } from './charts.js';
 import { update } from './reports.js';
 
@@ -19,17 +19,27 @@ export const rewind = (...ids) => { for (const [id, l] of S.analytics.lists) if 
 /** The report once for each page of it that is open. */
 export const pagesOf = (id, report, args) => Array.from({ length: listState(id).pages }, (_, page) => [report, { ...args, ...(page ? { page } : {}) }]);
 
-/** How much of the list is on screen, and the way to the rest. `answers`: its pages. */
-function foot(id, { shown, found, loaded, cut, count, size, answers, sorts }) {
+/** How much of the list is on screen, and the way to the rest. `answers`: its pages; `single`: the
+ *  report has no more than the one. */
+function foot(id, { shown, found, loaded, cut, count, size, answers, sorts, single }) {
   const next = answers.at(-1);
   const waits = answers.length > 1 && next.state !== 'done';
   if (found <= size && !cut) return '';
-  const whole = !cut ? `${shown} of ${found}` : found < loaded ? `${shown} of ${found} found` : shown < loaded ? `${shown} of the first ${loaded}` : count ? `${shown} of about ${count}` : `${shown}, and there are more`;
+  const whole = !cut ? `${shown} of ${found}` : !found && loaded ? `None of the first ${loaded}` : found < loaded ? `${shown} of ${found} found` : shown < loaded ? `${shown} of the first ${loaded}` : count ? `${shown} of about ${count}` : `${shown}, and there are more`;
   const failed = answers.length > 1 && next.fault && !next.at;
-  const button = shown < found || cut ? btn(waits ? 'Loading…' : failed ? 'Try again' : 'Show more', failed ? 'an-again' : 'an-more', { cls: 'sm', data: { w: id, from: shown, found }, disabled: waits }) : '';
+  const button = shown < found || (cut && !single) ? btn(waits ? 'Loading…' : failed ? 'Try again' : 'Show more', failed ? 'an-again' : 'an-more', { cls: 'sm', data: { w: id, from: shown, found }, disabled: waits }) : '';
   return `<div class="an-foot"><span>${whole}${cut && sorts ? '. Sorting and search cover the loaded rows only' : ''}${failed ? `. ${esc(next.fault.title)}` : ''}</span>${button}</div>`;
 }
+/** The list whose “Show more” had the keyboard: that button goes with the last rows, and the part
+ *  takes its place. Called after each redraw. */
+let pressed = null;
+export function afterMore(main) {
+  if (!pressed || main.querySelector(`[data-w=${pressed}] .an-foot button`)) return;
+  if (document.activeElement === document.body) main.querySelector(`.an-part[data-w=${pressed}]`)?.focus({ preventScroll: true });
+  pressed = null;
+}
 on('an-more', el => {
+  pressed = el.dataset.w;
   const l = listState(el.dataset.w);
   const [from, found] = [Number(el.dataset.from), Number(el.dataset.found)];
   if (from < found) { l.shown = Math.min(from + MORE, found); redraw(); return; }
@@ -38,10 +48,10 @@ on('an-more', el => {
 });
 
 /** Ranked bars, the first `size` of them: `rows` as `bars()` takes them. */
-export function ranking(id, { rows, cut = false, count = null, size = 8, answers = [] }) {
+export function ranking(id, { rows, cut = false, count = null, size = 8, answers = [], single = false }) {
   const l = listState(id);
   const shown = Math.min(Math.max(l.shown, size), rows.length);
-  return bars(rows.slice(0, shown)) + foot(id, { shown, found: rows.length, loaded: rows.length, cut, count, size, answers });
+  return bars(rows.slice(0, shown)) + foot(id, { shown, found: rows.length, loaded: rows.length, cut, count, size, answers, single });
 }
 
 const compare = (a, b) => (typeof a === 'string' && typeof b === 'string' ? a.localeCompare(b) : a - b);
@@ -66,7 +76,7 @@ export function grid(id, { label, columns, rows, sort, fixed = false, find, cut 
     const words = fixed ? esc(c.head) : `<button type="button" class="an-sort" data-act="an-sort"${data({ w: id, id: c.id, down: (on ? !down : c.fig) ? '' : null })}>${esc(c.head)}${on ? `<span aria-hidden="true"> ${down ? '↓' : '↑'}</span>` : ''}</button>`;
     return `<th scope="col"${c.fig ? ' class="r"' : ''}${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${words}</th>`;
   };
-  const cell = (c, r, i) => { const html = c.fig ? show(c.fig(r)) : c.html?.(r) ?? esc(c.text(r)); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
+  const cell = (c, r, i) => { const html = c.fig ? show(c.fig(r)) : c.html?.(r) ?? (esc(c.text(r)) || dash('Not reported')); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
   return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}${list.length ? `<div class="tbl-wrap an-table"><table class="tbl" aria-label="${esc(label)}"><thead><tr>${columns.map(head).join('')}</tr></thead><tbody>${list.slice(0, shown).map(r => `<tr>${columns.map((c, i) => cell(c, r, i)).join('')}</tr>`).join('')}</tbody></table></div>` : q && rows.length ? '<p class="an-empty">Nothing by that name.</p>' : empty}
     ${foot(id, { shown, found: list.length, loaded: rows.length, cut, count, size, answers, sorts: !fixed })}`;
 }
@@ -94,5 +104,5 @@ on('an-find', el => {
   redraw();
 });
 /** The page left the screen, or the plugin ends. */
-export const stopTyping = () => clearTimeout(typing);
+export const stopTyping = () => { clearTimeout(typing); pressed = null; };
 export const startGrids = () => atEnd(stopTyping);

@@ -32,7 +32,8 @@ export function steps(low, high, whole = false) {
   return list;
 }
 const AXIS = {
-  money: (n, small) => `$${small ? n.toFixed(2) : compact(n)}`,
+  // Cents, and as many places more as it takes to tell one step from the next.
+  money: (n, step) => `$${step < 1 ? n.toFixed(Math.max(2, Math.ceil(-Math.log10(step) - 1e-9))) : compact(n)}`,
   lines: n => (n > 0 ? `+${compact(n)}` : n < 0 ? `−${compact(-n)}` : '0'),
 };
 /** A mark's label for a screen reader, and its tooltip: a title, then a value, its name and its
@@ -46,15 +47,15 @@ function plot({ label, kind, series, low, high, printed }, draw) {
   const [bottom, top] = [ticks[0], ticks.at(-1)];
   const place = v => (v - bottom) / (top - bottom) * 100;
   const write = AXIS[kind] ?? compact;
-  const small = ticks[1] - ticks[0] < 1;
-  return `${series?.length > 1 ? `<ul class="an-legend">${series.map((s, i) => `<li><i class="t${i + 1}"></i>${esc(s.name)}</li>`).join('')}</ul>` : ''}
-    <div class="an-plot${printed ? ' printed' : ''}">${printed ? '' : `<div class="an-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${at(place(v))}">${esc(write(v, small))}</span>`).join('')}</div>`}
+  const step = ticks[1] - ticks[0];
+  return `${series?.length > 1 ? `<ul class="an-legend">${series.map((s, i) => `<li><i class="t${i + 1}"></i>${esc(s.name)}${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ul>` : ''}
+    <div class="an-plot${printed ? ' printed' : ''}">${printed ? '' : `<div class="an-y" aria-hidden="true">${ticks.map(v => `<span style="bottom:${at(place(v))}">${esc(write(v, step))}</span>`).join('')}</div>`}
       <div class="an-area" role="group" aria-label="${esc(label)}" data-chart="">${ticks.filter(v => !printed || v === 0).map(v => `<span class="an-line${v === 0 ? ' zero' : ''}" style="bottom:${at(place(v))}"></span>`).join('')}${draw(place)}</div></div>`;
 }
 
 /** Columns over time or over ordered groups. `data`: `[{label, tip, parts: [figure per series]}]`,
  *  where `label` is what stands under the axis, if anything. `printed` writes each value above its
- *  column instead of an axis. */
+ *  column instead of an axis. `series`: `[{name, note}]`, a note stands beside the name in the legend. */
 export function columns({ label, kind, unit, series, data, printed }) {
   const sums = data.map(d => d.parts.reduce((s, f) => { if (f.value > 0) s.up += f.value; else s.down += f.value ?? 0; return s; }, { up: 0, down: 0 }));
   const [low, high] = [Math.min(...sums.map(s => s.down)), Math.max(...sums.map(s => s.up))];
@@ -90,9 +91,9 @@ export const hourName = h => `${String(h).padStart(2, '0')}:00–${String(h + 1)
 /** A week by hours, darker for more: `rows` are seven lists of 24 figures, `names` their days. */
 export function heat({ label, unit, names, rows }) {
   const most = Math.max(...rows.flat().map(f => f.value ?? 0));
-  const shade = f => (f.value > 0 ? Math.ceil(f.value / most * 5) : 0);
+  const shade = f => (f.value === null ? 'none' : `s${f.value > 0 ? Math.ceil(f.value / most * 5) : 0}`);
   return `<div class="an-heat" role="group" aria-label="${esc(label)}" data-chart="24">
-      ${rows.map((row, y) => `<span class="an-day" aria-hidden="true">${esc(names[y].slice(0, 3))}</span>${row.map((f, x) => `<div class="an-cell s${shade(f)}"${mark(y + x, `${names[y]}, ${hourName(x)}`, [[unitOf(f, unit), '']])}></div>`).join('')}`).join('')}
+      ${rows.map((row, y) => `<span class="an-day" aria-hidden="true">${esc(names[y].slice(0, 3))}</span>${row.map((f, x) => `<div class="an-cell ${shade(f)}"${mark(y + x, `${names[y]}, ${hourName(x)}`, [[unitOf(f, unit), '']])}></div>`).join('')}`).join('')}
       <span></span>${HOURS.map(h => `<span class="an-hour" aria-hidden="true">${h % 3 ? '' : String(h).padStart(2, '0')}</span>`).join('')}</div>
     <p class="an-scale" aria-hidden="true">Fewer${[0, 1, 2, 3, 4, 5].map(n => `<i class="an-cell s${n}"></i>`).join('')}More</p>`;
 }

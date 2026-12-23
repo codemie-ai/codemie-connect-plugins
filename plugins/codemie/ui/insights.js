@@ -1,15 +1,29 @@
 // Analytics → Insights: the budgets, what CodeMie costs, and what the money goes on.
 import { count as counted, esc, icon, link, on, S } from './kit.js';
 import { projectTitle } from './account.js';
-import { addUp, clock, dash, dayAt, dayName, fig, listOf, metric, readTable, say, share, show } from './figures.js';
+import { addUp, clock, dash, dayAt, dayName, fig, isPart, isZero, listOf, metric, readTable, say, share, show, today } from './figures.js';
 import { columns, tiles, twin } from './charts.js';
-import { during, filters, only, seesOthers } from './filters.js';
+import { during, filters, narrowed, only, seesOthers } from './filters.js';
 import { grid, pagesOf, ranking, rewind } from './grid.js';
 import { update } from './reports.js';
 
-export const nothing = ai => `<p class="an-empty">Nothing ${esc(during(ai))}.</p>`;
+/** A sentence in place of a chart or a list. */
+export const words = text => `<p class="an-empty">${esc(text)}</p>`;
+/** Nothing at all, which needs a known zero or an empty list. */
+export const nothing = ai => words(`Nothing ${during(ai)}${narrowed()}.`);
+/** CodeMie answered without a figure: that isn't nothing. */
+export const unknown = () => words('CodeMie has no figures for this.');
+/** What stands in place of a list without rows. */
+export const empty = (list, ai) => (list.known ? nothing(ai) : unknown());
+/** What stands in place of a chart whose figures are these, '' when there is something to draw.
+ *  `none`: the words for zeros only. */
+export function without(figs, none) {
+  if (figs.some(f => f.value)) return '';
+  if (!figs.some(f => f.value !== null)) return unknown();
+  return figs.every(isZero) ? none : words('Nothing that CodeMie knows of, but some of its figures are missing.');
+}
 /** A figure of a second report beside those of the first: it may still be on its way, or missing. */
-const late = (answer, draw) => (answer?.at ? draw() : answer?.fault ? dash('This couldn’t be read') : '<span class="an-late" title="Loading">…</span>');
+const late = (answer, draw) => (answer?.at ? draw() : answer?.fault && answer.state === 'done' ? dash('This couldn’t be read. Refresh asks again') : '<span class="an-late" title="Loading">…</span>');
 /** Two or three choices side by side. */
 export const seg = (act, label, list, value) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${esc(id)}">${esc(words)}</button>`).join('')}</div>`;
 
@@ -20,35 +34,39 @@ const KINDS = { cli: 'CLI ', premium: 'premium ' };
 function budgetOf(r) {
   const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
   const mine = !!S.account.username && who === S.account.username;
-  const spent = fig(r.spend_unavailable ? null : r.current_spending, 'money', { partial: r.spend_partial });
+  const spent = fig(r.current_spending, 'money', { partial: isPart(r) });
   const limit = fig(r.budget_limit, 'money');
   // A shared limit is measured on everybody's spending, which only the server knows.
   const own = !r.is_shared_limit && spent.value !== null && limit.value > 0 ? spent.value / limit.value * 100 : null;
-  const used = fig(fig(r.total).value ?? own, 'percent', { partial: fig(r.total).value === null && spent.partial });
+  const used = fig(fig(r.total).value ?? own, 'percent', { partial: !r.is_shared_limit && spent.partial });
   const name = mine ? `Your ${KINDS[kind] ?? ''}budget` : `${projectTitle(who)}${kind ? ` ${KINDS[kind].trim()}` : ''}`;
-  return { mine, name, spent, limit, used, shared: r.is_shared_limit === true, reset: dayName(typeof r.budget_reset_at === 'string' ? r.budget_reset_at.slice(0, 10) : null) };
+  return { mine, name, spent, limit, used, shared: r.is_shared_limit === true, reset: typeof r.budget_reset_at === 'string' && r.budget_reset_at.slice(0, 10) >= today() ? dayName(r.budget_reset_at.slice(0, 10)) : '' };
 }
 function budgetCard({ name, spent, limit, used, shared, reset }) {
   const known = used.value !== null;
   const tone = used.value >= 100 ? 'over' : used.value >= 80 ? 'warn' : '';
-  const words = [shared && known ? '' : known ? `${show(used)} used` : 'How much is used isn’t known', reset && `starts again on ${esc(reset)}`].filter(Boolean).join(', ');
-  return `<div class="an-budget ${tone}"><span class="an-label">${esc(name)}</span><p><b>${shared && known ? show(used) : show(spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared && known ? ', used by everyone in the project' : ''}</p>
+  // Below the warning by what is known, and perhaps past it by what isn't.
+  const unsure = known && !tone && used.partial;
+  const about = [shared && known ? '' : known ? `${show(used)} used` : 'How much is used isn’t known', reset && `starts again on ${esc(reset)}`].filter(Boolean).join(', ');
+  return `<div class="an-budget ${tone}"><span class="an-label">${esc(name)}</span><p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
     ${known ? `<div class="an-meter" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(Math.max(used.value, 0), 100))}" aria-valuetext="${esc(say(used))} used"><i style="width:${Math.min(Math.max(used.value, 0), 100)}%"></i></div>` : ''}
-    <p class="an-sub">${tone ? icon('alert') : ''}<span>${words.replace(/^s/, 'S')}${shared ? `${words ? '. ' : ''}You spent ${show(spent)}` : ''}</span></p></div>`;
+    <p class="an-sub">${tone || unsure ? icon('alert') : ''}<span>${about.replace(/^s/, 'S')}${shared ? `${about ? '. ' : ''}You spent ${show(spent)}` : ''}${unsure ? '. Some spending isn’t known, so it may be past 80% already.' : ''}</span></p></div>`;
 }
 function budgets(answer) {
-  const list = listOf(answer.data?.rows).filter(r => typeof r.project_name === 'string').map(budgetOf);
-  return list.length ? `<div class="an-budgets">${[...list.filter(b => b.mine), ...list.filter(b => !b.mine)].map(budgetCard).join('')}</div>` : '<p class="an-empty">No budget is set for you.</p>';
+  if (!Array.isArray(answer.data?.rows)) return unknown();
+  const list = listOf(answer.data.rows).filter(r => typeof r.project_name === 'string').map(budgetOf);
+  return list.length ? `<div class="an-budgets">${[...list.filter(b => b.mine), ...list.filter(b => !b.mine)].map(budgetCard).join('')}</div>` : words('CodeMie lists no budget for you.');
 }
 
 // ---------------------------------------------------------------- figures
-/** How many people spent something: the rows come by cost, and of a cut list only the server knows
- *  how long it is, roughly. */
+/** How many people spent something: the rows come by cost. How long a cut list is says nothing: it
+ *  counts those who were active and spent nothing too. */
 function spenders(t) {
   const costs = t.rows.map(r => t.cell(r, 'total_cost'));
   const n = costs.filter(c => c.value > 0).length;
-  if (t.cut && n === costs.length) return t.count ? `about ${show(fig(t.count))}` : `more than ${show(fig(n))}`;
-  return show(fig(n, 'count', { partial: costs.some(c => c.value === null) }));
+  if (!t.known || (costs.length && costs.every(c => c.value === null))) return show(fig(null));
+  if (t.cut && n === costs.length) return `more than ${show(fig(n))}`;
+  return show(fig(n, 'count', { partial: costs.some(c => !c.value && !isZero(c)) }));
 }
 function summary(a, mcp, people) {
   const m = id => metric(a, id);
@@ -66,7 +84,12 @@ function summary(a, mcp, people) {
   ]);
 }
 
-const SERIES = [{ name: 'Assistants' }, { name: 'Coding agents' }, { name: 'Other' }];
+const SERIES = ['Assistants', 'Coding agents', 'Other'];
+/** The series, each with what the chart can't show of it: a missing part looks like zero there. */
+const series = data => SERIES.map((name, n) => {
+  const figs = data.map(d => d.parts[n]);
+  return { name, note: figs.every(f => f.value === null) ? 'no figures' : figs.some(f => f.value === null || f.partial) ? 'partly known' : '' };
+});
 /** The week's steps with their three parts. A step without a figure stays without one: here null is
  *  a gap in what CodeMie knows, not a time when nothing was spent. */
 function steps(answer) {
@@ -79,11 +102,10 @@ function steps(answer) {
     return { label: begins ? day : '', tip: `${day}, ${clock(r.time)}–${clock(Date.parse(r.time) + long)}`, parts: [t.cell(r, 'assistants_spent'), t.cell(r, 'cli_spent'), addUp([t.cell(r, 'workflows_spent'), t.cell(r, 'datasources_spent')])] };
   });
 }
-const spentAny = data => data.some(d => d.parts.some(f => f.value > 0));
 const week = {
   id: 'week', wide: true, title: 'Money spent, last 7 days', sub: 'Always the last 7 days, whatever the period. Other is everything else CodeMie runs, such as indexing data sources.',
-  draw: a => { const data = steps(a); return spentAny(data) ? columns({ label: 'Money spent in the last 7 days', kind: 'money', series: SERIES, data }) : '<p class="an-empty">Nothing in the last 7 days.</p>'; },
-  twin: a => twin(['Time', ...SERIES.map(s => s.name), 'Total'], steps(a).map(d => [esc(d.tip), ...d.parts.map(show), show(addUp(d.parts))])),
+  draw: a => { const data = steps(a); return without(data.flatMap(d => d.parts), words(`Nothing in the last 7 days${narrowed()}.`)) || columns({ label: 'Money spent in the last 7 days', kind: 'money', series: series(data), data }); },
+  twin: a => { const data = steps(a); return data.length ? twin(['Time', ...SERIES, 'Total'], data.map(d => [esc(d.tip), ...d.parts.map(show), show(addUp(d.parts))])) : unknown(); },
 };
 
 // ---------------------------------------------------------------- what it goes on
@@ -98,7 +120,7 @@ const narrows = (kind, name, words) => (name && name !== 'unknown' && !name.incl
 
 function where(kind, answers) {
   const t = readTable(answers);
-  if (!t.rows.length) return nothing();
+  if (!t.rows.length) return empty(t);
   const [id, others] = kind === 'people' ? ['user_email', 'unique_projects'] : ['project_name', 'unique_users'];
   const text = r => (typeof r[id] === 'string' ? r[id] : '');
   const name = r => (kind === 'people' ? text(r) : projectTitle(text(r)));
@@ -120,7 +142,7 @@ function where(kind, answers) {
 function models(answers) {
   const t = readTable(answers);
   const total = t.total('total_cost_usd');
-  return t.rows.length ? ranking('models', { rows: t.rows.map(r => ({ label: String(r.model_name ?? 'No name'), fig: t.cell(r, 'total_cost_usd'), note: share(t.cell(r, 'total_cost_usd'), total) })), cut: t.cut, count: t.count, answers }) : nothing();
+  return t.rows.length ? ranking('models', { rows: t.rows.map(r => ({ label: String(r.model_name ?? 'No name'), fig: t.cell(r, 'total_cost_usd'), note: share(t.cell(r, 'total_cost_usd'), total) })), cut: t.cut, count: t.count, answers }) : empty(t);
 }
 function assistants(answers) {
   const t = readTable(answers);
@@ -128,7 +150,7 @@ function assistants(answers) {
     label: 'Top assistants', rows: t.rows, sort: 'n', size: 6, cut: t.cut, count: t.count, answers, find: 'Find an assistant',
     columns: [{ id: 'name', head: 'Assistant', text: r => String(r.assistant_name ?? 'No name') }, { id: 'n', head: 'Requests', fig: r => t.cell(r, 'invocations') },
       ...(seesOthers() && t.has('unique_users') ? [{ id: 'people', head: 'People', fig: r => t.cell(r, 'unique_users') }] : []), { id: 'money', head: 'Money spent', fig: r => t.cell(r, 'money_spent') }],
-  }) : nothing();
+  }) : empty(t);
 }
 
 // ---------------------------------------------------------------- savings
@@ -155,11 +177,11 @@ export function insights() {
   ];
   return [
     { title: 'Your budgets', sub: 'As they stand now, whatever the filters.', parts: [{ id: 'budgets', bare: true, asks: [['budgets', {}]], draw: budgets }] },
-    { title: 'Summary', sub: `What CodeMie was used for ${during()}.`, parts: [{ id: 'summary', bare: true, asks: [['summary', f], ['mcp', f], ...(seesOthers() ? [['spend.people', f]] : [])], draw: summary }] },
+    { title: 'Summary', sub: `What CodeMie was used for ${during()}${narrowed()}.`, parts: [{ id: 'summary', bare: true, asks: [['summary', f], ['mcp', f], ...(seesOthers() ? [['spend.people', f]] : [])], draw: summary }] },
     { parts: [
       { ...week, asks: [['spend.week', f]] },
       {
-        id: 'where', of: kind, wide: true, title: 'Where the money goes', sub: `Click a name to see only that ${kind === 'people' ? 'person' : 'project'}.`,
+        id: 'where', wide: true, title: 'Where the money goes', sub: `Click a name to see only that ${kind === 'people' ? 'person' : 'project'}.`,
         actions: seesOthers() ? seg('an-pick-by', 'Group by', [['projects', 'By project'], ['people', 'By person']], kind) : '',
         asks: pagesOf('where', `spend.${kind}`, f), draw: (...answers) => where(kind, answers),
       },
@@ -170,4 +192,4 @@ export function insights() {
   ];
 }
 /** Whether the first answer says that there is nothing at all. */
-export const noUse = a => !!a?.at && ['total_money_spent', 'total_tokens'].every(id => metric(a, id).value === 0);
+export const noUse = a => !!a?.at && ['total_money_spent', 'total_tokens'].every(id => isZero(metric(a, id)));

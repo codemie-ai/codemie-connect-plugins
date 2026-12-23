@@ -19,15 +19,22 @@ export const ai = (data, meta = {}) => ({ data, meta: { ...AI_META, ...meta }, p
 /** The error the service answers with, thrown inside a report's function. */
 export const refuse = code => { throw Object.assign(new Error(`the service says ${code}`), { code }); };
 
+/** The flags of money in `column` of a row or of the totals: `null` is no figure. `lower`: a value
+ *  that comes with `spend_unavailable`, when a part of its sum is unknown. */
+export const flags = (column, { lower = false, none = false } = {}) => ({ [`${column}_spend_unavailable`]: lower || none, [`${column}_spend_partial`]: lower, [`${column}_spend_missing_amount`]: null });
+
 const LISTS = { subscription_types: ['codemie'], project_origins: ['linked_folder'] };
 const PRICED = { cost_incomplete: false, unpriced_models: [], cost_unknown: null };
 const MONEY = 'currency';
+const NUMBER = 'number';
 
-const spent = (name, who, [assistant, workflow, source, cli, total], more = {}) => ({
+/** A row of `spend.projects` or `spend.people`: what assistants, workflows, sources and the CLI cost, and all. */
+export const spent = (name, who, [assistant, workflow, source, cli, total], more = {}) => ({
   [name]: who, unique_users: 4, unique_projects: 2, assistant_cost: assistant, workflow_cost: workflow, datasource_cost: source, cli_cost: cli, total_cost: total,
-  assistant_tokens: 1000, workflow_tokens: 0, datasource_tokens: 0, llm_tokens: 1000, surprise: 'extra', ...more,
+  assistant_tokens: 1000, workflow_tokens: 0, datasource_tokens: 0, llm_tokens: 1000, surprise: 'extra',
+  ...Object.assign({}, ...Object.entries({ assistant_cost: assistant, workflow_cost: workflow, datasource_cost: source, cli_cost: cli, total_cost: total }).map(([column, v]) => flags(column, { none: v === null }))), ...more,
 });
-const spentColumns = (name, other) => [[name, null, 'string'], [other], ['assistant_cost', MONEY], ['workflow_cost', MONEY], ['datasource_cost', MONEY], ['cli_cost', MONEY], ['total_cost', MONEY], ['assistant_tokens'], ['brand_new_column']];
+export const spentColumns = (name, other) => [[name, null, 'string'], [other], ['assistant_cost', MONEY], ['workflow_cost', MONEY], ['datasource_cost', MONEY], ['cli_cost', MONEY], ['total_cost', MONEY], ['assistant_tokens'], ['brand_new_column']];
 
 /** A row of `ai.projects`, `ai.repositories` or `ai.branches`; `where` has its names. */
 export const place = (where, more = {}) => ({
@@ -44,7 +51,7 @@ export const coder = (id, more = {}) => ({
 export const session = (id, more = {}) => ({
   trace_id: id, developer_name: 'mira.holt@example.com', user_email: 'mira.holt@example.com', repository: 'harbor/api', branch: 'main', prompt: `Prompt of ${id}`,
   start_time: '2026-12-20T15:58:00Z', duration_ms: 2_520_000, model_name: 'Plain model', turns: 14, summary_state: 'final', summary_metrics: [],
-  tool_call_count: 96, tool_calls_total: 96, api_call_count: 71, input_tokens: 21_000, output_tokens: 18_000, cache_read_tokens: 4_300_000, cache_creation_tokens: 120_000,
+  tool_call_count: 90, tool_calls_total: 96, api_call_count: 71, input_tokens: 21_000, output_tokens: 18_000, cache_read_tokens: 4_300_000, cache_creation_tokens: 120_000,
   ctx_per_call: 60_563, cost_usd: 3.42, cost_available: true, cost_incomplete: false, unpriced_models: [], net_lines: 212, bloat_pct: 37.7,
   delivery_framework: 'Tide charts', subscription_type: 'codemie', project_origin: 'linked_folder', route_note: null, routing_label: null, ...more,
 });
@@ -64,8 +71,9 @@ export const overview = (more = {}, meta) => ai({
 /** Eight three-hour steps of the week, the last with a gap. */
 const WEEK = Array.from({ length: 8 }, (_, i) => ({
   time: new Date(Date.UTC(2026, 11, 21, i * 3)).toISOString().replace('.000Z', '+00:00'),
-  assistants_spent: 1.25, workflows_spent: 0.5, datasources_spent: i === 7 ? null : 0, cli_spent: i === 7 ? null : 4.8,
+  assistants_spent: 1.25, workflows_spent: 0.5, datasources_spent: i === 7 ? null : 0.25, cli_spent: i === 7 ? null : 4.8,
 }));
+export const week = rows => table([['time', null, 'string'], ['assistants_spent', MONEY], ['workflows_spent', MONEY], ['datasources_spent', MONEY], ['cli_spent', MONEY]], rows);
 
 export const session1 = {
   ...session('tr-1'), api_call_count: 0, ctx_per_call: 0,
@@ -97,22 +105,22 @@ export const reports = () => ({
     meta: META, page: null,
   },
   summary: metrics(
-    ['total_money_spent', 1412.375, MONEY, { spend_unavailable: false, spend_partial: true, spend_missing_amount: 3.1 }], ['platform_cost', 112.3, MONEY], ['cli_cost', null, MONEY, { spend_unavailable: true }],
-    ['embedding_cost', 1, MONEY], ['total_tokens', 18_250_344], ['total_cached_input_tokens', 9_125_172], ['unique_assistants_invoked', 12], ['skills_invoked', 5], ['mcps_invoked', 3], ['brand_new_metric', 7],
+    ['total_money_spent', 1412.375, MONEY, { spend_unavailable: true, spend_partial: true, spend_missing_amount: 3.1 }], ['platform_cost', 112.3, MONEY], ['cli_cost', null, MONEY, { spend_unavailable: true }],
+    ['embedding_cost', 1, MONEY], ['total_tokens', 18_250_344, NUMBER], ['total_cached_input_tokens', 9_125_172, NUMBER], ['unique_assistants_invoked', 12, NUMBER], ['skills_invoked', 5, NUMBER], ['mcps_invoked', 3, NUMBER], ['brand_new_metric', 7],
   ),
-  'spend.week': table([['time', null, 'string'], ['assistants_spent', MONEY], ['workflows_spent', MONEY], ['datasources_spent', MONEY], ['cli_spent', MONEY]], WEEK),
+  'spend.week': week(WEEK),
   'spend.projects': table(spentColumns('project_name', 'unique_users'), [
-    spent('project_name', 'harbor', [40, 10, 0, 50, 100]), spent('project_name', 'lantern', [1, null, 2, 60, 63], { total_cost_spend_partial: true }),
+    spent('project_name', 'harbor', [40, 8, 2, 50, 100]), spent('project_name', 'lantern', [1, null, 2, 60, 63], { unique_users: 7, ...flags('total_cost', { lower: true }) }),
     spent('project_name', 'orchard', [null, null, null, null, null]),
-  ], { totals: { total_cost: 200 }, page: { per_page: 1000 } }),
-  'spend.people': table(spentColumns('user_email', 'unique_projects'), [spent('user_email', 'mira.holt@example.com', [4, 0, 0, 5, 9]), spent('user_email', 'dana@example.com', [2, 0, 0, 1, 3])], { totals: { total_cost: 12 }, page: { per_page: 1000 } }),
-  'spend.models': table([['model_name', null, 'string'], ['total_cost_usd', MONEY]], [{ model_name: 'Plain model', total_cost_usd: 75 }, { model_name: 'Deep model', total_cost_usd: 25 }, { model_name: 'Quiet model', total_cost_usd: null }], { totals: { total_cost_usd: 100 }, page: { per_page: 1000 } }),
+  ], { totals: { total_cost: 163, ...flags('total_cost', { lower: true }) }, page: { per_page: 1000 } }),
+  'spend.people': table(spentColumns('user_email', 'unique_projects'), [spent('user_email', 'mira.holt@example.com', [2, 1, 1, 5, 9], { unique_projects: 3 }), spent('user_email', 'dana@example.com', [2, 0, 0, 1, 3])], { totals: { total_cost: 12 }, page: { per_page: 1000 } }),
+  'spend.models': table([['model_name', null, 'string'], ['total_cost_usd', MONEY]], [{ model_name: 'Plain model', total_cost_usd: 75 }, { model_name: 'Deep model', total_cost_usd: 25 }, { model_name: 'Quiet model', total_cost_usd: null, ...flags('total_cost_usd', { none: true }) }], { totals: { total_cost_usd: 100, ...flags('total_cost_usd', { lower: true }) }, page: { per_page: 1000 } }),
   'assistants.top': table([['assistant_name', null, 'string'], ['invocations'], ['money_spent', MONEY], ['unique_users'], ['recent_user', null, 'string']], [
     { assistant_name: 'Ledger reader', invocations: 120, money_spent: 8.5, unique_users: 6, recent_user: 'N/A' }, { assistant_name: 'Tide planner', invocations: 80, money_spent: 19, unique_users: 2, recent_user: 'N/A' },
   ]),
   mcp: table([['mcp_name', null, 'string'], ['total_requests']], [{ mcp_name: 'tide-server', total_requests: 40 }], { totals: { total_requests: 1234 }, page: { total_count: 140, has_more: true } }),
   'savings.routing': metrics(['total_original_cost', 10, MONEY], ['total_potential_savings', 42.5, MONEY], ['request_count', 300], ['session_count', 12]),
-  'savings.tokens': metrics(['tokens_saved', 2_400_000], ['saved_percent', 31.25, 'percentage'], ['request_count', 90]),
+  'savings.tokens': metrics(['tokens_saved', 2_400_000, NUMBER], ['saved_percent', 31.25, 'percentage'], ['request_count', 90]),
 
   'cli.summary': metrics(['unique_users', 9], ['dau', 3, null, { fixed_timeframe: 'Last 1 day' }], ['mau', 8, null, { fixed_timeframe: 'Last 1 month' }], ['unique_sessions', 40], ['cli_cost', 100, MONEY], ['unique_projects', 4], ['unique_repos', 11], ['total_tokens', 5]),
   'cli.agents': table([['client_name', null, 'string'], ['total_usage']], [{ client_name: 'Shell helper', total_usage: 900 }, { client_name: 'Pocket coder', total_usage: 100 }]),

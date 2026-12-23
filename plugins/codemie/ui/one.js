@@ -5,7 +5,7 @@ import { clock, estimate, fig, lasted, lines, listOf, readList, say, share, show
 import { line, tiles, timeline, twin } from './charts.js';
 import { filters } from './filters.js';
 import { pagesOf, ranking } from './grid.js';
-import { nothing } from './insights.js';
+import { empty, unknown } from './insights.js';
 import { begin, NOWHERE, sessionsPart, success } from './attribution.js';
 import { answerTo } from './reports.js';
 
@@ -31,20 +31,21 @@ function personFigures(a) {
 }
 function repositories(answers) {
   const t = readList(answers);
-  return t.rows.length ? ranking('repos-of', { rows: t.rows.map(r => ({ label: r.repository || NOWHERE, fig: fig(r.session_count), note: r.project_name ? projectTitle(r.project_name) : '' })), cut: t.cut, count: t.count, answers, size: 6 }) : nothing(true);
+  return t.rows.length ? ranking('repos-of', { rows: t.rows.map(r => ({ label: r.repository || NOWHERE, fig: fig(r.session_count), note: r.project_name ? projectTitle(r.project_name) : '' })), cut: t.cut, count: t.count, answers, size: 6 }) : empty(t, true);
 }
 function models(a) {
+  if (!Array.isArray(a.data?.model_breakdown)) return unknown();
   const rows = listOf(a.data?.model_breakdown).map(r => ({ label: String(r.model_name ?? 'No name'), fig: fig(r.session_count) }));
-  return rows.length ? ranking('models-of', { rows, size: 6 }) : nothing(true);
+  return rows.length ? ranking('models-of', { rows, size: 6 }) : empty({ known: true }, true);
 }
 export function personParts(as) {
   const more = narrow(as);
   const f = { filters: filters(more) };
   return [
-    { parts: [{ id: 'person', of: as, bare: true, asks: [['ai.overview', f]], draw: personFigures }] },
+    { parts: [{ id: 'person', bare: true, asks: [['ai.overview', f]], draw: personFigures }] },
     { parts: [
-      { id: 'repos-of', of: as, title: 'Repositories', sub: 'By sessions.', asks: pagesOf('repos-of', 'ai.repositories', f), draw: (...answers) => repositories(answers) },
-      { id: 'models-of', of: as, title: 'Models', sub: 'By sessions.', asks: [['ai.overview', f]], draw: models },
+      { id: 'repos-of', title: 'Repositories', sub: 'By sessions.', asks: pagesOf('repos-of', 'ai.repositories', f), draw: (...answers) => repositories(answers) },
+      { id: 'models-of', title: 'Models', sub: 'By sessions.', asks: [['ai.overview', f]], draw: models },
       sessionsPart('sessions-of', {}, { people: false, more }),
     ] },
   ];
@@ -57,10 +58,11 @@ const TITLE = 140;
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens'];
 const askFor = id => ['ai.session', { filters: { period: 'last_30_days' }, session: id }];
 /** What had come together after each request to the model: `[{at, n, fig}]`. A kind of token that a
- *  request doesn't name is one its model doesn't have; a request without any figure is a gap. */
-function grown(requests, kind, value) {
+ *  request doesn't name is one its model doesn't have; a request without any figure is a gap.
+ *  `partial`: the requests' own figures are parts already. */
+function grown(requests, kind, value, partial = false) {
   let sum = 0;
-  let [some, partial] = [false, false];
+  let some = false;
   return requests.map((e, i) => {
     const v = value(e);
     if (v === null) partial = true; else { some = true; sum += v; }
@@ -68,6 +70,12 @@ function grown(requests, kind, value) {
   });
 }
 const thinned = list => { const step = Math.ceil(list.length / POINTS); return list.filter((_, i) => (list.length - 1 - i) % step === 0); };
+const ofAgents = s => listOf(s.events).some(e => e.event_type === 'subagent_totals');
+/** What a curve leaves out of the session: that of its agents, or what no request accounts for. */
+function lacks(s, list, whole) {
+  if (ofAgents(s)) return ' What its agents used is not in here.';
+  return whole.value !== null && list.at(-1).fig.value < whole.value * 0.99 ? ' The requests add up to less than the whole session.' : '';
+}
 const growth = (ask, id, title, sub, kind, list) => ({
   id, title, sub, asks: [ask],
   draw: () => line({ label: title, kind, data: thinned(list).map((p, i, all) => ({ label: i === 0 || i === all.length - 1 ? String(p.n) : '', tip: `Request ${p.n}${p.at ? `, ${p.at}` : ''}`, fig: p.fig })) }),
@@ -86,7 +94,7 @@ function sessionFigures(a) {
     { label: 'Duration', ...(time ? { html: esc(time) } : { fig: fig(null, 'count', { why: 'Not reported' }) }), note: lasted(s.active_ms) && `${lasted(s.active_ms)} of it active` },
     { label: 'Tokens', fig: tokensOf(s) }, { label: 'Turns', fig: fig(s.turns, 'count', { why: 'Not reported' }) },
     // The report's own count of requests is always 0.
-    { label: 'Requests to the model', fig: fig(requests || null, 'count', { why: 'Not reported' }) },
+    { label: 'Requests to the model', fig: fig(requests || null, 'count', { why: 'Not reported' }), note: requests && ofAgents(s) ? 'Without those of its agents' : '' },
     { label: 'Tool calls', fig: calls, note: failed > 0 ? `${failed} of them failed` : '' }, { label: 'Net lines', fig: lines(s.net_lines) },
   ])}<div class="panel"><dl class="facts an-facts">${fact('Started', when(s.start_time))}${fact('Person', s.developer_name || s.user_email)}${fact('Repository', s.repository || NOWHERE)}${fact('Branch', s.branch)}${fact('Agent', s.harness_name)}${fact('Model', s.model_name)}${fact('Framework', s.delivery_framework)}${fact('Agents it started', s.agent_count ? counted(s.agent_count, 'agent') : '')}${fact('Skills it loaded', s.skill_count ? counted(s.skill_count, 'skill') : '')}</dl></div>${String(s.prompt ?? '').trim().length > TITLE ? panel('Prompt', `<p class="prose long">${esc(s.prompt)}</p>`) : ''}`;
 }
@@ -103,7 +111,7 @@ function spans(s) {
     whole,
     rows: list.slice(0, ROWS).map(d => {
       const from = Math.min(hold(d.start_offset_ms ?? 0), 99.5);
-      const cost = fig(d.cost_usd, 'money');
+      const cost = estimate({ ...s, cost_usd: d.cost_usd });
       return { label: String(d.label ?? d.kind ?? ''), sub: d.kind !== 'session', left: from, width: Math.max(hold((d.start_offset_ms ?? 0) + (d.duration_ms ?? 0)) - from, 0.5), words: `${lasted(d.duration_ms) || 'time not reported'}${cost.value === null ? '' : ` · ${say(cost)}`}` };
     }),
   };
@@ -118,18 +126,17 @@ export function sessionHead(id, from) {
 export function sessionParts(id) {
   const ask = askFor(id);
   const s = answerTo(ask)?.data;
-  const figures = { id: 'session', of: id, bare: true, asks: [ask], draw: sessionFigures };
+  const figures = { id: 'session', bare: true, asks: [ask], draw: sessionFigures };
   if (!s) return [{ parts: [figures] }];
   const events = listOf(s.events);
   const requests = events.filter(e => e.event_type === 'api_request');
-  const without = events.some(e => e.event_type === 'subagent_totals') ? ' What its agents used is not in here.' : '';
   const known = v => fig(v).value;
   const tokens = grown(requests, 'tokens', e => { const all = TOKENS.map(k => known(e[k])).filter(v => v !== null); return all.length ? all.reduce((n, v) => n + v, 0) : null; });
-  const cost = grown(requests, 'money', e => known(e.cost_usd));
+  const cost = grown(requests, 'money', e => known(e.cost_usd), s.cost_incomplete === true);
   const time = spans(s);
   return [{ parts: [figures] }, { parts: [
-    ...(tokens.length > 1 && tokens.at(-1).fig.value !== null ? [growth(ask, 'tokens', 'Tokens', `Added up request by request.${without}`, 'tokens', tokens)] : []),
-    ...(cost.length > 1 && cost.at(-1).fig.value !== null && s.cost_available !== false ? [growth(ask, 'cost', 'Est. cost', `Added up request by request.${without}`, 'money', cost)] : []),
+    ...(tokens.length > 1 && tokens.at(-1).fig.value !== null ? [growth(ask, 'tokens', 'Tokens', `Added up request by request.${lacks(s, tokens, tokensOf(s))}`, 'tokens', tokens)] : []),
+    ...(cost.length > 1 && cost.at(-1).fig.value !== null && s.cost_available !== false ? [growth(ask, 'cost', 'Est. cost', `Added up request by request.${lacks(s, cost, estimate(s))}`, 'money', cost)] : []),
     ...(time.rows.length > 1 ? [{
       id: 'timeline', wide: true, title: 'Timeline', sub: `What ran when.${listOf(s.dispatches).length > ROWS ? ` The first ${ROWS} of ${listOf(s.dispatches).length}.` : ''}`, asks: [ask],
       draw: () => timeline(time.rows, [clock(s.start_time) || 'Start', clock(Date.parse(s.start_time) + time.whole) || 'End']),

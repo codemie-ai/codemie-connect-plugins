@@ -3,39 +3,41 @@
 // four at a time, and nothing while the page is hidden. Answers live in the page's state only.
 //
 // A part: {id, title, sub, asks: [[report, args], …], draw(…answers), twin?(…answers), wide, bare,
-// actions, of}. The first ask decides whether there is something to draw; `twin` is the same as a
-// table; `of` tells two contents of one part apart (one project's repositories, another's), so that
-// the first isn't shown while the second is on its way.
-import { atEnd, call, esc, ibtn, icon, link, listenTo, on, redraw, S } from './kit.js';
+// actions, off}. The first ask decides whether there is something to draw; `twin` is the same as a
+// table; `off`: CodeMie has the feature behind it turned off, so nothing is asked for. Figures stand
+// under the words of their own question only: another filter shows that it loads, and just the same
+// question asked again keeps the old figures meanwhile.
+import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, S } from './kit.js';
 
 const AT_ONCE = 4;
 /** The service keeps an answer as long. */
 const FRESH = 5 * 60_000;
 const SLOW = 10_000;
-/** How many parts' last answers are kept, to show while a new one is on its way. */
-const REMEMBERED = 40;
+/** How many answers that no part needs now are kept: the filter or tab before comes back at once. */
+const SPARE = 30;
 
 /** The page's parts as its state asks for them now; analytics.js says how. */
 let partsNow = () => [];
 const box = () => S.analytics.reports;
-const memoryOf = p => `${p.id} ${p.of ?? ''}`;
 /** The page's own part of `S.analytics`. An answer is `{key, report, args, state, at, data, meta,
  *  page, fault, slow}`: `at` is 0 until there is one, `state` is waiting, asked or done. */
-export const noReports = () => ({ answers: new Map(), parts: [], last: new Map(), tables: new Set(), running: 0, timers: new Set(), open: false });
+export const noReports = () => ({ answers: new Map(), parts: [], tables: new Set(), running: 0, timers: new Set(), open: false });
 
 const keyOf = ask => JSON.stringify(ask);
 export const answerTo = ask => box().answers.get(keyOf(ask));
+const asksOf = parts => parts.flatMap(p => (p.off ? [] : p.asks));
 
 /** Says which parts are on screen now, in the order of the page: what they lack is asked for soon,
- *  what no part needs any more is dropped, its late answer too. `again`: the failed ones as well. */
+ *  what no part needs any more is not asked for. `again`: the failed ones as well. */
 export function need(parts, { again = false } = {}) {
   const b = box();
   b.open = true;
   b.parts = parts;
-  const keep = new Set(parts.flatMap(p => p.asks.map(keyOf)));
-  for (const list of b.last.values()) for (const a of list) keep.add(a.key);
-  for (const key of b.answers.keys()) if (!keep.has(key)) b.answers.delete(key);
-  for (const [report, args] of parts.flatMap(p => p.asks)) {
+  const keep = new Set(asksOf(parts).map(keyOf));
+  const spare = [...b.answers.values()].filter(a => !keep.has(a.key) && a.state !== 'asked');
+  const kept = spare.filter(a => a.at).slice(-SPARE);
+  for (const a of spare) if (kept.includes(a)) a.state = 'done'; else b.answers.delete(a.key);
+  for (const [report, args] of asksOf(parts)) {
     const key = keyOf([report, args]);
     const a = b.answers.get(key);
     const old = a?.at && Date.now() - a.at > FRESH;
@@ -57,7 +59,7 @@ export function rest() {
 }
 /** Everything on screen anew, past what the service keeps. */
 export function refresh() {
-  for (const ask of box().parts.flatMap(p => p.asks)) {
+  for (const ask of asksOf(box().parts)) {
     const a = answerTo(ask);
     if (a.state === 'done') Object.assign(a, { state: 'waiting', refresh: true });
   }
@@ -72,7 +74,7 @@ function inView(id) {
 export function pump() {
   const b = box();
   while (b.open && !document.hidden && b.running < AT_ONCE) {
-    const waiting = b.parts.filter(p => p.asks.some(ask => answerTo(ask)?.state === 'waiting'));
+    const waiting = b.parts.filter(p => !p.off && p.asks.some(ask => answerTo(ask)?.state === 'waiting'));
     const part = waiting.find(p => inView(p.id)) ?? waiting[0];
     if (!part) return;
     askFor(b, answerTo(part.asks.find(ask => answerTo(ask)?.state === 'waiting')));
@@ -90,15 +92,7 @@ async function askFor(b, a) {
   Object.assign(a, { state: 'done', slow: false, refresh: false }, got?.fault ? { fault: got.fault } : { fault: null, at: Date.now(), data: got?.data ?? null, meta: got?.meta ?? null, page: got?.page ?? null });
   // Another account signed in meanwhile, or the filter changed: nobody waits for this any more.
   if (b !== box()) return;
-  const parts = b.parts.filter(p => p.asks.some(ask => keyOf(ask) === a.key));
-  if (!parts.length) b.answers.delete(a.key);
-  for (const p of parts) {
-    const list = p.asks.map(answerTo);
-    if (!list[0].at) continue;
-    b.last.delete(memoryOf(p));
-    b.last.set(memoryOf(p), list);
-    if (b.last.size > REMEMBERED) b.last.delete(b.last.keys().next().value);
-  }
+  if (!asksOf(b.parts).some(ask => keyOf(ask) === a.key)) b.answers.delete(a.key);
   redraw();
 }
 /** Begins the loading; called once, when the plugin starts. `parts()` gives those of the page. */
@@ -110,7 +104,7 @@ export function startReports(parts) {
 
 on('an-again', el => {
   // The link goes while the report is asked for: its part keeps the keyboard's place.
-  el.closest('[data-w]')?.focus({ preventScroll: true });
+  el.closest('.an-part')?.focus({ preventScroll: true });
   for (const ask of box().parts.find(p => p.id === el.dataset.w)?.asks ?? []) { const a = answerTo(ask); if (a?.fault) a.state = 'waiting'; }
   redraw();
 });
@@ -129,23 +123,26 @@ function draw(part, answers) {
     return '<p class="an-empty">CodeMie sent this in a shape the plugin doesn’t know. Update the plugin.</p>';
   }
 }
+/** A part whose feature is off: there is nothing to try again. */
+function turnedOff() { const { title, text } = new Fault('unavailable'); return `<div class="an-fail">${icon('minus')}<div><b>${esc(title)}</b><p>${esc(text)}</p></div></div>`; }
 /** A part as HTML, whatever state its reports are in. */
 export function drawPart(part) {
   const answers = part.asks.map(answerTo);
   const [first] = answers;
-  const was = !first?.at && !first?.fault ? box().last.get(memoryOf(part)) : null;
+  const waits = first?.state !== 'done';
+  const old = answers.find(a => a?.at && a.fault && a.state === 'done');
   let body;
-  if (first?.at) body = (first.fault ? `<p class="an-old">${icon('alert')}<span>These figures couldn’t be read again: ${esc(first.fault.title)}. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
-  else if (first?.fault) body = failed(part.id, first.fault);
-  else body = was ? draw(part, was) : waitingFor(first);
-  const busy = first?.state !== 'done' && (first?.at || was);
+  if (part.off) body = turnedOff();
+  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span>${old === first ? 'These figures' : 'Some of this'} couldn’t be read again: ${esc(old.fault.title)}. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
+  else body = waits ? waitingFor(first) : failed(part.id, first.fault);
+  const busy = waits && first?.at;
   const table = box().tables.has(part.id);
-  const toggle = part.twin && (first?.at || was) ? ibtn(table ? 'chart' : 'table', table ? 'Show the chart' : 'Show as a table', 'an-view', { cls: 'sm', data: { id: part.id } }) : '';
+  const toggle = part.twin && first?.at ? ibtn(table ? 'chart' : 'table', table ? 'Show the chart' : 'Show as a table', 'an-view', { cls: 'sm', data: { id: part.id } }) : '';
   const head = part.title ? `<div class="panel-head"><div class="grow"><h3>${esc(part.title)}</h3>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}${part.actions ?? ''}${toggle}</div>` : '';
   return `<section class="an-part${part.bare ? '' : ' panel'}${part.wide ? ' wide' : ''}" data-w="${esc(part.id)}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>${head}<div class="an-body">${body}</div></section>`;
 }
 /** One line for a screen reader about what is still on its way. */
 export function progress() {
-  const some = box().parts.some(p => p.asks.some(ask => (answerTo(ask)?.state ?? 'waiting') !== 'done'));
+  const some = asksOf(box().parts).some(ask => (answerTo(ask)?.state ?? 'waiting') !== 'done');
   return `<p class="sr" role="status">${some ? 'Loading figures…' : ''}</p>`;
 }

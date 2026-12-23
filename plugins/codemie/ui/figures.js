@@ -15,7 +15,8 @@ const WRITE = {
   lines: n => (n > 0 ? `+${num(n)}` : minus(n, num)),
   tokens: n => minus(n, compact),
   money: n => minus(n, size => usd(size).replace(/\d+(?=\.)/, whole => num(Number(whole)))),
-  percent: n => (n > 0 && n < 0.05 ? 'under 0.1%' : `${minus(Number(n.toFixed(1)), String)}%`),
+  // Nearly nothing isn't nothing, and nearly all isn't all.
+  percent: n => (n > 0 && n < 0.05 ? 'under 0.1%' : n >= 99.95 && n < 100 ? 'over 99.9%' : `${minus(Number(n.toFixed(1)), String)}%`),
 };
 /** The server's names for units; a column without one holds plain numbers. */
 const KINDS = { currency: 'money', percentage: 'percent' };
@@ -27,12 +28,27 @@ export const fig = (value, kind = 'count', { partial = false, why = 'No figure f
 /** A dash that says why it is one, on hover and to a screen reader. */
 export const dash = why => `<span class="an-none" title="${esc(why)}"><span aria-hidden="true">–</span><span class="sr"> ${esc(why)}</span></span>`;
 /** A figure stays in one line. */
-const written = f => WRITE[f.kind](f.value).replaceAll(' ', '\u00a0');
+const oneLine = text => text.replaceAll(' ', '\u00a0');
+/** A figure as `[what goes before it, itself]`. What is under a limit and a part besides is only
+ *  known to be more than nothing; “over” says by itself that there may be more. */
+function written({ value, kind, partial }) {
+  const text = WRITE[kind](value);
+  if (!partial || text.startsWith('over ')) return ['', oneLine(text)];
+  return text.startsWith('under ') ? ['more than', oneLine(WRITE[kind](0))] : ['at least', oneLine(text)];
+}
+/** A short count of tokens has its whole number on hover. */
+const whole = (f, text) => (f.kind === 'tokens' && Math.abs(f.value) >= 1000 ? `<span title="${num(f.value)}">${text}</span>` : text);
 /** A figure as HTML. */
-export const show = f => (f.value === null ? dash(f.why) : `${f.partial ? '<span class="an-least">at least</span> ' : ''}${written(f)}`);
+export function show(f) {
+  if (f.value === null) return dash(f.why);
+  const [before, text] = written(f);
+  return `${before && `<span class="an-least">${before}</span> `}${whole(f, text)}`;
+}
 /** A figure as plain words, for a note, a label or a tooltip. */
-export const say = f => (f.value === null ? (f.why.startsWith('Not ') ? 'not reported' : 'no figure') : `${f.partial ? 'at least ' : ''}${written(f)}`);
+export const say = f => (f.value === null ? (f.why.startsWith('Not ') ? 'not reported' : 'no figure') : written(f).filter(Boolean).join(' '));
 
+/** A real zero: known, and in full. */
+export const isZero = f => f.value === 0 && !f.partial;
 /** The sum of figures of one unit: a part of the whole when one of them is missing. */
 export function addUp(figs) {
   const known = figs.filter(f => f.value !== null);
@@ -42,37 +58,51 @@ export function addUp(figs) {
 export const share = (part, whole) => (part.value === null || part.partial || whole.value === null || whole.partial || whole.value <= 0 ? '' : WRITE.percent(part.value / whole.value * 100));
 
 // ---------------------------------------------------------------- reports
-/** The figure `id` of a report of metrics. */
-export function metric(answer, id, kind) {
+/** Money's two flags mean the same beside a value: a part of its sum is unknown, so it is a lower
+ *  bound. No figure at all is a value of null. `before`: what stands before the flags' names. */
+export const isPart = (o, before = '') => !!(o?.[`${before}spend_partial`] || o?.[`${before}spend_unavailable`]);
+/** The figure `id` of a report of metrics. The server's unit decides when it is one of money or
+ *  percentages; it calls everything else a number, and `kind` knows better. */
+export function metric(answer, id, kind = 'count') {
   const m = listOf(answer?.data?.metrics).find(x => x.id === id);
-  return fig(m?.spend_unavailable ? null : m?.value, m?.format ? kindOf(m.format) : kind, { partial: m?.spend_partial });
+  return fig(m?.value, KINDS[m?.format] ?? kind, { partial: isPart(m) });
 }
+/** Whether a report holds a list at all, be it an empty one. */
+const holds = (pages, key) => Array.isArray(pages[0]?.data?.[key]);
 
-/** A table over one or more of its pages: `rows`, `has(id)`, `cell(row, id)`, `total(id)`, whether
- *  it is `cut` (the server has more rows) and about how many rows there are (`count`). */
+/** A table over one or more of its pages: `rows` (`known`: the report has them), `has(id)`,
+ *  `cell(row, id)`, `total(id)`, whether it is `cut` (the server has more rows) and about how many
+ *  rows there are (`count`). */
 export function readTable(pages) {
   const known = pages.filter(p => isObject(p?.data));
   const rows = known.flatMap(p => listOf(p.data.rows));
   const formats = new Map(listOf(known[0]?.data.columns).map(c => [c.id, c.format]));
   const page = known.at(-1)?.page;
   const cut = page?.has_more === true;
-  const cell = (row, id) => fig(row[`${id}_spend_unavailable`] ? null : row[id], kindOf(formats.get(id)), { partial: row[`${id}_spend_partial`] });
+  const cell = (row, id) => fig(row[id], kindOf(formats.get(id)), { partial: isPart(row, `${id}_`) });
   const totals = known[0]?.data.totals;
+  const whole = holds(pages, 'rows') && !cut;
+  const gaps = id => rows.some(r => { const c = cell(r, id); return c.partial || c.value === null; });
   return {
-    rows, cut, cell, count: isNum(page?.total_count) ? page.total_count : null,
+    rows, cut, cell, known: holds(pages, 'rows'), count: isNum(page?.total_count) ? page.total_count : null,
     has: id => (formats.size ? formats.has(id) : rows.some(r => r[id] !== undefined)),
     // A total of the rows at hand is the report's only when they are all of them.
-    total: id => (isObject(totals) && isNum(totals[id]) ? cell(totals, id) : cut || !rows.length ? fig(null, kindOf(formats.get(id))) : addUp(rows.map(r => cell(r, id)))),
+    total: id => (isObject(totals) && isNum(totals[id]) ? fig(totals[id], kindOf(formats.get(id)), { partial: isPart(totals, `${id}_`) || gaps(id) }) : rows.length && whole ? addUp(rows.map(r => cell(r, id))) : fig(whole ? 0 : null, kindOf(formats.get(id)))),
   };
 }
-/** The same for AI Attribution, whose rows come without columns and keep their paging inside. */
+/** Connect asks for so many rows a page. */
+const PAGE = 100;
+/** The same for AI Attribution, whose rows come without columns and keep their paging inside. Not
+ *  every list tells how long it is: then a full page may not be the last. */
 export function readList(pages, key = 'rows') {
   const known = pages.filter(p => isObject(p?.data));
   const paging = known.at(-1)?.data.pagination ?? {};
   const { total_count: people, total } = known.at(-1)?.data ?? {};
   const rows = known.flatMap(p => listOf(p.data[key]));
   const count = [paging.total_count, people, total].find(isNum) ?? null;
-  return { rows, count, cut: typeof paging.has_more === 'boolean' ? paging.has_more : count !== null && listOf(known.at(-1).data[key]).length > 0 && count > rows.length };
+  const got = listOf(known.at(-1)?.data[key]).length;
+  const cut = paging.has_more ?? (count === null ? got >= PAGE : got > 0 && count > rows.length);
+  return { rows, count, cut: cut === true, known: holds(pages, key) };
 }
 
 /** An estimate of AI Attribution, from catalogue prices: a model without a price makes it a part. */
@@ -87,7 +117,7 @@ const DAY = 86_400_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10)));
 /** A day of the server, which counts them in UTC, as `YYYY-MM-DD`. */
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = (at = Date.now()) => new Date(at).toISOString().slice(0, 10);
 export const addDays = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const thisYear = y => (y === new Date().getFullYear() ? '' : ` ${y}`);

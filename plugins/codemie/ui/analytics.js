@@ -6,9 +6,9 @@
 import { blank, btn, esc, Fault, frame, go, guard, heading, note, on, page, redraw, S, tabs } from './kit.js';
 import { gate, ready } from './account.js';
 import { checkTip, hideTip, startTips } from './charts.js';
-import { dayName, isDay } from './figures.js';
-import { closeLook, daysShown, during, filterRow, noFilter, overMost, seesOthers, widen, wrongDates } from './filters.js';
-import { rewind, startGrids, stopTyping } from './grid.js';
+import { dayName } from './figures.js';
+import { closeLook, daysShown, during, filterRow, narrowed, noFilter, overMost, seesOthers, widen, wrongDates } from './filters.js';
+import { afterMore, rewind, startGrids, stopTyping } from './grid.js';
 import { answerTo, drawPart, need, noReports, progress, pump, rest, startReports } from './reports.js';
 import { insights, noUse } from './insights.js';
 import { cliInsights, noSessions } from './cli.js';
@@ -71,14 +71,13 @@ const section = ({ title, sub, actions = '', parts: list }) => `<section class="
 function emptyNote(at, list) {
   const [id, none, words] = EMPTY[at.sub ?? at.tab] ?? [];
   const part = id && list.flatMap(s => s.parts).find(p => p.id === id);
-  return part && none(answerTo(part.asks[0])) ? note('info', 'info', `<b>${words} ${esc(during(at.tab === 'ai'))}.</b> ${widen(at.tab === 'ai')}`) : '';
+  return part && none(answerTo(part.asks[0])) ? note('info', 'info', `<b>${words} ${esc(during(at.tab === 'ai') + narrowed())}.</b> ${widen(at.tab === 'ai')}`) : '';
 }
-/** What AI Attribution's numbers are, and up to when. */
-function about(list) {
+/** What AI Attribution's numbers are, and what they leave out. */
+function about() {
   const { from, to } = daysShown();
-  const asOf = list.flatMap(s => s.parts).map(p => answerTo(p.asks[0])?.meta?.data_as_of).find(isDay);
   return `${overMost() ? note('info', 'clock', `<b>AI Attribution goes back 90 days at most.</b> You see ${esc(dayName(from))} to ${esc(dayName(to))}, not the whole period you chose.`) : ''}
-    <p class="an-sees">Money here is an estimate from catalogue prices, so it differs from Insights.${asOf ? ` Figures go up to ${esc(dayName(asOf))}.` : ''}</p>`;
+    <p class="an-sees">Money here is an estimate from catalogue prices, so it differs from Insights. Sessions marked personal aren’t counted.</p>`;
 }
 function view(route) {
   const { byTab, from } = S.analytics;
@@ -89,12 +88,12 @@ function view(route) {
   if (at.sub === 'session') return frame(sessionHead(at.id, from[2] ?? 'ai/sessions') + list.map(section).join('') + progress());
   if (at.sub === 'person') {
     if (!personAt(at.id)) return frame(heading('Analytics', '') + blank('person', 'Open this person from the list', 'Connect was loaded anew, and the address doesn’t say who it was.', btn('People', 'go', { cls: 'primary', data: { to: 'analytics/ai/people' } })));
-    return frame(personHead(at.id, from[1] ?? 'ai/people') + filterRow({ people: false }) + (wrong() || about(list) + list.map(section).join('')) + progress());
+    return frame(personHead(at.id, from[1] ?? 'ai/people') + filterRow({ people: false }) + (wrong() || about() + list.map(section).join('')) + progress());
   }
   const top = heading('Analytics', 'What AI use costs and what it delivers.').replace(' tabindex="-1"', byTab ? '' : ' tabindex="-1"') + tabs('an-tab', 'Analytics', offered().map(([id, words]) => [id, words]), at.tab);
   if (turnedOff(at)) { const { title, text } = new Fault('unavailable'); return frame(top + blank('minus', title, text)); }
   const subs = at.tab === 'ai' ? tabs('an-sub', 'AI Attribution', SUBS.filter(s => s[0] !== 'people' || seesOthers()), at.sub) : '';
-  return frame(top + filterRow() + subs + (wrong() || (at.tab === 'ai' ? about(list) : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('')) + progress());
+  return frame(top + filterRow() + subs + (wrong() || (at.tab === 'ai' ? about() : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('')) + progress());
 }
 const wrong = () => { const words = wrongDates(); return words && blank('clock', words, 'Change the dates above.', btn('Clear all filters', 'an-clear')); };
 
@@ -114,6 +113,6 @@ export function addAnalytics() {
   page('analytics', {
     label: 'Analytics', state, view, open,
     close() { turns.drop(); stopTyping(); closeLook(); hideTip(); rest(); },
-    after(main) { checkTip(); afterStep(main); pump(); },
+    after(main) { checkTip(); afterStep(main); afterMore(main); pump(); },
   });
 }

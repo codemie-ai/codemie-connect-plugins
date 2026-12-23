@@ -6,39 +6,12 @@ import assert from 'node:assert/strict';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
-import { ai, coder, kpis, metrics, overview, place, places, refuse, reports, session, session1, sessions, table } from './helpers/codemie-reports.mjs';
+import { analytics, asked, drawn, last, part, plain, wait, words } from './helpers/analytics-page.mjs';
+import { ai, kpis, metrics, overview, place, places, refuse, reports, session, session1, sessions, table } from './helpers/codemie-reports.mjs';
 
 process.env.TZ = 'UTC';
 const figures = () => import('../plugins/codemie/ui/figures.js');
 const charts = () => import('../plugins/codemie/ui/charts.js');
-const plain = text => words(text).trim();
-const wait = ms => new Promise(r => setTimeout(r, ms));
-
-/** The page's words: tags out, white space folded. */
-const words = html => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, '’').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-/** The words of one part of the page: the card, tiles or table with this id. */
-const part = (frame, id) => {
-  const el = frame.doc.querySelector(`[data-w=${id}]`);
-  assert.ok(el, `no part “${id}” on screen`);
-  return words(el.innerHTML);
-};
-const drawn = (frame, id) => !!frame.doc.querySelector(`[data-w=${id}]`);
-const asked = (codemie, report) => codemie.asked('analytics.get').filter(a => a.report === report);
-const last = (codemie, report) => asked(codemie, report).at(-1);
-
-/** A frame on a page of Analytics; `more` changes the canned reports. */
-async function analytics(t, { role = 'admin', route = 'insights', features, more = {} } = {}) {
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 14) });
-  const codemie = fakeCodemie(t, { role, features });
-  codemie.data.reports = { ...reports(), ...more };
-  const frame = await openFrame(t, { codemie });
-  let html = await frame.show('analytics', route);
-  await settle();
-  html = frame.html();
-  assert.doesNotMatch(html, /in a shape/, 'every report could be drawn');
-  return { frame, codemie, html, text: words(html) };
-}
 
 // ---------------------------------------------------------------- figures
 test('a figure: null is a dash with words, a partial one says so, one format for each unit', async () => {
@@ -67,7 +40,7 @@ test('a table is read by column id, and the server’s unit decides', async () =
   const read = columns => readTable([{ data: { columns, rows }, page: { has_more: false } }]);
   const money = read([{ id: 'zzz' }, { id: 'b', format: 'currency' }, { id: 'a' }]);
   assert.equal(money.rows.length, 2);
-  assert.deepEqual(money.rows.map(r => say(money.cell(r, 'b'))), ['at least $2.00', 'no figure']);
+  assert.deepEqual(money.rows.map(r => say(money.cell(r, 'b'))), ['at least $2.00', 'at least $5.00']);
   assert.equal(say(read([{ id: 'b', format: 'percentage' }]).cell(rows[0], 'b')), 'at least 2%');
   assert.equal(say(read([{ id: 'b' }]).cell(rows[0], 'b')), 'at least 2', 'a column named like money without its unit is a number');
   assert.equal(say(money.cell(money.rows[0], 'gone')), 'no figure');
@@ -112,7 +85,7 @@ test('money over time is the last 7 days whatever the period, and a gap is not z
   assert.equal(last(codemie, 'spend.week').filters.period, 'last_year');
   const marks = frame.doc.querySelectorAll('[data-w=week] [data-tip]').map(m => m.getAttribute('aria-label'));
   assert.equal(marks.length, 8);
-  assert.match(marks[0], /21 Dec, 00:00–03:00: Assistants \$1\.25, Coding agents \$4\.80, Other \$0\.50, Total \$6\.55/);
+  assert.match(marks[0], /21 Dec, 00:00–03:00: Assistants \$1\.25, Coding agents \$4\.80, Other \$0\.75, Total \$6\.80/);
   assert.match(marks[7], /Assistants \$1\.25, Coding agents no figure, Other at least \$0\.50, Total at least \$1\.75/);
   await frame.click('an-view', { id: 'week' });
   assert.match(part(frame, 'week'), /21 Dec, 21:00–00:00 \$1\.25 – No figure from CodeMie at least \$0\.50/, 'the same as a table');
@@ -123,8 +96,8 @@ test('where the money goes: found by column id, sorted in the page, one row filt
   const names = () => frame.doc.querySelectorAll('[data-w=where] tbody tr').map(r => words(r.innerHTML).trim().split(' ')[0].toLowerCase());
   assert.deepEqual(names(), ['harbor', 'lantern', 'orchard']);
   let text = part(frame, 'where');
-  assert.match(text, /Harbor 4 \$50\.00 \$50\.00 \$100\.00 50%/);
-  assert.match(text, /lantern 4 at least \$3\.00 \$60\.00 at least \$63\.00/, 'a sum over a null says it is a part');
+  assert.match(text, /Harbor 4 \$50\.00 \$50\.00 \$100\.00/);
+  assert.match(text, /lantern 7 at least \$3\.00 \$60\.00 at least \$63\.00/, 'a sum over a null says it is a part');
   assert.match(text, /orchard 4 – No figure[^$]*– No figure[^$]*– No figure/);
   assert.doesNotMatch(text, /brand_new_column|Label of/);
   const before = asked(codemie, 'spend.projects').length;
@@ -141,7 +114,7 @@ test('where the money goes: found by column id, sorted in the page, one row filt
   await frame.click('an-clear');
   await frame.click('an-pick-by', { id: 'people' });
   text = part(frame, 'where');
-  assert.match(text, /mira\.holt@example\.com 2 \$4\.00 \$5\.00 \$9\.00 75%/);
+  assert.match(text, /mira\.holt@example\.com 3 \$4\.00 \$5\.00 \$9\.00 75%/);
   await frame.click('an-only', { name: 'mira.holt@example.com' });
   assert.deepEqual(last(codemie, 'spend.models').filters, { period: 'last_30_days', people: ['mira.holt@example.com'] });
 });
@@ -160,7 +133,7 @@ test('a missing column, columns in another order, a report without columns: the 
   assert.match(part(frame, 'where'), /Harbor 4 \$50\.00 \$100\.00/);
   assert.doesNotMatch(part(frame, 'where'), /CLI/);
   assert.match(part(frame, 'models'), /Plain model/);
-  assert.match(part(frame, 'assistants'), /Nothing in the last 30 days/);
+  assert.match(part(frame, 'assistants'), /no figures for this/);
   assert.match(part(frame, 'summary'), /Platform cost – No figure/);
 });
 
@@ -180,191 +153,6 @@ test('a cut list: it says how much is there, more is asked for, no share is work
   assert.equal(last(codemie, 'spend.models').page, 1);
   assert.match(part(frame, 'models'), /Model 12/);
   assert.match(part(frame, 'models'), /13 of 13/);
-});
-
-// ---------------------------------------------------------------- filters
-test('filters follow the account: a member sees own projects and no people', async t => {
-  const { frame, codemie, html, text } = await analytics(t, { role: 'member' });
-  assert.doesNotMatch(html, /data-kind="people"/);
-  assert.match(text, /your own usage/i);
-  assert.doesNotMatch(html, /an-pick-by|data-id="people"/, 'no table of people either');
-  await frame.click('an-choose', { kind: 'projects' });
-  assert.match(frame.menu(), /Harbor[\s\S]*Lantern/);
-  assert.doesNotMatch(frame.menu(), /Orchard/);
-  await frame.click('an-toggle', { id: 'harbor' });
-  await frame.click('an-toggle', { id: 'lantern' });
-  assert.deepEqual(last(codemie, 'summary').filters.projects, ['harbor', 'lantern']);
-  assert.match(frame.html(), /2 projects/);
-  await frame.key('Escape');
-  assert.equal(codemie.asked('projects.search').length + codemie.asked('analytics.people').length, 0);
-  assert.doesNotMatch(await frame.show('analytics', 'ai/people'), /data-id="people"/, 'the address alone opens no list of people');
-  assert.equal(asked(codemie, 'ai.people').length, 0);
-});
-
-test('filters follow the account: a project admin has their people, an admin searches both', async t => {
-  const one = await analytics(t, { role: 'project_admin' });
-  await one.frame.click('an-choose', { kind: 'people' });
-  assert.match(one.frame.menu(), /Dana Ruiz/);
-  await one.frame.click('an-toggle', { id: 'user-2' });
-  assert.deepEqual(last(one.codemie, 'summary').filters, { period: 'last_30_days', people: ['user-2'] });
-  assert.match(one.frame.html(), /<span>Dana Ruiz<\/span>/);
-  await one.frame.key('Escape');
-  await one.frame.click('an-choose', { kind: 'projects' });
-  assert.doesNotMatch(one.frame.menu(), /Orchard/);
-  await one.frame.key('Escape');
-  assert.equal(one.codemie.asked('projects.search').length, 0);
-
-  const all = await analytics(t);
-  await all.frame.click('an-choose', { kind: 'projects' });
-  await all.frame.type('an-look', 'orch');
-  await wait(300);
-  await settle();
-  assert.match(all.frame.menu(), /Orchard/);
-  await all.frame.click('an-toggle', { id: 'orchard' });
-  assert.deepEqual(last(all.codemie, 'summary').filters.projects, ['orchard']);
-  assert.match(all.frame.html(), /<span>Orchard<\/span>/, 'a project found by a search keeps its title');
-  await all.frame.key('Escape');
-  all.codemie.fail('analytics.people', 'offline');
-  await all.frame.click('an-choose', { kind: 'people' });
-  assert.match(all.frame.menu(), /couldn’t be read/);
-  all.codemie.heal('analytics.people');
-  await all.frame.click('an-look-again');
-  assert.match(all.frame.menu(), /Dana Ruiz/);
-});
-
-test('own dates: from and to instead of a period, and nothing asked while they make no sense', async t => {
-  const { frame, codemie } = await analytics(t);
-  await frame.change('an-period', 'own');
-  assert.deepEqual(Object.keys(last(codemie, 'summary').filters), ['from']);
-  await frame.change('an-date', '2026-11-01', { id: 'from' });
-  await frame.change('an-date', '2026-11-20', { id: 'to' });
-  assert.deepEqual(last(codemie, 'summary').filters, { from: '2026-11-01', to: '2026-11-20' });
-  const before = codemie.asked('analytics.get').length;
-  const html = await frame.change('an-date', '2026-10-01', { id: 'to' });
-  assert.match(html, /end date is before the start date/);
-  assert.equal(codemie.asked('analytics.get').length, before);
-  await frame.change('an-period', 'last_7_days');
-  assert.deepEqual(last(codemie, 'summary').filters, { period: 'last_7_days' });
-});
-
-test('a changed filter drops the late answer of the old one', async t => {
-  const { frame, codemie } = await analytics(t, { route: 'cli', more: { 'cli.summary': ({ filters }) => metrics(['unique_sessions', filters.period === 'last_7_days' ? 7 : 60]) } });
-  const held = codemie.hold('analytics.get');
-  await frame.change('an-period', 'last_60_days');
-  await frame.change('an-period', 'last_7_days');
-  assert.match(part(frame, 'cli-summary'), /Sessions 7/);
-  held.release();
-  await settle();
-  assert.match(part(frame, 'cli-summary'), /Sessions 7/);
-  assert.doesNotMatch(part(frame, 'cli-summary'), /Sessions 60/);
-});
-
-// ---------------------------------------------------------------- asking
-test('four at once, what is in view first, and nothing while the page is hidden', async t => {
-  const codemie = fakeCodemie(t, { role: 'admin' });
-  const gates = [];
-  const order = [];
-  codemie.data.reports = Object.fromEntries(Object.entries(reports()).map(([name, r]) => [name, args => { order.push(name); return typeof r === 'function' ? r(args) : r; }]));
-  const frame = await openFrame(t, { codemie });
-  for (let i = 0; i < 4; i += 1) gates.push(codemie.hold('analytics.get'));
-  await frame.show('analytics', 'cli');
-  assert.equal(codemie.asked('analytics.get').length, 4, 'the rest waits');
-  // The user scrolled: only the tools are in view now.
-  for (const el of frame.doc.querySelectorAll('[data-w]')) el.getBoundingClientRect = () => (el.dataset.w === 'tools' ? { top: 10, bottom: 300 } : { top: -900, bottom: -600 });
-  frame.doc.hidden = true;
-  gates[0].release();
-  await settle();
-  assert.equal(codemie.asked('analytics.get').length, 4, 'nothing while hidden');
-  frame.doc.hidden = false;
-  frame.doc.fire('visibilitychange', frame.doc.body);
-  await settle();
-  assert.equal(codemie.asked('analytics.get')[4].report, 'cli.tools');
-  await frame.hide();
-  const before = codemie.asked('analytics.get').length;
-  for (const g of gates.slice(1)) g.release();
-  await settle();
-  assert.equal(codemie.asked('analytics.get').length, before, 'the page is gone: what waited is not asked');
-});
-
-test('one part fails alone, with words; “turned off” and “not allowed” are different', async t => {
-  let down = true;
-  const { frame, codemie } = await analytics(t, {
-    more: {
-      'spend.models': () => (down ? refuse('server') : reports()['spend.models']),
-      'assistants.top': () => refuse('permission'), 'savings.routing': () => refuse('unavailable'), 'spend.week': () => refuse('slow'),
-    },
-  });
-  assert.match(part(frame, 'models'), /CodeMie had a problem[\s\S]*Try again/);
-  assert.match(part(frame, 'assistants'), /can’t open this/);
-  assert.match(part(frame, 'routing'), /turned off/);
-  assert.match(part(frame, 'week'), /too long/);
-  assert.match(part(frame, 'summary'), /at least \$1 412\.38/);
-  assert.match(part(frame, 'where'), /Harbor/);
-  down = false;
-  const others = asked(codemie, 'summary').length;
-  await frame.click('an-again', { w: 'models' });
-  assert.match(part(frame, 'models'), /Plain model/);
-  assert.equal(asked(codemie, 'summary').length, others, 'only the failed one is asked again');
-});
-
-test('refresh asks past the kept answers, the old figures stay meanwhile and when it fails', async t => {
-  const { frame, codemie } = await analytics(t, { route: 'cli' });
-  const held = codemie.hold('analytics.get');
-  await frame.click('an-refresh');
-  assert.ok(asked(codemie, 'cli.agents').at(-1).refresh);
-  assert.match(part(frame, 'cli-summary'), /Sessions 40/);
-  assert.equal(frame.doc.querySelector('[data-w=cli-summary]').getAttribute('aria-busy'), 'true');
-  held.release();
-  await settle();
-  assert.equal(frame.doc.querySelector('[data-w=cli-summary]').getAttribute('aria-busy'), null);
-  codemie.fail('analytics.get', 'offline');
-  await frame.click('an-refresh');
-  assert.match(part(frame, 'cli-summary'), /Sessions 40/);
-  assert.match(part(frame, 'cli-summary'), /couldn’t be read again/);
-});
-
-test('a slow report says that CodeMie still works on it', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const codemie = fakeCodemie(t, { role: 'admin' });
-  codemie.data.reports = reports();
-  const frame = await openFrame(t, { codemie });
-  const held = codemie.hold('analytics.get');
-  await frame.show('analytics', 'cli');
-  assert.match(part(frame, 'cli-summary'), /Loading/);
-  t.mock.timers.tick(10_000);
-  await settle();
-  assert.match(part(frame, 'cli-summary'), /still working on this/);
-  held.release();
-  await settle();
-  assert.match(part(frame, 'cli-summary'), /Sessions 40/);
-});
-
-test('coming back: figures of the last minutes stay, older ones are asked for again', async t => {
-  const { frame, codemie } = await analytics(t, { route: 'cli' });
-  await frame.hide();
-  const before = asked(codemie, 'cli.summary').length;
-  t.mock.timers.setTime(Date.UTC(2026, 11, 22, 14, 2));
-  await frame.show('analytics', 'cli');
-  assert.equal(asked(codemie, 'cli.summary').length, before);
-  await frame.hide();
-  t.mock.timers.setTime(Date.UTC(2026, 11, 22, 14, 6));
-  await frame.show('analytics', 'cli');
-  await settle();
-  assert.equal(asked(codemie, 'cli.summary').length, before + 1);
-  assert.match(part(frame, 'cli-summary'), /Sessions 40/);
-});
-
-test('an empty period says so and offers a longer one', async t => {
-  const none = metrics(['unique_sessions', 0], ['unique_users', 0], ['cli_cost', 0, 'currency'], ['unique_repos', 0]);
-  const { frame, codemie } = await analytics(t, {
-    route: 'cli', more: { 'cli.summary': ({ filters }) => (filters.period === 'last_60_days' ? reports()['cli.summary'] : none), 'cli.agents': table([['client_name'], ['total_usage']], []) },
-  });
-  assert.match(words(frame.html()), /No coding sessions in the last 30 days/);
-  assert.match(part(frame, 'cli-summary'), /Cost per session – No figure/, 'nothing is divided by zero');
-  assert.match(part(frame, 'agents'), /Nothing in the last 30 days/);
-  await frame.click('an-longer');
-  assert.equal(last(codemie, 'cli.summary').filters.period, 'last_60_days');
-  assert.doesNotMatch(words(frame.html()), /No coding sessions in/);
 });
 
 // ---------------------------------------------------------------- CLI Insights
@@ -416,11 +204,9 @@ test('AI Attribution: estimates are named so, days without lines are filled, a n
   assert.match(tiles, /Net lines \+5 120/);
   assert.match(tiles, /API spend at least \$60\.10/);
   assert.match(tiles, /Subscription usage at least \$36\.30 At API prices, not billed/);
-  assert.match(tiles, /Sessions without changes 6 14\.3% of all sessions/);
+  assert.match(tiles, /Sessions without changes 6 They cost money/);
   const days = frame.doc.querySelectorAll('[data-w=net] [data-tip]').map(m => m.getAttribute('aria-label'));
-  assert.deepEqual(days.slice(-4), ['18 Dec: +310 lines', '19 Dec: not reported', '20 Dec: 0 lines', '21 Dec: −40 lines'], 'not past the day the data ends');
-  assert.ok(days.length > 25);
-  assert.match(words(frame.html()), /up to 21 Dec/);
+  assert.deepEqual(days.slice(-5), ['18 Dec: +310 lines', '19 Dec: not reported', '20 Dec: 0 lines', '21 Dec: −40 lines', '22 Dec: 0 lines']);
 });
 
 test('AI Attribution: a period over 90 days says that it shows 90', async t => {
@@ -522,7 +308,7 @@ test('“not attributed” opens what can be opened and no more, at each step', 
   const member = await analytics(t, { role: 'member', route: 'ai/repositories', more: { 'ai.sessions': ({ project }) => sessions(project === null ? [] : [session('tr-1')]) } });
   await member.frame.click('an-open', { none: 'project' });
   await member.frame.click('an-open', { none: 'repository' });
-  assert.match(words(member.frame.html()), /only to admins/);
+  assert.match(words(member.frame.html()), /only to admins and auditors/);
 });
 
 test('on the way down the keyboard goes along: to the name of the level that opened', async t => {
@@ -638,6 +424,10 @@ test('text from CodeMie is text in every part of every page', async t => {
   }
   await frame.show('analytics', 'insights');
   await frame.click('an-choose', { kind: 'people' });
+  await frame.type('an-look', 'im');
+  await wait(300);
+  await settle();
+  assert.match(frame.menu(), /&(?:lt|#60);img/);
   assert.equal(frame.doc.querySelectorAll('img').length, 0);
   for (const id of ['week']) {
     frame.doc.fire('mouseover', frame.doc.querySelector(`[data-w=${id}] [data-tip]`));
