@@ -49,7 +49,8 @@ function hint() {
   const known = [unkept(), blind && `${esc(blind)} can’t read pictures. Choose another model, or send it without them.`].filter(Boolean);
   return known.length ? [known.join(' '), true] : ['Return sends, Shift+Return starts a new line.'];
 }
-const hintHtml = () => safe(() => { const [words, now] = hint(); return `<p class="hint${now ? ' now' : ''}"${now ? ' role="status"' : ''}>${words}</p>`; });
+const hintLine = () => { const [words, now] = hint(); return `<p class="hint${now ? ' now' : ''}"${now ? ' role="status"' : ''}>${words}</p>`; };
+const hintHtml = () => safe(hintLine);
 export function composerHtml() {
   const d = draftOf();
   const p = picksOf();

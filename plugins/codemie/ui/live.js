@@ -93,8 +93,9 @@ export function keepsToEnd(was, is, stick) {
 let stick = true;
 let last = { top: 0, height: 0, view: 0 };
 /** What the reader's place is found by after the next drawing: `{top, height}` from before older turns
- *  come in above, or `{first, at, text, n, from}`: the first thing in sight and where it was; if it is
- *  in an answer's text, also that, the number of its block there, and where the block began. */
+ *  come in above, or `{first, at, text, n, from}`: the first thing in sight and where it was; in an
+ *  answer's text also that, the number of the block it is in, and where that began; at the steps the text
+ *  under them, if it is in sight, and where it began. */
 let held = null;
 const thread = () => document.querySelector('.cmx .msgs');
 const measure = el => ({ top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight });
@@ -127,9 +128,10 @@ export function holdSight() {
     first = next;
   }
   if (!first) return;
-  const text = first.closest('.answer');
+  let text = first.closest('.answer') ?? first.closest('.did')?.parentNode.querySelector('.answer');
+  if (text && topOf(text) >= top + el.clientHeight) text = null;
   const n = blocksOf(text).findIndex(b => b.contains(first));
-  held = { first, at: topOf(first) - top, text, n, from: n < 0 ? 0 : topOf(blocksOf(text)[n]) - top };
+  held = { first, at: topOf(first) - top, text, n, from: text ? topOf(blocksOf(text)[n] ?? text) - top : 0 };
 }
 /** After something was drawn: at the end, or where the reader was. */
 export function stay() {
@@ -137,9 +139,9 @@ export function stay() {
   if (!el) return;
   // What was at the top of the view may be gone: a step that folded; or a block that was still being
   // written, which is drawn anew among the finished ones when the answer ends.
-  const block = held?.text?.isConnected && blocksOf(held.text)[held.n];
+  const next = held?.text?.isConnected && (held.n < 0 ? held.text : blocksOf(held.text)[held.n]);
   if (held?.first?.isConnected) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
-  else if (block) el.scrollTop += topOf(block) - topOf(el) - held.from;
+  else if (next) el.scrollTop += topOf(next) - topOf(el) - held.from;
   else if (held?.height) el.scrollTop = held.top + el.scrollHeight - held.height;
   else if (!held && stick) el.scrollTop = el.scrollHeight;
   held = null;

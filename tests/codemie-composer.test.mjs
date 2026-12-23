@@ -82,20 +82,30 @@ test('a chat that was found has no assistant in the list: a Return that can’t 
   assert.match(hint(frame), /^Write a few words to go with the files\./);
   assert.deepEqual([chips(frame).length, sent(fake).length], [1, 0]);
 });
+/** What the page throws from a timer: Connect lists that under Settings → Plugins, and leaves the page alone. */
+function thrown(t) {
+  const list = [];
+  const later = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...more) => (ms === undefined ? setImmediate(() => { try { fn(); } catch (e) { list.push(e.message); } }) : later(fn, ms, ...more)));
+  return list;
+}
 test('what is said under the message box can’t be drawn: the box and what was typed are there', async t => {
-  t.mock.method(console, 'error', () => {});
+  const told = thrown(t);
   const { frame } = await open(t, 'new');
   await frame.write('Half a thought');
   S.chat.units.values().next().value.draft.trouble = {};
   redraw();
   await settle();
   assert.equal(box(frame).value, 'Half a thought');
+  redraw();
+  await settle();
+  assert.deepEqual(told, ['Cannot read properties of undefined (reading \'replace\')'], 'once, however often it is drawn');
   await frame.write('Half a thought more');
   assert.match(hint(frame), /^Return sends/);
   assert.ok(frame.errors.splice(0).length, 'it doesn’t pass unseen here');
 });
 test('a chat that can’t be drawn: “New chat” leads out of it, and its draft is kept', async t => {
-  t.mock.method(console, 'error', () => {});
+  const told = thrown(t);
   const { frame } = await open(t, 'ch-1');
   await frame.write('Half a thought');
   const { one } = S.chat;
@@ -104,6 +114,7 @@ test('a chat that can’t be drawn: “New chat” leads out of it, and its draf
   redraw();
   await settle();
   assert.match(frame.html(), /This part can’t be shown\. What you typed is kept\./);
+  assert.equal(told.length, 2, 'the bar and the message box, once each');
   await frame.click('new-chat');
   assert.doesNotMatch(frame.html(), /can’t be shown/);
   assert.equal(box(frame).value, '');

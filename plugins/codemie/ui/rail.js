@@ -198,12 +198,13 @@ function rows() {
     ${state === 'error' ? `<p class="rail-note">${esc(fault.title)}. ${link('Try again', 'chats-again')}</p>` : ''}
     ${rail.more ? `<div class="rail-more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'chats-more', { cls: 'sm ghost', disabled: state === 'more' })}</div>` : ''}`;
 }
+const chatRows = () => `<div class="slot">${unsentPart()}</div>${rows()}`;
 export function railHtml() {
   // A row that comes or goes above the one with the keyboard would leave that on another chat, which
   // Return would open.
   keepRow('.cmx .rail-list', field);
   return `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div>`
-    + `<nav class="rail-list" aria-label="Chats">${safe(() => `<div class="slot">${unsentPart()}</div>${rows()}`)}</nav>`;
+    + `<nav class="rail-list" aria-label="Chats">${safe(chatRows)}</nav>`;
 }
 /** Draws the list alone. */
 function paintRail() { paint('.cmx .rail', railHtml()); }

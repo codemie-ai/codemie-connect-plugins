@@ -234,8 +234,19 @@ test('the same in what is still being written: it is drawn anew among the finish
   assert.equal(all('.answer .now p').length, 0);
   assert.equal(el.scrollTop, 590);
 });
-test('an answer ends while the reader is at its steps: they fold, and the thread doesn’t jump', async t => {
+test('an answer ends while a step is the first thing in view: the text under the steps stays where it is', async t => {
+  // At the first of six rows, and at the fifth.
+  for (const top of [310, 470]) {
+    const { el, scroll, end } = await reading(t);
+    scroll(top);
+    await end();
+    assert.equal(el.scrollTop, top - 200, String(top));
+    t.mock.restoreAll();
+  }
+});
+test('an answer ends while only its steps are in view: they fold, and the thread doesn’t jump', async t => {
   const { el, scroll, end } = await reading(t);
+  el.clientHeight = 60;
   scroll(470);
   await end();
   assert.equal(el.scrollTop, 470);
