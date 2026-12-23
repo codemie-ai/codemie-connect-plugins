@@ -14,7 +14,7 @@ const WRITE = {
   count: n => minus(n, num),
   lines: n => (n > 0 ? `+${num(n)}` : minus(n, num)),
   tokens: n => minus(n, compact),
-  money: n => minus(n, size => usd(size).replace(/\d+(?=\.)/, whole => num(Number(whole)))),
+  money: n => minus(n, usd),
   // Nearly nothing isn't nothing, and nearly all isn't all.
   percent: n => (n > 0 && n < 0.05 ? 'under 0.1%' : n >= 99.95 && n < 100 ? 'over 99.9%' : `${minus(Number(n.toFixed(1)), String)}%`),
 };

@@ -61,7 +61,7 @@ export const frame = (html, { full } = {}) => `<section class="cmx ${full ? 'ful
  *  the keyboard `stays` where it is. */
 export const heading = (title, intro, actions = '', { stays = false } = {}) => `<header class="page-head"><div class="grow"><h1${stays ? '' : ' tabindex="-1"'}>${esc(title)}</h1><p>${esc(intro)}</p></div>${actions}</header>`;
 /** A framed part of a page; `html` is HTML. */
-export const panel = (title, html, action = '') => `<section class="panel"><div class="panel-head"><h3>${esc(title)}</h3>${action}</div>${html}</section>`;
+export const panel = (title, html, action = '') => `<section class="panel"><div class="panel-head"><h2>${esc(title)}</h2>${action}</div>${html}</section>`;
 
 /** Rows of a name and its value; one that isn't known has no row. */
 export const facts = (rows, cls = '') => `<dl class="facts${cls ? ` ${cls}` : ''}">${rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
@@ -81,7 +81,7 @@ export const pick = (act, label, options, value, d = {}) =>
   `<span class="pick"><select data-act="${act}"${data(d)} aria-label="${esc(label)}">${options.map(([v, text]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down')}</span>`;
 /** A search box: each change runs `act` (`data-input`). */
 export const search = (act, label, value, d = {}) =>
-  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(value)}" data-input="${act}"${data(d)} autocomplete="off" spellcheck="false"></label>`;
+  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(value)}" data-input="${act}"${data(d)} dir="auto" autocomplete="off" spellcheck="false"></label>`;
 /** A menu's list shows so many rows. */
 export const ROWS = 100;
 /** What a list says that has more than it shows; `q`: what is searched for already. */
@@ -91,21 +91,24 @@ const PAGE = 24;
 /** Whether an answer of such a list is the last page. How many there are the server may leave out: then a page
  *  that isn't full is the last one. */
 export const isLast = ({ items, page, pages }) => (typeof pages === 'number' ? page + 1 >= pages : items.length < PAGE);
-/** Tabs: `list` holds `[id, label, count?]`. A click runs `act` with `data-id`. */
+/** Tabs: `list` holds `[id, label, count?]`. A click runs `act` with `data-id`. What the chosen one shows goes
+ *  into `tabPanel`. */
 export const tabs = (act, label, list, value, d = {}) =>
-  `<div class="tabs" role="tablist" aria-label="${esc(label)}">${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" aria-selected="${id === value}" tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;
+  `<div class="tabs" role="tablist" aria-label="${esc(label)}">${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" id="cm-${act}-${id}" aria-selected="${id === value}"${id === value ? ` aria-controls="cm-${act}-panel"` : ''} tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;
+
+export const tabPanel = (act, value, html) => `<div class="tab-panel" role="tabpanel" id="cm-${act}-panel" aria-labelledby="cm-${act}-${value}">${html}</div>`;
 
 // ---------------------------------------------------------------- figures and names
 const short = (n, unit) => `${n.toFixed(1).replace(/\.0$/, '')}${unit}`;
-/** 950, 1.5K, 24K, 3.1M. */
-export const compact = n => (n >= 1e9 ? short(n / 1e9, 'B') : n >= 999_500 ? short(n / 1e6, 'M') : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? short(n / 1e3, 'K') : String(Math.round(n)));
+/** 950, 1.5K, 24K, 3.1M. What would round to a thousand is one of the next unit. */
+export const compact = n => (n >= 999.95e9 ? short(n / 1e12, 'T') : n >= 999.95e6 ? short(n / 1e9, 'B') : n >= 999_500 ? short(n / 1e6, 'M') : n >= 1e4 ? `${Math.round(n / 1e3)}K` : n >= 1e3 ? short(n / 1e3, 'K') : String(Math.round(n)));
 /** 12 400. */
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
-export const kb = n => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+export const kb = n => (n >= 1023.5 * 1024 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /** What is said of an assistant whose `policy` is null. */
 export const UNSURE = 'Connect doesn’t know yet whether its tools wait. It checks before each message.';
-/** Money: $12.40, and “under $0.01” for less. */
-export const usd = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`);
+/** Money: $12.40, $1 234.50, and “under $0.01” for less. */
+export const usd = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2).replace(/\d+(?=\.)/, whole => num(Number(whole)))}`);
 const pad = n => String(n).padStart(2, '0');
 /** The time of a moment on this Mac's clock, as 14:20; '' for none. */
 export const clock = at => { const d = new Date(at ?? NaN); return Number.isNaN(d.getTime()) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`; };

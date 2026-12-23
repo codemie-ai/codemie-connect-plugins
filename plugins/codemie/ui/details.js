@@ -143,13 +143,13 @@ const shownFile = () => {
 function files(s) {
   const { path } = S.skills.one;
   const list = [{ path: 'SKILL.md', size: null, script: false }, ...s.files];
-  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${esc(f.path)}" aria-pressed="${f.path === path}">${icon(fileIcon(f.path))}<span class="grow cut">${esc(f.path)}</span>${f.script ? tag('Script', 'warn') : ''}${f.size === null || f.size === undefined ? '' : `<span class="faint small">${esc(kb(f.size))}</span>`}</button>`;
+  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${esc(f.path)}" aria-pressed="${f.path === path}">${icon(fileIcon(f.path))}<span class="grow cut">${esc(f.path)}</span>${f.script ? tag('Script', 'warn') : ''}${f.size === null || f.size === undefined ? '' : `<span class="muted small">${esc(kb(f.size))}</span>`}</button>`;
   const got = shownFile();
   const body = !got ? waiting('Loading the file…')
     : got.fault ? `<div class="file-note">${icon('alert')}<span>${esc(got.fault.message)}</span>${btn('Try again', 'file-text', { cls: 'sm', data: { path } })}</div>`
       : got.binary ? `<div class="file-note">${icon('file')}<span>This file is not text, so it can’t be shown here.</span></div>`
         : long(got.text || 'Empty.');
-  return `<section class="panel files-panel"><div class="panel-head"><h3>${esc(count(list.length, 'file'))}</h3>${got?.text ? btn('Copy', 'copy-file', { ic: 'copy', cls: 'ghost sm' }) : ''}</div><div class="file-rows">${list.map(row).join('')}</div>${body}</section>`;
+  return `<section class="panel files-panel"><div class="panel-head"><h2>${esc(count(list.length, 'file'))}</h2>${got?.text ? btn('Copy', 'copy-file', { ic: 'copy', cls: 'ghost sm' }) : ''}</div><div class="file-rows">${list.map(row).join('')}</div>${body}</section>`;
 }
 on('file-text', async el => {
   const { one } = S.skills;

@@ -126,7 +126,7 @@ function draw(part, answers) {
 /** A part whose feature is off: there is nothing to try again. */
 function turnedOff() { const { title, text } = new Fault('unavailable'); return `<div class="an-fail">${icon('minus')}<div><b>${esc(title)}</b><p>${esc(text)}</p></div></div>`; }
 /** A part as HTML, whatever state its reports are in. */
-export function drawPart(part) {
+export function drawPart(part, h = 'h3') {
   const answers = part.asks.map(answerTo);
   const [first] = answers;
   const waits = first?.state !== 'done';
@@ -138,7 +138,7 @@ export function drawPart(part) {
   const busy = waits && first?.at;
   const table = box().tables.has(part.id);
   const toggle = part.twin && first?.at ? ibtn(table ? 'chart' : 'table', table ? 'Show the chart' : 'Show as a table', 'an-view', { cls: 'sm', data: { id: part.id } }) : '';
-  const head = part.title ? `<div class="panel-head"><div class="grow"><h3>${esc(part.title)}</h3>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}${part.actions ?? ''}${toggle}</div>` : '';
+  const head = part.title ? `<div class="panel-head"><div class="grow"><${h}>${esc(part.title)}</${h}>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}${part.actions ?? ''}${toggle}</div>` : '';
   return `<section class="an-part${part.bare ? '' : ' panel'}${part.wide ? ' wide' : ''}" data-w="${esc(part.id)}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>${head}<div class="an-body">${body}</div></section>`;
 }
 /** One line for a screen reader about what is still on its way. */

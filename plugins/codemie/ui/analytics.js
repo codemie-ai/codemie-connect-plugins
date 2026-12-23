@@ -3,7 +3,7 @@
 //
 //   analytics/insights · analytics/cli · analytics/ai/overview|people|repositories|sessions
 //   analytics/ai/person/<id> · analytics/ai/session/<id>
-import { blank, btn, esc, Fault, frame, go, guard, heading, note, on, page, redraw, S, tabs } from './kit.js';
+import { blank, btn, esc, Fault, frame, go, guard, heading, note, on, page, redraw, S, tabPanel, tabs } from './kit.js';
 import { gate, ready } from './account.js';
 import { checkTip, hideTip, startTips } from './charts.js';
 import { dayName } from './figures.js';
@@ -67,7 +67,7 @@ async function open(route) {
 }
 
 // ---------------------------------------------------------------- drawing
-const section = ({ title, sub, actions = '', parts: list }) => `<section class="an-sec">${title ? `<div class="an-head"><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${actions}</div>` : ''}<div class="an-grid">${list.map(drawPart).join('')}</div></section>`;
+const section = ({ title, sub, actions = '', parts: list }) => `<section class="an-sec">${title ? `<div class="an-head"><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${actions}</div>` : ''}<div class="an-grid">${list.map(part => drawPart(part, title ? 'h3' : 'h2')).join('')}</div></section>`;
 function emptyNote(at, list) {
   const [id, none, words] = EMPTY[at.sub ?? at.tab] ?? [];
   const part = id && list.flatMap(s => s.parts).find(p => p.id === id);
@@ -91,9 +91,11 @@ function view(route) {
     return frame(personHead(at.id, from[1] ?? 'ai/people') + filterRow({ people: false }) + (wrong() || about() + list.map(section).join('')) + progress());
   }
   const top = heading('Analytics', 'What AI use costs and what it delivers.', '', { stays: byTab }) + tabs('an-tab', 'Analytics', offered().map(([id, words]) => [id, words]), at.tab);
-  if (turnedOff(at)) { const { title, text } = new Fault('unavailable'); return frame(top + blank('minus', title, text)); }
+  const shown = html => tabPanel('an-tab', at.tab, html);
+  if (turnedOff(at)) { const { title, text } = new Fault('unavailable'); return frame(top + shown(blank('minus', title, text))); }
   const subs = at.tab === 'ai' ? tabs('an-sub', 'AI Attribution', SUBS.filter(s => s[0] !== 'people' || seesOthers()), at.sub) : '';
-  return frame(top + filterRow() + subs + (wrong() || (at.tab === 'ai' ? about() : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('')) + progress());
+  const all = wrong() || (at.tab === 'ai' ? about() : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('');
+  return frame(top + shown(filterRow() + subs + (subs ? tabPanel('an-sub', at.sub, all) : all)) + progress());
 }
 const wrong = () => { const words = wrongDates(); return words && blank('clock', words, 'Change the dates above.', btn('Clear filters', 'an-clear')); };
 

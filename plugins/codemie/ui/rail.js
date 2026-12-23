@@ -273,7 +273,7 @@ function moveTo(id, name) {
 on('move-to', el => { closeMenu(true); return moveTo(el.dataset.id, el.dataset.name); });
 
 /** A sheet that asks for a name; Return saves it (chat.js hears the key). */
-const nameSheet = (title, value, act, d) => sheet(title, `<label class="form"><span>Name</span><input class="field" type="text" value="${esc(value)}" maxlength="80" data-enter="${act}" autocomplete="off"></label>`,
+const nameSheet = (title, value, act, d) => sheet(title, `<label class="form"><span>Name</span><input class="field" type="text" dir="auto" value="${esc(value)}" maxlength="80" data-enter="${act}" autocomplete="off"></label>`,
   { foot: btn('Cancel', 'close-sheet') + btn('Save', act, { cls: 'primary', data: d }) });
 const typedName = () => document.querySelector('.plug-sheet input')?.value.trim() ?? '';
 on('rename-chat', el => { const { id } = el.dataset; closeMenu(); nameSheet('Rename chat', titleOf(anyOf(id)), 'save-name', { id }); });

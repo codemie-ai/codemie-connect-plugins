@@ -65,7 +65,7 @@ function safely(one, id, who, words, draw, more = () => '') {
   try {
     return draw();
   } catch {
-    return `<article class="msg ${who}" id="${id}"><div class="msg-in"><p class="faint small">${words}</p><div class="msg-acts">${more()}${webLink('Open in CodeMie', 'Opens this chat in your browser', 'chats', one.id)}</div></div></article>`;
+    return `<article class="msg ${who}" id="${id}"><div class="msg-in"><p class="muted small">${words}</p><div class="msg-acts">${more()}${webLink('Open in CodeMie', 'Opens this chat in your browser', 'chats', one.id)}</div></div></article>`;
   }
 }
 /** A message is on its way: the last question and answer can't be changed under it. */
@@ -83,14 +83,14 @@ function question(one, turn, isLast) {
 }
 /** How an answer that isn't whole ended, in words. */
 function ending(answer, isLast) {
-  if (answer.state === 'stopped') return '<p class="faint small">Stopped before it was done.</p>';
+  if (answer.state === 'stopped') return '<p class="muted small">Stopped before it was done.</p>';
   if (answer.state === 'error') {
     const { detail, text } = answer.error ? new Fault(answer.error.code, answer.error.message) : { text: '' };
     // A reason that CodeMie or the model gave may come without its full stop.
     const why = (detail || text).trim().replace(/([^.!?…])$/, '$1.');
     return note('warn', 'alert', `<b>The answer ended with an error.</b>${why ? ` ${esc(why)}` : ''}${isLast ? ` ${link('Answer again', 'answer-again')}` : ''}`);
   }
-  return answer.state === 'done' && !answer.text && !answer.files.length ? '<p class="faint small">This answer has no text.</p>' : '';
+  return answer.state === 'done' && !answer.text && !answer.files.length ? '<p class="muted small">This answer has no text.</p>' : '';
 }
 /** From one answer of a turn to the next. */
 function variantsHtml(one, turn) {
@@ -218,7 +218,7 @@ on('rate', async el => {
   // The user may have gone on meanwhile: nothing opens over another chat or page.
   if (value !== 'down' || !isShown(one)) return;
   const answer = numberOf(one.turns.find(t => t.index === Number(turn)), Number(n));
-  sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
+  sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" dir="auto" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
     { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, answer } }) });
 });
 on('send-comment', el => {

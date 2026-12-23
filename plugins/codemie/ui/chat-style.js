@@ -8,7 +8,7 @@ export const chatCss = `
 .cmx .rail{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;padding:14px 10px 10px;border-right:1px solid var(--line);background:var(--surface-2)}
 .cmx .rail-top{display:grid;gap:8px;flex:none}
 .cmx .rail-list{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px;margin:0 -6px;padding:0 6px;overflow:hidden auto}
-.cmx .rail h2{display:flex;align-items:center;justify-content:space-between;height:24px;padding:0 4px 0 8px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-3)}
+.cmx .rail h2{display:flex;align-items:center;justify-content:space-between;height:24px;padding:0 4px 0 8px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-2)}
 .cmx .rail-item{position:relative;display:flex;align-items:center;min-width:0;border-radius:8px}
 .cmx .rail-item:hover{background:var(--hover)}
 .cmx .rail-item.on{background:var(--selected)}
@@ -20,7 +20,7 @@ export const chatCss = `
 .cmx .rail-item>.icon-btn{position:absolute;right:4px;opacity:0;background:var(--hover)}
 .cmx .rail-item.on>.icon-btn{background:var(--selected)}
 .cmx .rail-item:is(:hover,:focus-within)>.icon-btn,.cmx .rail-item>.icon-btn[aria-expanded=true]{opacity:1}
-.cmx .rail-note{padding:4px 8px;font-size:12px;line-height:18px;color:var(--text-3);overflow-wrap:anywhere}
+.cmx .rail-note{padding:4px 8px;font-size:12px;line-height:18px;color:var(--text-2);overflow-wrap:anywhere}
 .cmx .rail-more{display:grid;justify-items:center}
 .cmx .rail .spin{width:12px;height:12px}
 .cmx .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
@@ -34,7 +34,7 @@ export const chatCss = `
 .cmx .thread-head{display:flex;flex:none;align-items:center;gap:10px;height:54px;padding:0 12px 0 20px;border-bottom:1px solid var(--line)}
 .cmx .thread-head .face{width:28px;height:28px;border-radius:8px;font-size:11px}
 .cmx .thread-head h1{font-size:14px;line-height:19px;letter-spacing:-.2px}
-.cmx .under-title{font-size:11.5px;line-height:16px;color:var(--text-3)}
+.cmx .under-title{font-size:11.5px;line-height:16px;color:var(--text-2)}
 .cmx .under-title .link{font-size:11.5px;color:var(--text-2)}
 .cmx .head-acts{display:flex;flex:none;gap:2px}
 .cmx .banner{display:flex;align-items:center;gap:10px;padding:9px 20px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--warn) 9%,var(--surface));font-size:12.5px}
@@ -52,7 +52,7 @@ export const chatCss = `
 .cmx .msg.bot>.face{width:28px;height:28px;border-radius:8px;font-size:11px}
 .cmx .msg-in{min-width:0}
 .cmx .msg-name{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
-.cmx .msg-name small,.cmx .msg-acts small{font-size:11.5px;font-weight:400;color:var(--text-3)}
+.cmx .msg-name small,.cmx .msg-acts small{font-size:11.5px;font-weight:400;color:var(--text-2)}
 .cmx .msg-in>:is(.files,.note){margin-top:12px}
 .cmx .msg-acts{display:flex;align-items:center;gap:2px;min-height:26px;margin:8px 0 0 -6px}
 .cmx .msg-acts small{margin:0 6px}
@@ -61,7 +61,7 @@ export const chatCss = `
 .cmx .variants{display:inline-flex;align-items:center;margin-right:6px}
 .cmx .variants small{margin:0 2px;font-variant-numeric:tabular-nums}
 .cmx .files{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
-.cmx .file small{color:var(--text-3);font-size:11px}
+.cmx .file small{color:var(--text-2);font-size:11px}
 .cmx .picture{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px}
 .cmx .answer .md+.md{margin-top:10px}
 .cmx .answer .md:empty+.md{margin-top:0}
@@ -87,14 +87,14 @@ export const chatCss = `
 .cmx .bad{color:var(--danger)}
 .cmx .step-in{margin:0 0 6px 7px;padding-left:16px;border-left:2px solid var(--line)}
 .cmx .step-body{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:5px;margin:2px 0 10px 24px;font-size:11.5px;line-height:17px}
-.cmx .step-body b{font-weight:500;color:var(--text-3)}
+.cmx .step-body b{font-weight:500;color:var(--text-2)}
 .cmx .step-body p{color:var(--text-2);overflow-wrap:anywhere}
 .cmx .step-body pre{width:100%;max-height:420px;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-family:var(--mono);font-size:11.5px;line-height:17px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
 .cmx .args{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}
-.cmx .args dt{color:var(--text-3)}
+.cmx .args dt{color:var(--text-2)}
 .cmx .args dd{max-height:200px;margin:0;font-family:var(--mono);white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
 .cmx .step-say{margin:6px 0}
-.cmx .step-now{font-size:12.5px;color:var(--text-3)}
+.cmx .step-now{font-size:12.5px;color:var(--text-2)}
 .cmx .ask{display:grid;gap:12px;margin-top:14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--warn) 6%,var(--surface))}
 .cmx .ask-head{display:flex;gap:10px}
 .cmx .ask-head>.ic{margin-top:2px;color:var(--warn)}
@@ -130,11 +130,11 @@ export const chatCss = `
 .cmx .choice .n{flex:none;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent-soft);font-size:10.5px;line-height:16px;text-align:center}
 .cmx .go-slot{display:grid;flex:none;margin-left:4px}
 .cmx .go{display:grid;place-items:center;width:32px;height:32px;border-radius:10px}
-.cmx .icon-btn.go{background:var(--accent);color:#fff}
+.cmx .icon-btn.go{background:var(--accent);color:var(--bg)}
 .cmx .icon-btn.go[aria-disabled=true]{background:var(--raised);color:var(--text-3);opacity:1}
 .cmx .icon-btn.go.stop{background:var(--text);color:var(--bg)}
-.cmx .hint{margin-top:7px;font-size:11.5px;line-height:16px;color:var(--text-3);text-align:center;overflow-wrap:anywhere}
-.cmx .hint.now{color:var(--text-2)}
+.cmx .hint{margin-top:7px;font-size:11.5px;line-height:16px;color:var(--text-2);text-align:center;overflow-wrap:anywhere}
+.cmx .hint.now{color:var(--text)}
 .cmx .hint .link{font-size:11.5px}
 .cmx.pop .facts{padding:4px 10px 6px}
 .cmx .form{display:grid;gap:6px;font-size:12px}
@@ -157,7 +157,7 @@ export const chatCss = `
 .cmx .policy button:hover{background:var(--hover)}
 .cmx .policy button:focus-visible{outline-offset:-2px}
 .cmx .policy button[aria-pressed=true]{background:var(--selected)}
-.cmx .policy small{font-size:11.5px;line-height:16px;color:var(--text-3)}
+.cmx .policy small{font-size:11.5px;line-height:16px;color:var(--text-2)}
 .cmx .chosen{display:grid;margin:0 0 8px;padding:0;list-style:none}
 .cmx .chosen li{display:flex;align-items:center;gap:8px;min-height:28px;font-size:12.5px}
 .cmx .opt{display:flex;align-items:flex-start;gap:12px}

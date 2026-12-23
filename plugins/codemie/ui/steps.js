@@ -179,7 +179,7 @@ function call(x, step) {
   const key = `${x.key}/${step.id}`;
   const s = sense(step);
   const words = !ran(step) ? `${NOT_RUN[step.state]}: ${nameOf(step)}` : sentence([step], { now: step.state === 'running' });
-  const more = s.target && s.target !== s.file ? ` <span class="faint">${esc(short(s.target))}</span>` : '';
+  const more = s.target && s.target !== s.file ? ` <span class="muted">${esc(short(s.target))}</span>` : '';
   return `<div>${row(x, key, MARK[step.state] ?? icon(KINDS[s.kind][2]), `${esc(words)}${more}${endings([step])}`)}${x.isOpen(key) ? body(x, step) : ''}</div>`;
 }
 function group(x, { steps, inner }) {

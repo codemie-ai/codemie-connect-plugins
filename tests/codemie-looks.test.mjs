@@ -1,0 +1,67 @@
+// What every page owes its reader, whatever is on it: words that can be read in both themes, headings and
+// tabs that a screen reader can follow, and names in any script.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compact, kb, usd } from '../plugins/codemie/ui/parts.js';
+import { open } from './helpers/chat-page.mjs';
+import { fakeCodemie } from './helpers/fake-codemie.mjs';
+import { openFrame, settle } from './helpers/fake-frame.mjs';
+
+const PAGES = [['chat', 'ch-1'], ['chat', 'new'], ['assistants', ''], ['assistants', 'as-ledger'], ['skills', ''], ['skills', 'sk-digest'], ['analytics', ''], ['analytics', 'ai/overview'], ['analytics', 'ai/people']];
+const start = async t => { const codemie = fakeCodemie(t, { role: 'admin' }); return { codemie, frame: await openFrame(t, { codemie }) }; };
+
+test('the palest text colour is for icons: words in it would be too pale in the light theme', async t => {
+  const { frame } = await open(t);
+  const css = frame.styles.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(^|;)\s*color:var\(--text-3\)/.test(body)).map(([, selector]) => selector.trim());
+  assert.ok(rules.length > 3);
+  assert.deepEqual(rules.filter(s => !/(\.ic|\.chev|\.go\[aria-disabled=true\])$/.test(s)), []);
+  assert.doesNotMatch(css, /\.go\{[^}]*color:#fff/, 'the arrow of Send on the dark theme’s blue');
+});
+test('headings go down one step at a time, on every page', async t => {
+  const { frame } = await start(t);
+  for (const [id, route] of PAGES) {
+    await frame.show(id, route);
+    await settle();
+    const levels = frame.doc.querySelectorAll('.cmx h1, .cmx h2, .cmx h3, .cmx h4').filter(h => !h.closest('.md') && !h.closest('.rail')).map(h => Number(h.tagName[1]));
+    assert.equal(levels[0], 1, `${id}/${route}`);
+    assert.ok(levels.every((n, i) => i === 0 || n <= levels[i - 1] + 1), `${id}/${route}: ${levels.join(' ')}`);
+  }
+});
+test('a chosen tab names what it shows, and that names its tab', async t => {
+  const { frame } = await start(t);
+  for (const [id, route, rows] of [['assistants', '', 1], ['skills', '', 1], ['analytics', '', 1], ['analytics', 'ai/overview', 2], ['analytics', 'ai/people', 2]]) {
+    await frame.show(id, route);
+    await settle();
+    const chosen = frame.doc.querySelectorAll('[role=tab][aria-selected=true]');
+    assert.equal(chosen.length, rows);
+    for (const tab of chosen) {
+      const panel = frame.doc.querySelector(`[id="${tab.getAttribute('aria-controls')}"]`);
+      assert.equal(panel?.getAttribute('role'), 'tabpanel', `${id}/${route}`);
+      assert.equal(panel.getAttribute('aria-labelledby'), tab.getAttribute('id'));
+    }
+    for (const tab of frame.doc.querySelectorAll('[role=tab][aria-selected=false]')) assert.equal(tab.getAttribute('aria-controls'), null, 'what it would show isn’t there');
+  }
+  await frame.show('skills');
+  await frame.click('tab', { page: 'skills', id: 'installed' });
+  assert.ok(frame.doc.querySelector('[role=tabpanel] .rows'));
+});
+test('a field takes the direction of what is written in it', async t => {
+  const { frame } = await open(t);
+  const all = () => frame.doc.querySelectorAll('textarea, input').filter(el => !['checkbox', 'radio', 'date'].includes(el.getAttribute('type')) && el.getAttribute('readonly') === null);
+  const check = where => { assert.ok(all().length); for (const el of all()) assert.equal(el.getAttribute('dir'), 'auto', where); };
+  check('chat');
+  await frame.click('new-folder');
+  check('sheet');
+  await frame.key('Escape');
+  await frame.click('rate', { mark: 'down' });
+  check('comment');
+  await frame.key('Escape');
+  await frame.show('assistants');
+  check('assistants');
+});
+test('figures: just under the next unit, and thousands of dollars', () => {
+  assert.deepEqual([999, 1000, 9_960, 999_499, 999_500, 999_949_999, 999_950_000, 999_950_000_000, 4.2e12].map(compact), ['999', '1K', '10K', '999K', '1M', '999.9M', '1B', '1T', '4.2T']);
+  assert.deepEqual([999, 1024, 1_047_000, 1_048_575, 1_048_576].map(kb), ['999 B', '1 KB', '1022 KB', '1.0 MB', '1.0 MB']);
+  assert.deepEqual([0, 0.004, 12.4, 1234.5, 1_234_567.891].map(usd), ['$0.00', 'under $0.01', '$12.40', '$1 234.50', '$1 234 567.89']);
+});

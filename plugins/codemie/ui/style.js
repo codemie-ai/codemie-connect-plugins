@@ -12,7 +12,6 @@ export const css = `
 .cmx .ic{width:16px;height:16px;flex:none}
 .cmx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cmx .muted{color:var(--text-2)}
-.cmx .faint{color:var(--text-3)}
 .cmx .small{font-size:12px;line-height:18px}
 .cmx .cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmx .grow{flex:1;min-width:0}
@@ -53,7 +52,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .tag{flex:none;max-width:200px;font-weight:500}
 .cmx .tag .ic{width:12px;height:12px}
 .cmx .tag.bad{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent);background:color-mix(in srgb,var(--danger) 12%,transparent)}
-.cmx .stat{display:inline-flex;align-items:center;gap:4px;margin-right:4px;font-size:11.5px;color:var(--text-3)}
+.cmx .stat{display:inline-flex;align-items:center;gap:4px;margin-right:4px;font-size:11.5px;color:var(--text-2)}
 .cmx .stat .ic{width:13px;height:13px}
 .cmx .tabs{gap:12px;overflow-x:auto;scrollbar-width:none}
 .cmx .tab{flex:none;padding:8px 4px 10px;letter-spacing:inherit}
@@ -74,16 +73,16 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx.pop .search-box{flex:none;margin:2px 2px 6px}
 .cmx .pop-list{min-height:0;overflow:auto}
 .cmx .pop-list :focus-visible{outline-offset:-2px}
-.cmx .pop-title{padding:6px 10px 4px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-3)}
-.cmx .pop-none{padding:10px;color:var(--text-3)}
-.cmx .pop-foot{padding:8px 10px 6px;font-size:11.5px;line-height:16px;color:var(--text-3)}
+.cmx .pop-title{padding:6px 10px 4px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-2)}
+.cmx .pop-none{padding:10px;color:var(--text-2)}
+.cmx .pop-foot{padding:8px 10px 6px;font-size:11.5px;line-height:16px;color:var(--text-2)}
 .cmx .menu-item{gap:9px;padding:5px 10px;font-size:12.5px;font-weight:400;letter-spacing:inherit}
 .cmx .menu-item .ic{width:15px;height:15px;color:var(--text-2)}
 .cmx .menu-item[aria-checked=true] .ic:last-child{color:var(--accent-ink)}
 .cmx .menu-item.danger,.cmx .menu-item.danger .ic{color:var(--danger)}
 .cmx .mi-text{flex:1;min-width:0;display:grid}
 .cmx .mi-text>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmx .mi-text small{font-size:11.5px;line-height:16px;color:var(--text-3)}
+.cmx .mi-text small{font-size:11.5px;line-height:16px;color:var(--text-2)}
 .cmx .menu-sep{margin:5px 4px}
 .cmx.sheet>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 10px}
 .cmx.sheet h2{font-size:15px;line-height:24px}
@@ -98,7 +97,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .filters .search-box{flex:1 1 240px;max-width:360px}
 .cmx .panel{min-width:0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .cmx .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px;margin-bottom:8px}
-.cmx .panel-head h3{font-size:13px;line-height:20px}
+.cmx .panel-head :is(h2,h3){font-size:13px;line-height:20px}
 .cmx .note{display:flex;gap:10px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font-size:12.5px;line-height:19px;color:var(--text-2);overflow-wrap:anywhere}
 .cmx .note>.ic{margin-top:2px}
 .cmx .note>div{min-width:0;flex:1}
@@ -113,7 +112,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .blank-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--raised);color:var(--text)}
 .cmx .blank-ic .ic{width:20px;height:20px}
 .cmx .blank-act{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
-.cmx .under{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:-34px;font-size:12px;color:var(--text-3);text-align:center;overflow-wrap:anywhere}
+.cmx .under{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:-34px;font-size:12px;color:var(--text-2);text-align:center;overflow-wrap:anywhere}
 .cmx .under .ic{width:14px;height:14px}
 .cmx .rows{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .cmx .rows>*{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}
@@ -132,13 +131,15 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .card{position:relative;display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:border-color .12s,opacity .12s}
 .cmx .card:hover{border-color:var(--line-strong)}
 .cmx .card-top{display:flex;align-items:flex-start;gap:11px}
-.cmx .card-title{display:block;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:13.5px;line-height:19px;font-weight:600;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.cmx .card-title{display:block;max-width:100%;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:13.5px;line-height:19px;font-weight:600;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+/* A name of any length: its card and the ones beside it keep their height. */
+.cmx .card :is(.card-title>span,.card-by){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* The title opens the card, so a click anywhere on it does; its other buttons lie above. */
 .cmx .card-title::after{content:"";position:absolute;inset:0;border-radius:12px}
 .cmx .card-title:focus-visible{outline:none}
 .cmx .card-title:focus-visible::after{outline:2px solid var(--accent)}
 .cmx .card :is(.icon-btn,.btn){position:relative;z-index:1}
-.cmx .card-by{font-size:11.5px;line-height:17px;color:var(--text-3);overflow-wrap:anywhere}
+.cmx .card-by{font-size:11.5px;line-height:17px;color:var(--text-2);overflow-wrap:anywhere}
 .cmx .card-about{flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-family:var(--sans);line-height:19px;letter-spacing:0;color:var(--text-2);overflow-wrap:anywhere}
 .cmx .card-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:28px}
 .cmx .card-foot>.btn:last-child{margin-left:auto}
@@ -164,7 +165,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .starter:hover{border-color:var(--line-strong);background:var(--hover)}
 .cmx .starter .ic{width:14px;height:14px;color:var(--text-3)}
 .cmx .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:12px;line-height:18px}
-.cmx .facts dt{color:var(--text-3)}
+.cmx .facts dt{color:var(--text-2)}
 .cmx .facts dd{margin:0;text-align:right;overflow-wrap:anywhere}
 .cmx .kits{display:grid;gap:10px;font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .cmx .kits b{display:block}
@@ -180,6 +181,13 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .file-row:focus-visible{outline-offset:-2px}
 .cmx .file-row .ic{width:15px;height:15px;color:var(--text-2)}
 .cmx .file-note{display:flex;align-items:center;gap:10px;padding:14px 18px;color:var(--text-2)}
+
+/* ---------------------------------------------------------------- words in any script */
+/* A name, a message and each paragraph of an answer run the way their own first letter does. */
+.cmx :is(.cut,.bubble,.card-title>span,.card-about,.prose,.long,.starter>span,.chip>span,.mi-text>span,.link.name,.detail-head h1),
+.cmx .md :is(p,li,h3,h4,h5,h6,th,td){unicode-bidi:plaintext;text-align:start}
+.cmx .welcome :is(h2,p){unicode-bidi:plaintext}
+.cmx .tab-panel{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
 
 /* ---------------------------------------------------------------- settings */
 .cmx.set{display:grid;gap:12px;padding-top:12px}
@@ -204,13 +212,13 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .md hr{margin:16px 0}
 .cmx .md code{padding:1px 5px;border-radius:4px;background:var(--raised);color:var(--text);font-size:12px}
 .cmx .code{border:1px solid var(--line);border-radius:10px;background:var(--surface-2);overflow:hidden}
-.cmx .code-head{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11.5px;line-height:18px;color:var(--text-3)}
+.cmx .code-head{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11.5px;line-height:18px;color:var(--text-2)}
 .cmx .code pre{margin:0;padding:12px;border:0;border-radius:0;background:none;overflow:auto;white-space:pre;overflow-wrap:normal;line-height:19px}
 .cmx .code pre code{padding:0;background:none}
 /* It holds what is written for screen readers only, or the page itself would scroll sideways for that. */
 .cmx .tbl-wrap{position:relative;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .cmx .tbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:13px;line-height:19px;letter-spacing:0}
-.cmx .tbl :is(th,td){padding:8px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:break-word}
+.cmx .tbl :is(th,td){padding:8px 12px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
 .cmx .tbl thead th{border-top:0;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}
 .cmx .tbl .r{text-align:right;font-variant-numeric:tabular-nums}
 .cmx .remote{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:8px;font-size:13px;color:var(--text-2);vertical-align:middle}

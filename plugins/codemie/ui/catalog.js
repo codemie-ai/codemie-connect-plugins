@@ -1,7 +1,7 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, isLast, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabs, tag, told,
+  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, isLast, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabPanel, tabs, tag, told,
 } from './kit.js';
 import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
@@ -96,7 +96,7 @@ function close(id) {
 }
 
 // ---------------------------------------------------------------- cards
-const card = (id, x, face_, foot) => `<article class="card"><div class="card-top">${face_}<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${esc(x.id)}">${esc(x.name || 'Untitled')}</button>${by(x.by)}</div>${star(id, x, 'sm')}</div>
+const card = (id, x, face_, foot) => `<article class="card"><div class="card-top">${face_}<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${esc(x.id)}"><span>${esc(x.name || 'Untitled')}</span></button>${by(x.by)}</div>${star(id, x, 'sm')}</div>
   <p class="card-about">${esc(x.about)}</p><div class="card-foot">${foot}</div></article>`;
 
 const CARD = {
@@ -128,7 +128,7 @@ function cardList(id) {
   }
   return `<div class="cards"${state === 'loading' ? ' aria-busy="true"' : ''}>${items.map(CARD[id]).join('')}</div>
     ${state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}.</b> ${esc(fault.text)} ${failed === 'more' ? '' : link('Try again', 'again')}`) : ''}
-    ${whole || state === 'loading' ? '' : `<div class="more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'more', { data: { page: id }, disabled: state === 'more' })}<span class="faint">${esc(`${items.length} of ${total ?? 'many'}`)}</span></div>`}`;
+    ${whole || state === 'loading' ? '' : `<div class="more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'more', { data: { page: id }, disabled: state === 'more' })}<span class="muted">${esc(`${items.length} of ${total ?? 'many'}`)}</span></div>`}`;
 }
 
 // ---------------------------------------------------------------- the page
@@ -141,16 +141,16 @@ function listPage(id) {
     .map(([tab, label]) => [tab, label, tab === 'installed' ? S.skills.installed.items?.length : tab === s.tab ? s.list.total : null]);
   const bar = tabs('tab', words.title, all, s.tab, { page: id });
   const closed = gate();
-  if (mac) return frame(`${top}${bar}${installedTab()}`);
+  const shown = html => tabPanel('tab', s.tab, html);
+  if (mac) return frame(`${top}${bar}${shown(installedTab())}`);
   // What is on this Mac stays in reach with nobody signed in.
-  if (closed) return frame(`${top}${id === 'skills' ? bar : ''}${closed}`);
-  return frame(`${top}${bar}
-    <div class="filters">${search('find', words.find, s.q, { page: id })}
+  if (closed) return frame(`${top}${id === 'skills' ? bar + shown(closed) : closed}`);
+  return frame(`${top}${bar}${shown(`<div class="filters">${search('find', words.find, s.q, { page: id })}
       ${s.tab === 'marketplace' ? '' : projectButton(id, s.project)}
       ${s.categories.length ? pick('filter', 'Category', [['', 'All categories'], ...s.categories.map(c => [c.id, c.name || c.id])], s.category, { page: id, name: 'category' }) : ''}
       ${s.tab === 'marketplace' && id === 'assistants' ? pick('filter', 'Order', [['usage', 'Most used'], ['name', 'Name']], s.sort, { page: id, name: 'sort' }) : ''}
     </div>
-    ${cardList(id)}`);
+    ${cardList(id)}`)}`);
 }
 const view = (id, detail) => route => (route ? frame(gate() || detail()) : listPage(id));
 

@@ -185,7 +185,7 @@ export function sessionsPart(id, args, { people = seesOthers(), alone = false, m
           { id: 'start', head: 'Started', text: r => when(r.start_time) },
           { id: 'prompt', head: 'Prompt', text: promptOf, html: r => (/^[A-Za-z0-9_-]{1,128}$/.test(r.trace_id ?? '') ? `<button type="button" class="link name an-prompt" data-act="an-session" data-id="${esc(r.trace_id)}" title="${esc(promptOf(r))}">${esc(promptOf(r))}</button>` : esc(promptOf(r))) },
           ...(people ? [{ id: 'person', head: 'Person', text: mailOf }] : []),
-          { id: 'repo', head: 'Repository', text: r => r.repository || NOWHERE, html: r => (r.repository ? `${esc(r.repository)}<small>${esc(r.branch || 'no branch')}</small>` : `<span class="faint">${NOWHERE}</span>`) },
+          { id: 'repo', head: 'Repository', text: r => r.repository || NOWHERE, html: r => (r.repository ? `${esc(r.repository)}<small>${esc(r.branch || 'no branch')}</small>` : `<span class="muted">${NOWHERE}</span>`) },
           { id: 'cost', head: 'Est. cost', fig: r => estimate(r) },
           ...(sort === 'context' ? [{ id: 'context', head: 'Context per request', fig: r => fig(r.ctx_per_call, 'tokens') }, { id: 'reread', head: 'Re-read, of the cost', fig: r => fig(r.cost_available === false ? null : r.bloat_pct, 'percent') }]
             : [{ id: 'net', head: 'Net lines', fig: r => lines(r.net_lines) }]),

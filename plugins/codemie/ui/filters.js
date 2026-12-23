@@ -90,7 +90,7 @@ export function filterRow({ people = true } = {}) {
   const f = F();
   const set = f.own || f.period !== 'last_30_days' || f.projects.length || (people && f.people.length);
   return `<div class="filters an-filters" role="group" aria-label="Filters">${pick('an-period', 'Period', [...PERIODS.map(p => [p[0], p[1]]), ['own', 'Own dates']], f.own ? 'own' : f.period)}
-      ${f.own ? `${date('from', 'Start date, UTC')}<span class="faint">to</span>${date('to', 'End date, UTC')}` : ''}${chooser('projects')}${people && seesOthers() ? chooser('people') : ''}${set ? link('Clear filters', 'an-clear') : ''}
+      ${f.own ? `${date('from', 'Start date, UTC')}<span class="muted">to</span>${date('to', 'End date, UTC')}` : ''}${chooser('projects')}${people && seesOthers() ? chooser('people') : ''}${set ? link('Clear filters', 'an-clear') : ''}
       <span class="grow"></span>${btn('Refresh', 'an-refresh', { ic: 'refresh', title: 'CodeMie’s answers are kept for five minutes. This asks again.' })}</div>
     ${people && SEES[S.account.role] ? `<p class="an-sees">${esc(SEES[S.account.role])}</p>` : ''}`;
 }
