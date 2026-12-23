@@ -1,10 +1,10 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
+import { call, closeMenu, cutWords, esc, go, guard, isLast, item, link, on, openMenu, paintMenu, redraw, resting, ROWS, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
 import { paintSides } from './live.js';
-import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
+import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, MOST_SOURCES, picksOf, takeAlong } from './unsent.js';
 
 const TYPING = 250;
 
@@ -90,15 +90,21 @@ const TOOLS = [
 export const tools = () => TOOLS.filter(([, , , has]) => has());
 
 // ---------------------------------------------------------------- one menu with a search
-/** The open picker: `{kind, el, q, items, of, fault, box}`; `of`: the search its rows belong to; `box`:
+/** The open picker: `{kind, el, q, items, lacks, isCut, of, fault, box}`; `lacks`: which half of its rows
+ *  couldn't be read; `isCut`: CodeMie has more; `of`: the search its rows belong to; `box`:
  *  it was opened by a character typed in the message box, `{at, text}`, which goes once something is picked. */
 let picker = null;
 const turn = guard();
 const typing = resting();
 
+/** The first ones of the user's projects and of the Marketplace. */
 const both = (op, more, q) => Promise.allSettled([call(op, { scope: 'project', ...q }), call(op, { scope: 'marketplace', ...more, ...q })]).then(all => {
-  if (all.every(r => r.status === 'rejected')) throw all[0].reason;
-  return [...new Map(all.flatMap(r => r.value?.items ?? []).map(x => [x.id, x])).values()];
+  const lost = all.map(r => r.status === 'rejected');
+  if (lost[0] && lost[1]) throw all[0].reason;
+  return {
+    items: [...new Map(all.flatMap(r => r.value?.items ?? []).map(x => [x.id, x])).values()],
+    lacks: lost[0] ? 'Your projects' : lost[1] ? 'The Marketplace' : '', isCut: all.some(r => r.value && !isLast(r.value)),
+  };
 });
 const matches = (list, q) => list.filter(x => `${x.name} ${x.kind ?? ''}`.toLowerCase().includes(q.toLowerCase()));
 const noteOf = (words, isFree) => [words, isFree && 'Its tools run without asking'].filter(Boolean).join(' · ');
@@ -111,7 +117,7 @@ const KINDS = {
     row: s => item(s.name || 'Untitled', 'pick-skill', { ic: 'skill', note: s.about, on: picksOf().skills.some(x => x.id === s.id), many: true, data: { id: s.id, name: s.name || 'Untitled' } }),
   },
   source: {
-    label: 'Data sources', find: 'Find a data source', none: 'No data source matches.', foot: () => 'Searched besides the assistant’s own data.',
+    label: 'Data sources', find: 'Find a data source', none: 'No data source matches.', foot: () => `Up to ${MOST_SOURCES}, searched besides the assistant’s own data.`,
     here: () => S.chat.lists.get(sourcesKey()), load: loadSources,
     row: s => item(s.name || 'Untitled', 'pick-source', { ic: 'table', note: s.kind, on: picksOf().sources.some(x => x.id === s.id), many: true, data: { id: s.id, name: s.name || 'Untitled' } }),
   },
@@ -134,8 +140,10 @@ function pickerHtml() {
   const items = got?.items && (k.here ? matches(got.items, q.trim()) : got.items);
   const rows = got?.fault ? `<p class="pop-none">${esc(got.fault.title)}. ${link('Try again', 'pick-again')}</p>`
     : !items ? '<p class="pop-none" role="status">Loading…</p>'
-      : items.slice(0, 100).map(k.row).join('') || `<p class="pop-none" role="status">${q.trim() ? k.none : 'There is nothing to pick yet.'}</p>`;
-  return `${search('find-pick', k.find, q)}<div class="pop-list">${q ? '' : k.first?.() ?? ''}${rows}</div>${k.foot() ? `<p class="pop-foot">${esc(k.foot())}</p>` : ''}`;
+      : items.slice(0, ROWS).map(k.row).join('') || `<p class="pop-none" role="status">${q.trim() ? k.none : 'There is nothing to pick yet.'}</p>`;
+  const lacks = items && !got.fault && got.lacks ? `<p class="pop-none">${got.lacks} couldn’t be read. ${link('Try again', 'pick-again')}</p>` : '';
+  const foot = [k.foot(), items && (got.isCut || items.length > ROWS) && cutWords(q.trim())].filter(Boolean).join(' ');
+  return `${search('find-pick', k.find, q)}<div class="pop-list">${q ? '' : k.first?.() ?? ''}${rows}${lacks}</div>${foot ? `<p class="pop-foot">${esc(foot)}</p>` : ''}`;
 }
 function paintPicker() { if (picker?.el) paintMenu(picker.el, pickerHtml()); }
 async function readPicker() {
@@ -144,7 +152,7 @@ async function readPicker() {
   if (k.here) { if (k.here()?.fault) S.chat.lists.clear(); k.load(); paintPicker(); return; }
   const q = picker.q.trim();
   Object.assign(picker, { fault: null, of: null });
-  const got = await k.read(q ? { search: q } : {}).then(items => ({ items }), fault => ({ fault }));
+  const got = await k.read(q ? { search: q } : {}).catch(fault => ({ fault }));
   if (!mine() || !picker) return;
   Object.assign(picker, got, { of: q });
   paintPicker();
@@ -196,7 +204,14 @@ on('pick-skill', el => {
   if (!picked()) paintPicker();
   redraw();
 });
-on('pick-source', el => { const p = picksOf(); p.sources = flip(p.sources, { id: el.dataset.id, name: el.dataset.name, project: projectOf() }); paintPicker(); redraw(); });
+on('pick-source', el => {
+  const p = picksOf();
+  const next = flip(p.sources, { id: el.dataset.id, name: el.dataset.name, project: projectOf() });
+  if (next.length > MOST_SOURCES) { toast(`A message takes up to ${MOST_SOURCES} data sources.`); return; }
+  p.sources = next;
+  paintPicker();
+  redraw();
+});
 on('pick-model', el => { picksOf().model = el.dataset.id || null; closeMenu(true); redraw(); });
 on('pick-assistant', el => {
   const { id, name } = el.dataset;

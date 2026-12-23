@@ -7,6 +7,7 @@ import { isGone, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-
 import { isSame } from './ends.js';
 
 export const MOST_SKILLS = 10;
+export const MOST_SOURCES = 20;
 const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
 const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
 /** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
@@ -86,8 +87,9 @@ function join(older, newer) {
     else if (p[k] !== null && p[k] !== q[k]) left.push(k === 'model' ? modelNamed(p[k]) : `${SWITCHES[k]} ${p[k] ? 'on' : 'off'}`);
   }
   const skills = more(q.skills, p.skills);
-  left.push(...skills.slice(MOST_SKILLS).map(x => x.name));
-  Object.assign(q, { skills: skills.slice(0, MOST_SKILLS), sources: more(q.sources, p.sources), ask: q.ask || p.ask, level: q.level ?? p.level });
+  const sources = more(q.sources, p.sources);
+  left.push(...[...skills.slice(MOST_SKILLS), ...sources.slice(MOST_SOURCES)].map(x => x.name));
+  Object.assign(q, { skills: skills.slice(0, MOST_SKILLS), sources: sources.slice(0, MOST_SOURCES), ask: q.ask || p.ask, level: q.level ?? p.level });
   Object.assign(b, { text: joined(a.text, b.text), files: [...a.files, ...b.files], trouble: b.trouble ?? a.trouble, to: b.to ?? a.to, held: false });
   older.into = newer;
   return left;

@@ -5,7 +5,7 @@ import {
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { isForeign } from './chat-state.js';
-import { installButton, placesOf, placeText, stateTag } from './installed.js';
+import { installButton, orGetting, placesOf, placeText, stateTag } from './installed.js';
 import { newChat } from './draft.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -77,7 +77,7 @@ const POLICY = {
 const noTools = (a, brings) => (isForeign(a) ? 'It runs outside CodeMie. Its tools aren’t known here and run without asking.'
   : brings ? 'None of its own. Its skills and the assistants it can ask may bring some.' : 'None listed.');
 export const assistantDetail = () => detail('assistants', (a, full, stale) => {
-  const actions = `${star('assistants', a)}${more('More', 'assistant-menu', { data: { id: a.id } })}${btn('Use in Claude Code…', 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
+  const actions = `${star('assistants', a)}${more('More', 'assistant-menu', { data: { id: a.id } })}${btn(orGetting(a.id, 'Use in Claude Code…', 'assistant'), 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
   const top = `${head(face(a.name, { size: 'l', key: a.id }), a, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(a)}${waiting('Loading the rest…')}</div></div>`;
   const tools = [...a.tools.map(t => [t.kit, t.tools.join(', ')]), ...a.mcp.map(name => [name, 'MCP server'])];

@@ -82,6 +82,15 @@ export const pick = (act, label, options, value, d = {}) =>
 /** A search box: each change runs `act` (`data-input`). */
 export const search = (act, label, value, d = {}) =>
   `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(value)}" data-input="${act}"${data(d)} autocomplete="off" spellcheck="false"></label>`;
+/** A menu's list shows so many rows. */
+export const ROWS = 100;
+/** What a list says that has more than it shows; `q`: what is searched for already. */
+export const cutWords = q => (q ? 'Type more of the name to find others.' : 'Search to see more.');
+/** So many a page of the server's lists has. */
+const PAGE = 24;
+/** Whether an answer of such a list is the last page. How many there are the server may leave out: then a page
+ *  that isn't full is the last one. */
+export const isLast = ({ items, page, pages }) => (typeof pages === 'number' ? page + 1 >= pages : items.length < PAGE);
 /** Tabs: `list` holds `[id, label, count?]`. A click runs `act` with `data-id`. */
 export const tabs = (act, label, list, value, d = {}) =>
   `<div class="tabs" role="tablist" aria-label="${esc(label)}">${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" aria-selected="${id === value}" tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;

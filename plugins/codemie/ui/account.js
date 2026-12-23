@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
+  ask, blank, btn, busy, call, cutWords, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, ROWS, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -130,7 +130,8 @@ function about(q, listed) {
   if (find.state) return '';
   if (seesAll() && q.length < LETTERS) return 'Type two letters or more to find other projects.';
   if (!listed) return q ? 'No project matches.' : 'You are in no project.';
-  return find.more.length >= PROJECTS_MOST ? `The first ${PROJECTS_MOST}. Type more of the name to find others.` : '';
+  if (find.more.length >= PROJECTS_MOST) return `The first ${PROJECTS_MOST}. ${cutWords(q)}`;
+  return listed > ROWS ? cutWords(q) : '';
 }
 function projectRows() {
   const value = S[find.page]?.project ?? '';
@@ -140,7 +141,7 @@ function projectRows() {
   const row = (name, label) => item(label, 'project', { on: value === name, data: { page: find.page, name } });
   const words = about(q, all.length);
   return `${(S.account.projects ?? []).length > 7 || seesAll() ? search('find-project', 'Find a project', find.q) : ''}
-    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${words && !all.length ? `<p class="pop-none" role="status">${words}</p>` : ''}
+    <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, ROWS).map(p => row(p.name, titleOf(p))).join('')}${words && !all.length ? `<p class="pop-none" role="status">${words}</p>` : ''}
       ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>${words && all.length ? `<p class="pop-foot">${words}</p>` : ''}`;
 }
 const paintProjects = () => paintMenu(find.el, projectRows());

@@ -291,3 +291,54 @@ test('Chat settings: the model’s button shows that it opens a menu, as the too
   assert.equal(button.getAttribute('aria-haspopup'), 'dialog');
   assert.equal(button.querySelectorAll('svg').length, 1);
 });
+
+test('up to twenty data sources go with a message, also when two unsent ones become one', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { for (let i = 0; i < 25; i += 1) f.data.sources.push({ id: `src-${i}`, name: `Source ${i}`, kind: 'Wiki' }); } });
+  await frame.click('open-picker', { kind: 'source' });
+  assert.match(words(frame.menu()), /Up to 20, searched besides the assistant’s own data\./);
+  for (let i = 0; i < 21; i += 1) await frame.click('pick-source', { id: `src-${i}` });
+  assert.deepEqual(frame.notices, ['A message takes up to 20 data sources.']);
+  await frame.key('Escape');
+  const held = await begin(fake, frame, 'First');
+  await frame.click('new-chat');
+  await frame.click('open-picker', { kind: 'source' });
+  await frame.click('pick-source', { id: 'src-24' });
+  await frame.key('Escape');
+  await frame.write('Second');
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  assert.match(frame.notices.join(' '), /Left out: Source 19\./);
+  fake.heal('chat.send');
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).sources.length, 20);
+  await endAll(fake);
+});
+test('a menu with more than it shows says so, and so does one whose half couldn’t be read', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => {
+    for (let i = 0; i < 120; i += 1) { f.data.sources.push({ id: `src-${i}`, name: `Source ${i}`, kind: 'Wiki' }); f.data.skills.push({ ...f.data.skills[0], id: `sk-${i}`, name: `skill-${i}` }); }
+  } });
+  await frame.click('open-picker', { kind: 'source' });
+  assert.match(words(frame.menu()), /Search to see more\./);
+  await frame.type('find-pick', 'source 11');
+  assert.doesNotMatch(words(frame.menu()), /see more|Type more/);
+  await frame.key('Escape');
+  await frame.click('open-picker', { kind: 'skill' });
+  assert.match(words(frame.menu()), /Search to see more\./, 'the first ones of each kind only');
+  await frame.key('Escape');
+  await frame.write('@');
+  assert.doesNotMatch(words(frame.menu()), /see more/);
+  await frame.key('Escape');
+  const { call } = fake;
+  for (const [scope, said, kept] of [['marketplace', 'The Marketplace couldn’t be read', 'Ledger reader'], ['project', 'Your projects couldn’t be read', 'Lamp keeper']]) {
+    let isDown = true;
+    fake.call = async (op, args) => { if (isDown && op === 'assistants.list' && args.scope === scope) throw Object.assign(new Error('Offline'), { code: 'offline' }); return call(op, args); };
+    await frame.write('');
+    await frame.write('@');
+    assert.match(words(frame.menu()), new RegExp(`${kept}.*${said}\\. Try again`));
+    isDown = false;
+    await frame.click('pick-again');
+    assert.doesNotMatch(words(frame.menu()), /couldn’t be read/);
+    await frame.key('Escape');
+  }
+});

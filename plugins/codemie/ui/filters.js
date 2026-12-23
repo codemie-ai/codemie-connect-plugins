@@ -3,7 +3,7 @@
 // theirs; an admin or an auditor looks in all of CodeMie. The server decides again whose numbers
 // it gives. The words for a period are here too: they name what the answer covers, not more.
 import {
-  btn, call, esc, goAlong, guard, icon, inMenu, item, link, on, openMenu, paintMenu, pick, resting, S, search, SEPARATOR,
+  btn, call, cutWords, esc, goAlong, guard, icon, inMenu, item, link, on, openMenu, paintMenu, pick, resting, ROWS, S, search, SEPARATOR,
 } from './kit.js';
 import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
@@ -150,7 +150,8 @@ function about(kind, q, listed) {
   if (!listed && only) return q ? `No person matches. ${only}` : only;
   if (!listed && q) return `No ${people ? 'person' : 'project'} matches${within}${lately}.`;
   if (!listed) return people ? `Nobody was active${within}${lately}.` : 'You are in no project.';
-  if (looks() && found.length >= ANSWERS[kind]) return `The first ${ANSWERS[kind]}. Type more of the name to find others.`;
+  if (looks() && found.length >= ANSWERS[kind]) return `The first ${ANSWERS[kind]}. ${cutWords(q)}`;
+  if (listed > ROWS) return cutWords(q);
   return lately && `Active${within}${lately}.${only && ` ${only}`}`;
 }
 
@@ -170,7 +171,7 @@ function rows() {
   const off = state === 'off' ? '<p class="pop-none">This list is turned off in your company’s CodeMie.</p>' : '';
   const words = about(kind, q, all.length);
   return `${kind === 'people' || own().length > 7 || seesAll() ? search('an-look', KINDS[kind].find, menu.q) : ''}
-    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, 100).map(row).join('')}${words && !all.length ? `<p class="pop-none" role="status">${esc(words)}</p>` : ''}${waits}${failed}${off}</div>${words && all.length ? `<p class="pop-foot">${esc(words)}</p>` : ''}`;
+    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, ROWS).map(row).join('')}${words && !all.length ? `<p class="pop-none" role="status">${esc(words)}</p>` : ''}${waits}${failed}${off}</div>${words && all.length ? `<p class="pop-foot">${esc(words)}</p>` : ''}`;
 }
 const paint = () => paintMenu(menu.el, rows());
 function look(delay) {

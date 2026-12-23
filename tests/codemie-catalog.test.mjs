@@ -335,15 +335,19 @@ test('one dialog at a time: a second click on Install does nothing', async t => 
   const { codemie, frame } = await start(t);
   await frame.show('skills');
   const held = codemie.hold('skills.install');
-  assert.match(cards(await frame.click('install', { id: 'sk-knots' }))[1], /disabled/);
+  const [other, pressed] = cards(await frame.click('install', { id: 'sk-knots' }));
+  assert.match(pressed, /disabled/);
+  assert.match(read(pressed), /Getting the skill…$/);
+  assert.match(read(other), /Install elsewhere…$/, 'only the one that was pressed');
   await frame.click('install', { id: 'sk-knots' });
   assert.equal(codemie.asked('skills.install').length, 1);
   held.release();
   await settle();
   assert.doesNotMatch(cards(frame.html())[1], /disabled/);
+  assert.doesNotMatch(read(frame.html()), /Getting/);
 });
 
-test('on this Mac: the four states, where each went, and what can be done', async t => {
+test('on this Mac: the states, where each went, and what can be done', async t => {
   const { codemie, frame } = await start(t);
   codemie.data.installed = [
     installed('in-ok', { name: 'one' }), installed('in-edited', { name: 'two', agent: 'copilot', state: 'edited' }),
@@ -375,12 +379,12 @@ test('on this Mac: the four states, where each went, and what can be done', asyn
 
 test('on this Mac: a skill for both agents has two folders; one that Connect can’t look at isn’t called gone', async t => {
   const { codemie, frame } = await start(t);
-  codemie.data.installed = [installed('in-both', { name: 'one', agent: 'both' }), installed('in-gone', { name: 'two', agent: 'both', state: 'missing' }), installed('in-closed', { name: 'three', state: 'closed' })];
+  codemie.data.installed = [installed('in-both', { name: 'one', agent: 'both' }), installed('in-gone', { name: 'two', agent: 'both', state: 'missing' }), installed('in-closed', { name: 'three', state: 'unreadable' })];
   await frame.show('skills');
   const [, both, gone, closed] = read(await frame.click('tab', { page: 'skills', id: 'installed' })).split(/(?:one|two|three) (?=Claude Code)/);
   assert.match(both, /^Claude Code and GitHub Copilot · all projects, a folder for each · .*Up to date/);
   assert.match(gone, /Folders are gone/);
-  assert.match(closed, /^Claude Code · all projects · .*Can’t be checked/);
+  assert.match(closed, /^Claude Code · all projects · .*Connect isn’t allowed to look into its folder\..*Can’t be checked/);
   assert.doesNotMatch(closed, /gone/);
   await frame.click('installed-menu', { key: 'in-both' });
   assert.match(read(frame.menu()), /Show in Finder One of its two folders/);
@@ -507,4 +511,58 @@ test('a very long file is drawn from its beginning only', async t => {
   const html = await frame.click('file-text', { path: 'template.md' });
   assert.ok(html.length < 300_000);
   assert.match(read(html), /Only the beginning is shown/);
+});
+
+test('on this Mac: “Up to date” only after Connect has compared it with CodeMie', async t => {
+  const { codemie, frame } = await start(t, { state: 'out' });
+  codemie.data.installed = [installed('in-1', { name: 'one' })];
+  await frame.show('skills');
+  const out = read(await frame.click('tab', { page: 'skills', id: 'installed' }));
+  assert.match(out, /Sign in to see which skills have an update/);
+  assert.match(out, /all projects · installed [^·]* Installed$/);
+  assert.doesNotMatch(out, /Up to date/);
+  await frame.click('sign-in');
+  await frame.show('assistants');
+  await frame.show('skills');
+  assert.match(read(frame.html()), /Up to date/);
+});
+
+test('on this Mac and on a detail page: what is being fetched for Connect’s dialog says so', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.installed = [installed('in-new', { name: 'one', state: 'update' }), installed('in-own', { name: 'two', state: 'edited' }), installed('in-gone', { id: 'sk-digest', name: 'three', state: 'missing' })];
+  const during = async (op, act) => {
+    const held = codemie.hold(op);
+    const html = read(await act());
+    held.release();
+    await settle();
+    assert.doesNotMatch(read(frame.html()), /Getting/);
+    return html;
+  };
+  await frame.show('skills');
+  await frame.click('tab', { page: 'skills', id: 'installed' });
+  assert.match(await during('skills.update', () => frame.click('skill-update', { key: 'in-new' })), /one Claude.*Getting the skill….*two Claude/);
+  await frame.click('installed-menu', { key: 'in-own' });
+  assert.match(await during('skills.update', () => frame.click('skill-update', { key: 'in-own' })), /two Claude.*Getting the skill….*three Claude/);
+  await frame.click('installed-menu', { key: 'in-gone' });
+  assert.match(await during('skills.install', () => frame.click('install', { id: 'sk-digest' })), /three Claude.*Getting the skill…/);
+  await frame.click('installed-menu', { key: 'in-new' });
+  assert.doesNotMatch(await during('skills.remove', () => frame.click('skill-remove', { key: 'in-new' })), /Getting/, 'nothing is fetched to remove one');
+  await frame.show('assistants', 'as-ledger');
+  assert.match(await during('skills.install', () => frame.click('install-assistant', { id: 'as-ledger' })), /Getting the assistant…/);
+});
+
+test('lists: no number of pages, and a project that isn’t asked for', async t => {
+  const { codemie, frame } = await start(t);
+  for (let i = 0; i < 40; i += 1) codemie.data.assistants.push(assistant(`as-${i}`, { name: `Helper ${i}` }));
+  const { call } = codemie;
+  codemie.call = async (op, args) => { const got = await call(op, args); return op === 'assistants.list' ? { ...got, pages: null, total: null } : got; };
+  assert.match(read(await frame.show('assistants')), /Show more 24 of many/);
+  assert.doesNotMatch(read(await frame.click('more')), /Show more/, 'a page that isn’t full is the last one');
+  codemie.call = call;
+  codemie.data.market.length = 0;
+  await frame.click('pick-project', { page: 'assistants' });
+  await frame.click('project', { name: 'harbor' });
+  const market = read(await frame.click('tab', { page: 'assistants', id: 'marketplace' }));
+  assert.match(market, /Nobody published one yet/);
+  assert.doesNotMatch(market, /Clear filters/);
 });

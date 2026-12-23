@@ -1,7 +1,7 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabs, tag, told,
+  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, isLast, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabs, tag, told,
 } from './kit.js';
 import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
@@ -13,7 +13,7 @@ const FRESH = 60_000;
 const TYPING = 300;
 const turns = { assistants: guard(), skills: guard() };
 const typed = { assistants: resting(), skills: resting() };
-const emptyList = () => ({ items: [], page: 0, pages: 0, total: null, state: 'idle', scope: '', key: '', at: 0, fault: null });
+const emptyList = () => ({ items: [], page: 0, isLast: true, total: null, state: 'idle', scope: '', key: '', at: 0, fault: null });
 const fresh = () => ({ tab: 'project', q: '', project: '', category: '', sort: 'usage', list: emptyList(), categories: [], one: null });
 
 const WORDS = {
@@ -51,7 +51,7 @@ async function load(id, { more = false } = {}) {
     if (!mine()) return;
     // The server's list may have moved between two pages: nothing is shown twice.
     const had = new Set(more ? list.items.map(x => x.id) : []);
-    Object.assign(list, { items: [...(more ? list.items : []), ...got.items.filter(x => !had.has(x.id))], page: got.page, pages: got.pages, total: got.total, state: 'ready', at: Date.now() });
+    Object.assign(list, { items: [...(more ? list.items : []), ...got.items.filter(x => !had.has(x.id))], page: got.page, isLast: isLast(got), total: got.total, state: 'ready', at: Date.now() });
   } catch (fault) {
     if (!mine()) return;
     Object.assign(list, { state: 'error', fault }, other ? { items: [], total: null } : {});
@@ -116,19 +116,19 @@ const CARD = {
 const waitingCards = () => `<div class="cards" role="status" aria-label="Loading">${'<div class="card wait"><i></i><i></i><i></i></div>'.repeat(6)}</div>`;
 function cardList(id) {
   const s = S[id];
-  const { items, state, fault, failed, total, page: at, pages } = s.list;
+  const { items, state, fault, failed, total, isLast: whole } = s.list;
   if (!items.length) {
     if (state === 'error') return trouble(fault);
     if (state !== 'ready') return waitingCards();
     const words = WORDS[id];
-    if (s.q.trim() || s.project || s.category) return blank('search', words.none, 'Try fewer filters or another word.', btn('Clear filters', 'clear', { data: { page: id } }));
+    // A project is chosen for the user's own ones: the Marketplace isn't asked for it.
+    if (s.q.trim() || (s.project && s.tab !== 'marketplace') || s.category) return blank('search', words.none, 'Try fewer filters or another word.', btn('Clear filters', 'clear', { data: { page: id } }));
     if (s.tab === 'favorites') return blank('star', 'No favorites yet', `Press the star on ${id === 'skills' ? 'a skill' : 'an assistant'} to keep it here.`);
     return blank(id === 'skills' ? 'skill' : 'chat', words.empty, s.tab === 'project' ? 'Nobody shared one with your projects. Look in the Marketplace.' : 'Nobody published one yet.', s.tab === 'project' ? btn('Marketplace', 'tab', { data: { page: id, id: 'marketplace' } }) : '');
   }
-  const last = at + 1 >= pages;
   return `<div class="cards"${state === 'loading' ? ' aria-busy="true"' : ''}>${items.map(CARD[id]).join('')}</div>
     ${state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}.</b> ${esc(fault.text)} ${failed === 'more' ? '' : link('Try again', 'again')}`) : ''}
-    ${last || state === 'loading' ? '' : `<div class="more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'more', { data: { page: id }, disabled: state === 'more' })}<span class="faint">${esc(`${items.length} of ${total ?? 'many'}`)}</span></div>`}`;
+    ${whole || state === 'loading' ? '' : `<div class="more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'more', { data: { page: id }, disabled: state === 'more' })}<span class="faint">${esc(`${items.length} of ${total ?? 'many'}`)}</span></div>`}`;
 }
 
 // ---------------------------------------------------------------- the page
@@ -156,13 +156,16 @@ const view = (id, detail) => route => (route ? frame(gate() || detail()) : listP
 
 export function addAssistants() {
   page('assistants', { label: 'Assistants', state: fresh, view: view('assistants', assistantDetail), open: open('assistants'), close: close('assistants') });
-  atEnd(() => { for (const t of Object.values(typed)) t.drop(); });
+  atEnd(typed.assistants.drop);
 }
-export const addSkills = () => page('skills', {
-  label: 'Skills', view: view('skills', skillDetail), open: open('skills'), close: close('skills'),
-  // “On this Mac” is the computer's, whoever signs in or out.
-  state: was => ({ ...fresh(), tab: was?.tab === 'installed' ? 'installed' : 'project', installed: { items: null, state: 'idle', fault: null } }),
-});
+export function addSkills() {
+  page('skills', {
+    label: 'Skills', view: view('skills', skillDetail), open: open('skills'), close: close('skills'),
+    // “On this Mac” is the computer's, whoever signs in or out.
+    state: was => ({ ...fresh(), tab: was?.tab === 'installed' ? 'installed' : 'project', installed: { items: null, state: 'idle', fault: null } }),
+  });
+  atEnd(typed.skills.drop);
+}
 
 // ---------------------------------------------------------------- what a click does
 const again = id => open(id)('');

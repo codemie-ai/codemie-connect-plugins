@@ -227,3 +227,21 @@ test('a project search still waiting when the menu closes is not asked', async t
   assert.equal(codemie.asked('projects.search').length, 0);
   assert.deepEqual(frame.notices, []);
 });
+
+test('a list of projects that is cut says how to see the others', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { codemie, frame } = await start(t);
+  codemie.data.account.projects.push(...Array.from({ length: 120 }, (_, i) => ({ name: `reef-${i}`, title: `Reef ${i}`, admin: false })));
+  await frame.show('assistants');
+  await frame.click('pick-project', { page: 'assistants' });
+  assert.match(read(frame.menu()), /Search to see more\.$/);
+  await frame.type('find-project', 'reef 11');
+  assert.doesNotMatch(read(frame.menu()), /see more/);
+  await frame.key('Escape');
+  await frame.show('analytics');
+  await settle();
+  await frame.click('an-choose', { kind: 'projects' });
+  assert.match(read(frame.menu()), /Search to see more\.$/);
+  await frame.type('an-look', 'reef 11');
+  assert.doesNotMatch(read(frame.menu()), /see more/);
+});

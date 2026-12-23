@@ -96,7 +96,7 @@ export const OPS = {
   'chat.send': {
     args: {
       chat: maybe(isId), assistant: isId, text: maybe(text), files: maybe(listOf(isToken, 20)), model: maybe(words),
-      skills: maybe(listOf(isId, 10)), sources: maybe(listOf(isId)), web: maybe(bool), code: maybe(bool),
+      skills: maybe(listOf(isId, 10)), sources: maybe(listOf(isId, 20)), web: maybe(bool), code: maybe(bool),
       images: maybe(bool), ask: maybe(yes), turn: maybe(count),
     },
     screen: true, asks: true,

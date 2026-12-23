@@ -254,6 +254,9 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   }
   const assistants = () => [...data.assistants, ...data.market];
   const skills = () => [...data.skills, ...data.marketSkills];
+  /** The skills on this Mac that were compared with CodeMie: of any other nobody knows that it is up to date. */
+  const compared = new WeakSet();
+  const onMac = () => data.installed.map(i => ({ ...i, state: i.state === 'ok' && !compared.has(i) ? 'unknown' : i.state }));
   const runningIn = chat => [...live].find(([, s]) => s.chat === chat && going(s))?.[0] ?? null;
   /** A chat that is cleared or deleted: not while an answer runs in it. */
   const quiet = chat => { if (runningIn(chat)) throw failure('busy', 'CodeMie is still answering in this chat. Stop it first'); return chatOf(chat); };
@@ -377,14 +380,15 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'skills.get': ({ id }) => { const { texts, ...s } = found(skills(), id); return s; },
     'skills.file': ({ id, path }) => { const text = found(skills(), id).texts[path]; if (text === undefined) throw failure('not_found'); return text === null ? { binary: true } : { text }; },
     'skills.favorite': ({ id, on }) => { found(skills(), id).favorite = on; return { on }; },
-    'skills.installed': () => data.installed,
+    'skills.installed': ({ check }) => { if (check && data.account.state === 'in') data.installed.forEach(i => compared.add(i)); return onMac(); },
     'skills.install': args => {
       const what = args.id ? found(skills(), args.id) : found(assistants(), args.assistant);
       data.installed.push(installed(`in-${++made}`, { kind: args.id ? 'skill' : 'assistant', id: what.id, name: what.name }));
-      return data.installed;
+      compared.add(data.installed.at(-1));
+      return onMac();
     },
-    'skills.update': ({ key }) => { const i = keyed(key); if (i.state === 'missing') throw failure('not_found'); i.state = 'ok'; return data.installed; },
-    'skills.remove': ({ key }) => { data.installed.splice(data.installed.indexOf(keyed(key)), 1); return data.installed; },
+    'skills.update': ({ key }) => { const i = keyed(key); if (i.state === 'missing') throw failure('not_found'); i.state = 'ok'; compared.add(i); return onMac(); },
+    'skills.remove': ({ key }) => { data.installed.splice(data.installed.indexOf(keyed(key)), 1); return onMac(); },
     'skills.reveal': ({ key }) => { keyed(key); },
 
     'analytics.get': args => (typeof data.reports[args.report] === 'function' ? data.reports[args.report](args) : data.reports[args.report]) ?? { data: { columns: [], rows: [] }, meta: {}, page: null },
