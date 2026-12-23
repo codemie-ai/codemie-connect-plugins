@@ -49,9 +49,10 @@ function budgetsOf(report, { username, projects }) {
     const mine = !!username && who === username;
     const [spent, limit] = [r.current_spending, r.budget_limit].map(n => (isNumber(n) ? n : null));
     // A shared limit is measured on everybody's spending, which only the server knows. Without what was
-    // spent there is no figure at all; flagged beside a figure, that is only the part that is known.
+    // spent there is no figure at all; flagged beside a figure, that is only the part that is known. “At
+    // least” nothing would say nothing.
     const percent = spent === null ? null : isNumber(r.total) ? r.total : limit > 0 && !r.is_shared_limit ? spent / limit * 100 : null;
-    const isPart = spent !== null && !!(r.spend_unavailable || r.spend_partial);
+    const isPart = spent > 0 && !!(r.spend_unavailable || r.spend_partial);
     const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
     return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${projects?.find(p => p.name === who)?.title || who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, isPart, reset: r.budget_reset_at ?? null };
   });

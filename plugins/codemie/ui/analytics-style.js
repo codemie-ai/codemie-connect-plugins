@@ -36,27 +36,19 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-empty{padding:18px 0;color:var(--text-2)}
 .cmx .an-none{color:var(--text-2)}
 .cmx .an-least{font-size:.85em;font-weight:400;letter-spacing:-.2px;color:var(--text-2)}
+.cmx .an-star{font-weight:400;color:var(--text-2)}
 .cmx .an-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;line-height:18px;color:var(--text-2)}
 .cmx .an-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;overflow-wrap:anywhere}
 .cmx .an-crumbs .link{font-size:13px}
 .cmx .an-crumbs .ic{width:13px;height:13px;color:var(--text-3)}
 
 /* ---------------------------------------------------------------- figures */
-.cmx .an-tiles,.cmx .an-budgets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(max(168px,(100% - 10px*(var(--n,4) - 1))/var(--n,4)),100%),1fr));gap:10px;margin:0}
-.cmx .an-budgets{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
-.cmx .an-tiles>div,.cmx .an-budget{min-width:0;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.cmx .an-tiles dt,.cmx .an-label{display:block;font-size:12px;line-height:17px;color:var(--text-2);overflow-wrap:anywhere}
+.cmx .an-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(max(168px,(100% - 10px*(var(--n,4) - 1))/var(--n,4)),100%),1fr));gap:10px;margin:0}
+.cmx .an-tiles>div{min-width:0;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.cmx .an-tiles dt{font-size:12px;line-height:17px;color:var(--text-2);overflow-wrap:anywhere}
 .cmx .an-tiles dd{margin:3px 0 0;font-size:20px;line-height:27px;font-weight:600;letter-spacing:-.4px;overflow-wrap:anywhere}
 .cmx .an-tiles dd.an-sub,.cmx .an-sub{margin-top:2px;font-size:11.5px;line-height:17px;font-weight:400;letter-spacing:-.1px;color:var(--text-2)}
 .cmx .an-tiles~.panel{margin-top:10px}
-.cmx .an-budget p b{font-size:20px;line-height:27px;letter-spacing:-.4px}
-.cmx .an-budget>p:not(.an-sub){margin-top:3px;font-size:12px;color:var(--text-2)}
-.cmx .an-meter{height:6px;margin:8px 0 6px;border-radius:3px;background:color-mix(in srgb,var(--c,var(--an-1)) 20%,var(--surface));overflow:hidden}
-.cmx .an-meter i{display:block;height:100%;border-radius:3px;background:var(--c,var(--an-1))}
-.cmx .an-near{--c:var(--warn)}
-.cmx .an-over{--c:var(--danger)}
-.cmx .an-budget .an-sub{display:flex;gap:6px}
-.cmx .an-budget .an-sub .ic{width:13px;height:13px;margin-top:2px;color:var(--c)}
 .cmx .an-facts{grid-template-columns:repeat(auto-fill,minmax(110px,max-content) minmax(140px,1fr));max-width:760px}
 .cmx .an-facts dd{text-align:left}
 
@@ -82,6 +74,54 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx .an-sort:hover{color:var(--text)}
 .cmx .an-find{margin-bottom:10px}
 .cmx .an-find .search-box{max-width:260px}
+
+/* ---------------------------------------------------------------- budgets */
+.cmx .an-budgets{padding:0;overflow:hidden}
+/* Three beside each other at most, each as wide as the others, also when there are fewer. */
+.cmx .an-own{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(max(200px,(100% - 64px)/3),100%),1fr));gap:22px 32px;padding:18px 20px 16px}
+.cmx .an-own-part{min-width:0}
+.cmx .an-label{font-size:12px;line-height:18px;font-weight:500;overflow-wrap:anywhere}
+.cmx .an-pair{display:flex;justify-content:space-between;gap:12px}
+.cmx .an-pair small{font-size:11.5px;line-height:18px;color:var(--text-2);text-align:right;white-space:nowrap}
+.cmx .an-sum{margin-top:2px;font-size:12px;color:var(--text-2)}
+.cmx .an-sum b{font-size:20px;line-height:28px;letter-spacing:-.4px;color:var(--text)}
+.cmx .an-near{--c:var(--warn)}
+.cmx .an-over{--c:var(--danger)}
+.cmx .an-meter{height:4px;margin:8px 0 6px;border-radius:2px;background:color-mix(in srgb,var(--text) 9%,var(--surface));overflow:hidden}
+.cmx :is(.an-near,.an-over) .an-meter{background:color-mix(in srgb,var(--c) 18%,var(--surface))}
+.cmx .an-own .an-meter{height:6px;border-radius:3px}
+.cmx .an-meter i{display:block;min-width:4px;height:100%;border-radius:0 3px 3px 0;background:var(--c,var(--an-1))}
+.cmx .an-meter.off{background:none}
+.cmx .an-meter.none{background:repeating-linear-gradient(45deg,var(--grid) 0 2px,transparent 2px 6px)}
+.cmx .an-budgets .an-sub p{font-size:inherit;line-height:inherit}
+.cmx .an-budgets .an-sub .ic,.cmx .an-fold span .ic{display:inline-block;width:13px;height:13px;margin-right:5px;vertical-align:-2px;color:var(--c)}
+.cmx .an-own~.an-projects{border-top:1px solid var(--line)}
+.cmx .an-fold{display:flex;align-items:flex-start;gap:8px;width:100%;padding:11px 20px 11px 16px;border:0;background:none;color:var(--text-2);font:inherit;font-size:12.5px;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx .an-fold:hover{background:var(--hover)}
+.cmx .an-fold:focus-visible{outline-offset:-2px}
+.cmx .an-fold b{font-weight:500;color:var(--text)}
+.cmx .an-fold>span{min-width:0;overflow-wrap:anywhere}
+.cmx .an-fold>.ic{width:14px;height:14px;margin-top:3px;color:var(--text-2);transition:transform .15s}
+.cmx .an-fold[aria-expanded=true]>.ic{transform:rotate(90deg)}
+.cmx .an-about{padding:0 20px 8px 38px;font-size:12px;line-height:18px;color:var(--text-2)}
+.cmx .an-projects .an-table{border:0;border-radius:0}
+.cmx .an-projects .tbl{table-layout:fixed}
+.cmx .an-projects .tbl :is(th,td){padding:10px 16px;text-align:start;white-space:normal}
+.cmx .an-projects .tbl :is(th,td):first-child{padding-left:38px}
+.cmx .an-projects .tbl :is(th,td):last-child{padding-right:20px}
+.cmx .an-projects .tbl thead th{padding-block:6px;font-weight:400}
+.cmx .an-projects .an-table:focus-visible{outline-offset:-2px}
+.cmx .an-projects tbody th{max-width:none;font-weight:500;line-height:18px}
+/* A row has two lines anyway: a long name may take both. */
+.cmx .an-projects .an-who{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.cmx .an-share{font-size:12px;line-height:18px;color:var(--text-2)}
+.cmx .an-share+.an-share{margin-top:12px}
+.cmx .an-share b{font-size:12.5px;font-weight:500;color:var(--text)}
+.cmx .an-share .an-meter{margin:6px 0 4px}
+.cmx .an-share .an-sub{display:flex;flex-wrap:wrap;gap:0 12px}
+.cmx .an-projects :is(.an-find,.an-foot){margin:0;padding:0 20px 12px 38px}
+.cmx .an-projects .an-foot{padding-block:10px;border-top:1px solid var(--line)}
+.cmx .an-note{padding:10px 20px;border-top:1px solid var(--line);font-size:11.5px;line-height:17px;color:var(--text-2)}
 
 /* ---------------------------------------------------------------- charts */
 .cmx .an-bars{display:grid;grid-template-columns:minmax(80px,34%) minmax(0,1fr) auto auto;gap:9px 10px;margin:0;padding:0;list-style:none}
@@ -142,6 +182,18 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 .cmx.an-tip b{font-weight:600}
 .cmx.an-tip span{color:var(--text-2)}
 @media (max-width:860px){.cmx .an-grid{grid-template-columns:minmax(0,1fr)}.cmx .an-table .tbl :is(th,td){padding-inline:8px}}
+/* A project becomes a block: its name, and each of its budgets under its own kind. */
+@media (max-width:640px){
+  .cmx .an-projects :is(.tbl,tbody,tr,th,td){display:block}
+  .cmx .an-projects thead{display:none}
+  .cmx .an-projects tr{padding:12px 20px;border-top:1px solid var(--line)}
+  .cmx .an-projects tr:first-child{border-top:0}
+  .cmx .an-projects .tbl :is(tbody th,td):is(*,:first-child){padding:0;border:0}
+  .cmx .an-projects td{margin-top:10px}
+  .cmx .an-projects td:not(:has(.an-share)){display:none}
+  .cmx .an-share p:first-child::before{content:attr(data-kind);float:right}
+  .cmx .an-projects :is(.an-about,.an-find,.an-foot){padding-inline:20px}
+}
 @media (max-width:640px){.cmx .an-bars{grid-template-columns:minmax(80px,40%) minmax(0,1fr) auto}.cmx .an-bars small{display:none}}
 @media (forced-colors:active){.cmx :is(.an-seg,.an-cell,.an-track i,.an-meter i,.an-legend i){forced-color-adjust:none}}
 `;

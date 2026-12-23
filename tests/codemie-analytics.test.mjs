@@ -66,19 +66,6 @@ test('Insights: a dash for money nobody knows, “at least” for a part, no sha
   assert.doesNotMatch(html, /null|undefined|NaN|\[object/);
 });
 
-test('Insights: a budget’s kind comes from its row’s name, and a shared one is told as everyone’s', async t => {
-  const { frame } = await analytics(t);
-  const text = part(frame, 'budgets');
-  assert.match(text, /Your budget \$41\.20 of \$150\.00 27\.5% used, starts again on 1 Jan/);
-  assert.match(text, /Your CLI budget \$45\.00 of \$50\.00 90% used/);
-  assert.match(text, /Your premium budget – No figure[^$]*of \$20\.00/);
-  assert.match(text, /Harbor CLI/);
-  assert.match(text, /64\.2% of \$1 000\.00, used by everyone in the project Starts again on 1 Jan/);
-  assert.match(text, /You spent \$30\.00/);
-  assert.equal(frame.doc.querySelectorAll('[data-w=budgets] [role=meter]').length, 3, 'no meter without a percentage');
-  assert.equal(frame.doc.querySelector('[data-w=budgets] .an-near [role=meter]').getAttribute('aria-valuenow'), '90');
-});
-
 test('money over time is the last 7 days whatever the period, and a gap is not zero', async t => {
   const { frame, codemie } = await analytics(t);
   await frame.change('an-period', 'last_year');

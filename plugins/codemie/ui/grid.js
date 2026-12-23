@@ -54,7 +54,7 @@ export function ranking(id, { rows, cut = false, count = null, size = 8, answers
 }
 
 const compare = (a, b) => (typeof a === 'string' && typeof b === 'string' ? a.localeCompare(b) : a - b);
-/** A table. `columns`: `{id, head, fig(row)}` for a figure, or `{id, head, text(row), html?(row)}`
+/** A table. `columns`: `{id, head, fig(row), html?(row)}` for a figure, or `{id, head, text(row), html?(row)}`
  *  for words, sorted by `value(row)` when that isn't the text. Its heads sort unless `fixed` (the
  *  server did); `find` is its search box's label, such as “Find a person”. */
 export function grid(id, { label, columns, rows, sort, fixed = false, find, cut = false, count = null, size = 8, answers = [], empty = '' }) {
@@ -76,7 +76,7 @@ export function grid(id, { label, columns, rows, sort, fixed = false, find, cut 
     const words = fixed ? esc(c.head) : `<button type="button" class="an-sort" data-act="an-sort"${data({ w: id, id: c.id, down: (on ? !down : c.fig) ? '' : null })}>${esc(c.head)}${on ? `<span aria-hidden="true"> ${down ? '↓' : '↑'}</span>` : ''}</button>`;
     return `<th scope="col"${c.fig ? ' class="r"' : ''}${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${words}</th>`;
   };
-  const cell = (c, r, i) => { const html = c.fig ? show(c.fig(r)) : c.html?.(r) ?? (esc(c.text(r)) || dash('Not reported')); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
+  const cell = (c, r, i) => { const html = c.html?.(r) ?? (c.fig && show(c.fig(r))) ?? (esc(c.text(r)) || dash('Not reported')); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
   return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}`
     + `${list.length ? `<div class="tbl-wrap an-table" tabindex="0" role="group" aria-label="${esc(label)}"><table class="tbl" aria-label="${esc(label)}">`
       + `<thead><tr>${columns.map(head).join('')}</tr></thead>`
