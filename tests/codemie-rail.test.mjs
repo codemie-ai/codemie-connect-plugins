@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { byDay } from '../plugins/codemie/ui/rail.js';
-import { listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
+import { boxOf, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -379,4 +379,12 @@ test('a chat is deleted after its page was left: the user stays where they are, 
   await frame.show('chat', '');
   assert.doesNotMatch(words(thread(frame)), /This chat is gone/);
   assert.match(frame.main.querySelector('.thread-head').textContent, /New chat/);
+});
+test('a deleted chat takes along what was typed in it', async t => {
+  const { frame } = await open(t, 'ch-2');
+  await frame.write('And Sunday?');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('delete-chat');
+  await frame.show('chat', 'ch-2');
+  assert.equal(boxOf(frame).value, '');
 });

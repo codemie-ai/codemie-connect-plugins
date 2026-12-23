@@ -2,9 +2,10 @@
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
 import { btn, closeMenu, data, esc, face, ibtn, num, on, once, pick, redraw, S, usd } from './kit.js';
-import { isOutside, learn, main, NEW, picksOf, takesWords } from './chat-state.js';
+import { isOutside, learn, main, takesWords } from './chat-state.js';
 import { modelName, projectOf, tools } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
+import { hereKey, picksOf } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
 const SETS = [['', 'Assistant’s own'], ['on', 'On'], ['off', 'Off']];
@@ -42,7 +43,7 @@ export function totalsHtml(totals) {
 export function settingsHtml() {
   const { one, at, who } = S.chat;
   const p = picksOf();
-  const isNew = at.key === NEW;
+  const isNew = !at.id;
   const first = main();
   const full = who.get(first?.id)?.item;
   const people = one ? one.assistants : full ? [full] : [];
@@ -51,7 +52,7 @@ export function settingsHtml() {
   // Connect draws by position: a part that isn't there leaves its place.
   const own = html => `<div class="slot">${takesWords(first) ? '' : html}</div>`;
   // Another chat's field is another one, with the chat in its id: a used field keeps its own choice.
-  const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${at.key}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
+  const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${hereKey()}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
     ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
     ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' } })}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
@@ -81,8 +82,8 @@ on('level', el => {
 });
 on('policy', el => {
   const { id: policy, assistant } = el.dataset;
-  const { one, at } = S.chat;
-  const p = picksOf(at.key);
+  const { one } = S.chat;
+  const p = picksOf();
   // A new chat has nothing to keep it in: every message then says it itself.
   if (!one) { p.ask = policy === 'ask'; redraw(); return undefined; }
   return once('policy', () => setPolicy(one, p, assistant, policy));

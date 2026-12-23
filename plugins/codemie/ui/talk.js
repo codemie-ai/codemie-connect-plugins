@@ -2,11 +2,12 @@
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
 import { call, Fault, go, guard, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
-import { asFault, blankAnswer, blankOne, dropEdit, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, letNewGo, main, nameOf, NEW } from './chat-state.js';
+import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats } from './rail.js';
+import { draftOf, dropEdit, letGo } from './unsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
@@ -27,14 +28,13 @@ function placeOf(route, isBack) {
   const s = S.chat;
   const [first, second] = route.split('/');
   if (!first) return s.at;
-  if (first !== NEW) return { key: first, id: first, assistant: null };
-  const at = { key: NEW, id: null, assistant: second && ID.test(second) ? second : null };
+  if (first !== NEW) return { id: first, assistant: null };
+  const assistant = second && ID.test(second) ? second : null;
   // Something else starts a new chat (draft.js). Otherwise who comes back to a new chat finds the
   // message they sent there: still on its way, or in the chat it became.
-  if (!S.draft && s.at.key === NEW && s.at.assistant === at.assistant && (s.drafts.get(NEW)?.sending ?? null) !== null) return s.at;
-  if (!S.draft && isBack && s.born?.assistant === at.assistant) return { key: s.born.id, id: s.born.id, assistant: null };
-  letNewGo();
-  return at;
+  if (S.draft) letGo(); else if (isBack && s.born?.assistant === assistant) return { id: s.born.id, assistant: null };
+  const isSame = !s.at.id && s.at.assistant === assistant;
+  return isSame && (assistant || draftOf().sending !== null) ? s.at : { id: null, assistant };
 }
 export function keep(one) {
   const { kept, running } = S.chat;
@@ -192,7 +192,8 @@ const listener = one => ({
     const { state, error } = live;
     const stored = live.turn && tidy(live.turn);
     one.reads.drop();
-    S.chat.over.add(one.stream);
+    const { stream } = one;
+    S.chat.over.add(stream);
     Object.assign(one, { stream: null, live: null, busy: false, trouble: null, losses: 0, told: '' });
     noteRunning(one);
     // It takes the place of the turn it was written in; with another index than ours, a turn came
@@ -201,13 +202,15 @@ const listener = one => ({
     if (stored) one.turns[Math.max(0, one.turns.length - 1)] = stored;
     mend(one);
     const last = lastAnswer(one);
-    if (last && state !== 'done') { last.error = error; keepEnd(one, error); }
+    if (last && state !== 'done') { last.error = error; keepEnd(one, error, stream); }
     const who = nameOf(last?.assistant) || 'The assistant';
     announce({ done: `${who} answered.`, stopped: 'The answer was stopped.', error: 'The answer ended with an error.' }[state]);
     redraw();
     refreshChats();
-    // Then the chat itself says how it is now; after somebody else's answer, also who goes on.
-    if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(redraw, () => {});
+    // Then the chat itself says how it is now: after an answer that isn't whole, whether CodeMie has
+    // its question at all; after somebody else's, who goes on.
+    if (state !== 'done') { const checking = readOne(one).finally(() => { if (one.checking === checking) { one.checking = null; redraw(); } }); one.checking = checking; }
+    else if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(redraw, () => {});
   },
   async lost() {
     one.losses += 1;

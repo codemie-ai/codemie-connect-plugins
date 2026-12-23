@@ -1,0 +1,231 @@
+// What isn't sent yet: the text and files in each message box, and what they go with. Both are one
+// unit. A chat has one under its id. A new chat belongs to its assistant and has one under
+// `new:<assistant>`, so that nothing typed or chosen for one assistant is sent to another. A unit
+// moves only as a whole, and only by what is in this file.
+import { call, redraw, S, toast } from './kit.js';
+import { isGone, isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+
+export const MOST_SKILLS = 10;
+const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
+const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
+/** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
+ *  is asked anew, with the draft it stands in front of; `sending` the text that is on its way (null when
+ *  none is). `picks` is what each message goes with; null means that the user chose nothing. `check`:
+ *  whether the assistant takes these choices is being found out (`running`), or couldn't be (`failed`).
+ *  `into`: this unit has become part of that one. A message holds on to its unit, not to a key. */
+const blank = assistant => ({
+  assistant, draft: { text: '', files: [], to: null, edit: null, trouble: null, held: false, sending: null }, picks: { ...NOTHING }, check: null, into: null,
+});
+const keyOf = assistant => `${NEW}:${assistant ?? ''}`;
+const isSending = unit => (unit?.draft.sending ?? null) !== null;
+const isUntouched = p => Object.keys(NOTHING).every(k => (Array.isArray(p[k]) ? !p[k].length : p[k] === NOTHING[k]));
+const isBlank = ({ draft: d, picks }) => !d.text.trim() && !d.files.length && d.sending === null && isUntouched(picks);
+/** Two texts of a message box in one. */
+export const joined = (...texts) => texts.map(t => t.trim()).filter(Boolean).join('\n\n');
+/** The unit that has this one's content now. */
+export function nowOf(unit) { let u = unit; while (u.into) u = u.into; return u; }
+
+// ---------------------------------------------------------------- the one on screen
+/** The key of the place on screen; a new chat's names its assistant, once that is known. */
+export const hereKey = () => S.chat.at.id ?? keyOf(main()?.id);
+/** The unit of a chat, or of the place on screen. */
+export function unitOf(chat = S.chat.at.id) {
+  const { units, at } = S.chat;
+  if (!chat) return newUnit(main()?.id ?? null, at);
+  if (!units.has(chat)) units.set(chat, blank(null));
+  return units.get(chat);
+}
+function newUnit(id, at) {
+  const { units } = S.chat;
+  // Typed before it was known who answers, or for one that turned out to be gone: the user sees it
+  // in this box, so it goes to who answers here now.
+  const { who } = at;
+  at.who = id;
+  for (const was of new Set([...(id ? [null] : []), ...(who && who !== id && isGone(who) ? [who] : [])])) {
+    const unit = units.get(keyOf(was));
+    if (unit && !isSending(unit)) bring(unit, id);
+  }
+  if (!units.has(keyOf(id))) units.set(keyOf(id), blank(id));
+  return units.get(keyOf(id));
+}
+export const draftOf = chat => unitOf(chat).draft;
+export const picksOf = chat => unitOf(chat).picks;
+/** Who answers the message in the box. */
+export const answerer = () => draftOf().to ?? main();
+/** The new chat this unit belongs to is the one on screen (or was, when the page was left). */
+export const isHere = unit => !S.chat.at.id && unitOf() === nowOf(unit);
+
+// ---------------------------------------------------------------- moving
+const nameFor = id => nameOf(id) || (main()?.id === id && main().name) || 'This assistant';
+/** Says what became of a message. Connect shows no notice of a plugin that isn't on screen, so then the
+ *  words wait for the chat page (`tellRest`). */
+export function tell(words) {
+  if (['activity', 'section'].includes(document.body.getAttribute('data-view'))) toast(words); else S.chat.untold.push(words);
+}
+export const tellRest = () => { for (const words of S.chat.untold.splice(0)) toast(words); };
+const tellAll = words => { if (words.length) tell(words.join(' ')); };
+const modelNamed = id => [...S.chat.lists].filter(([key]) => key.startsWith('models:')).flatMap(([, list]) => list.items ?? []).find(m => m.id === id)?.name ?? id;
+const more = (list, others) => [...list, ...others.filter(x => !list.some(y => y.id === x.id))];
+/** Two units in one, `newer`: the older words come first, “ask” stays if either has it, and of two
+ *  choices the newer one. Gives the names of what had to go. */
+function join(older, newer) {
+  const [a, b, p, q] = [older.draft, newer.draft, older.picks, newer.picks];
+  const left = [];
+  for (const k of ['model', ...Object.keys(SWITCHES)]) {
+    if (q[k] === null) q[k] = p[k];
+    else if (p[k] !== null && p[k] !== q[k]) left.push(k === 'model' ? modelNamed(p[k]) : `${SWITCHES[k]} ${p[k] ? 'on' : 'off'}`);
+  }
+  const skills = more(q.skills, p.skills);
+  left.push(...skills.slice(MOST_SKILLS).map(x => x.name));
+  Object.assign(q, { skills: skills.slice(0, MOST_SKILLS), sources: more(q.sources, p.sources), ask: q.ask || p.ask, level: q.level ?? p.level });
+  Object.assign(b, { text: joined(a.text, b.text), files: [...a.files, ...b.files], trouble: b.trouble ?? a.trouble, to: b.to ?? a.to, held: false });
+  older.into = newer;
+  return left;
+}
+/** Puts a unit into its assistant's place, together with what is unsent there; `isOlder`: this unit
+ *  is the older one. Gives the words for what had to go. */
+function settle(unit, isOlder) {
+  const { units } = S.chat;
+  const key = keyOf(unit.assistant);
+  const there = units.get(key);
+  if (!there || there === unit || isBlank(there)) {
+    if (there && there !== unit) there.into = unit;
+    units.set(key, unit);
+    return [];
+  }
+  const [older, newer] = isOlder ? [unit, there] : [there, unit];
+  const left = join(older, newer);
+  units.set(key, newer);
+  return left.length ? [`Two unsent messages to ${nameFor(unit.assistant)} are one now. Left out: ${left.join(', ')}.`] : [];
+}
+/** The unit goes to another assistant, as the user sees it in the box: the text, the files and “ask”
+ *  go along, any other choice as far as that assistant takes it. */
+function bring(unit, assistant) {
+  const { units, aside } = S.chat;
+  units.delete(keyOf(unit.assistant));
+  // A message that is on its way from there isn't touched.
+  const there = units.get(keyOf(assistant));
+  if (isSending(there)) { units.delete(keyOf(assistant)); aside.push(there); }
+  unit.assistant = assistant;
+  const words = settle(unit, false);
+  fit(nowOf(unit), words);
+}
+/** Another assistant is chosen in the box of a new chat. */
+export function takeAlong(assistant, name) {
+  const unit = unitOf();
+  // The place is that one's at once: what is typed until the page has the new address goes there too.
+  S.chat.at = { id: null, assistant, name };
+  if (unit.assistant !== assistant) bring(unit, assistant);
+}
+/** A new chat is asked for: messages that are on their way leave their place to it. */
+export function letGo() {
+  const { units, aside } = S.chat;
+  const going = [...units].filter(([key, unit]) => key.startsWith(`${NEW}:`) && isSending(unit));
+  for (const [key, unit] of going) { units.delete(key); aside.push(unit); }
+  for (const [, unit] of going) comeBack(unit.assistant);
+}
+/** A chat of its own begins with this assistant: what is unsent there waits beside it (`comeBack`). */
+export function stepAside(assistant) {
+  const { units, aside } = S.chat;
+  const unit = units.get(keyOf(assistant));
+  if (unit && !isBlank(unit)) { units.delete(keyOf(assistant)); aside.push(unit); }
+}
+/** What waits beside an assistant's place goes back into it, unless a message is on its way from there:
+ *  then it isn't clear yet whether that one stays. */
+export function comeBack(assistant) {
+  const s = S.chat;
+  if (isSending(s.units.get(keyOf(assistant)))) return;
+  const back = s.aside.filter(u => u.assistant === assistant && !isSending(u));
+  s.aside = s.aside.filter(u => !back.includes(u));
+  // The oldest last: it comes in front.
+  tellAll(back.reverse().flatMap(u => settle(u, true)));
+}
+/** CodeMie made a chat of a first message: its unit is the chat's from now on, joined with what was
+ *  typed there already if the chat was opened from the list. Gives the chat's unit. */
+export function becomeChat(unit, chat) {
+  const s = S.chat;
+  const { assistant } = unit;
+  if (s.units.get(keyOf(assistant)) === unit) s.units.delete(keyOf(assistant));
+  s.aside = s.aside.filter(u => u !== unit);
+  unit.assistant = null;
+  const there = s.units.get(chat);
+  const left = there && !isBlank(there) ? join(unit, there) : [];
+  if (there && isBlank(there)) there.into = unit;
+  s.units.set(chat, nowOf(unit));
+  if (left.length) tell(`Left out in this chat: ${left.join(', ')}.`);
+  comeBack(assistant);
+  return nowOf(unit);
+}
+
+// ---------------------------------------------------------------- what the next assistant takes
+/** The models of a project, by the list the menus use; null when they can't be read. */
+async function modelsFor(project) {
+  const { lists } = S.chat;
+  const key = modelsKey(project);
+  if (!lists.get(key)?.items) {
+    const items = await call('models.list', project ? { project } : {}).catch(() => null);
+    if (!items) return null;
+    lists.set(key, { items });
+  }
+  return lists.get(key).items;
+}
+/** Takes out what the unit's assistant doesn't take, and says so; `words` are said with it. Until that
+ *  is known, `check` keeps the message from going. */
+export async function fit(unit, words = []) {
+  const s = S.chat;
+  const { assistant: id, picks: p } = unit;
+  const isOff = () => S.chat !== s || unit.assistant !== id || unit.into;
+  unit.check = null;
+  if (!id || isUntouched({ ...p, level: null })) { tellAll(words); return; }
+  unit.check = 'running';
+  if (!s.who.get(id)?.item) await learn(id);
+  const full = s.who.get(id)?.item;
+  const own = p.model && full && !takesWords({ id }) ? await modelsFor(full.project) : null;
+  if (isOff()) { if (S.chat === s) tellAll(words); return; }
+  // Who is gone takes nothing, and the page says that already.
+  unit.check = s.who.has(id) ? null : 'failed';
+  const left = [];
+  if (full) {
+    const only = takesWords({ id });
+    if (p.model && (only || (own && !own.some(m => m.id === p.model)))) { left.push(modelNamed(p.model)); p.model = null; }
+    if (only) {
+      left.push(...p.skills.map(x => x.name), ...Object.keys(SWITCHES).filter(k => p[k] !== null).map(k => SWITCHES[k]));
+      Object.assign(p, { skills: [], web: null, code: null, images: null });
+    }
+    // Data sources belong to a project.
+    const strange = p.sources.filter(x => x.project && x.project !== full.project);
+    left.push(...strange.map(x => x.name));
+    p.sources = p.sources.filter(x => !strange.includes(x));
+  }
+  const name = nameFor(id);
+  tellAll([...words, ...(left.length ? [`${name} doesn’t take these, so they were left out: ${left.join(', ')}.`] : []), ...(p.ask && isOutside({ id }) ? [`${name} runs outside CodeMie, so its tools don’t ask you first.`] : [])]);
+  redraw();
+}
+
+// ---------------------------------------------------------------- a meeting's notes, and what waits
+/** Files are being read for this unit (draft.js): sent without them, they would come into the next message. */
+export const awaitsFiles = unit => S.chat.coming.some(c => nowOf(c.unit) === unit);
+const hasContent = unit => !!unit.draft.text.trim() || unit.draft.files.length > 0 || awaitsFiles(unit);
+const all = () => [...S.chat.units.values(), ...S.chat.aside];
+export const hasUnsent = () => all().some(hasContent);
+/** The messages that wait in new chats other than the one on screen, as `{assistant, words}`. */
+export function unsent() {
+  const s = S.chat;
+  const here = s.at.id ? null : unitOf();
+  const fresh = [...s.units].filter(([key]) => key.startsWith(`${NEW}:`)).map(([, unit]) => unit);
+  return [...fresh, ...s.aside].filter(u => u !== here && !isSending(u) && hasContent(u))
+    .map(({ assistant, draft: d }) => ({ assistant, words: d.text.trim().split('\n')[0].slice(0, 80) || d.files.map(f => f.name).join(', ') || 'Meeting notes' }));
+}
+
+/** The message that was being changed is gone, or isn't the last one any more. What stood in the box
+ *  before comes back, and words or files of the change stay with it. */
+export function dropEdit(one) {
+  const d = S.chat.units.get(one.id)?.draft;
+  const last = one.turns.at(-1);
+  if (!d?.edit || (last && (last.was ?? last.index) === d.edit.turn)) return;
+  const { before, text, files } = d.edit;
+  Object.assign(d, {
+    edit: null, held: false, to: before.to, text: d.text === text ? before.text : joined(before.text, d.text),
+    files: [...before.files, ...d.files.filter(f => !files.includes(f))],
+  });
+}

@@ -1,40 +1,46 @@
 // Sending: what keeps a message from going, what goes with it, and what becomes of the message box
-// when CodeMie has taken it or hasn't. A message is sent with the draft and the choices it was
-// written with; whatever is opened or chosen meanwhile, it touches no others. The chats themselves
-// are in talk.js.
+// when CodeMie has taken it or hasn't. A message is sent from the unit it was written in (unsent.js)
+// and touches no other, whatever is opened or chosen meanwhile. The chats themselves are in talk.js.
 import { call, go, redraw, S, showing, toast } from './kit.js';
-import {
-  answerer, blankAnswer, blankOne, draftOf, isGoing, isUnderWay, isUntouched, joined, lastAnswer, learn, main, nameOf, NEW, noFiles, picksOf, takesWords,
-} from './chat-state.js';
-import { askedAnew, mend } from './ends.js';
+import { MOST_FILES } from './attach.js';
+import { showDraft } from './box.js';
+import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
+import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
-import { noteChat, watch } from './rail.js';
+import { noteChat, titleOf, watch } from './rail.js';
 import { attach, isShown, keep, noteRunning, pageOpen, readOne, setPolicy } from './talk.js';
+import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, fit, isHere, joined, tell, unitOf } from './unsent.js';
 
-/** A meeting's notes are being read for this new chat: sent without them, they would come into the next one. */
-const awaitsNotes = () => S.chat.at.key === NEW && !!S.draft?.reading;
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
   const { one } = S.chat;
-  const d = draftOf();
+  const unit = unitOf();
+  const d = unit.draft;
   if (S.account.state !== 'in') return 'account';
   if (d.sending !== null) return 'sending';
   if (one?.state === 'error') return one.fault.code === 'not_found' ? 'gone' : 'closed';
   if (isGoing(one)) return lastAnswer(one)?.state === 'waiting' ? 'waiting' : 'answering';
-  if (one && one.state !== 'ready') return 'loading';
+  // After an answer that failed, CodeMie is asked whether it has the question that is being changed.
+  if (one && (one.state !== 'ready' || (d.edit && one.checking))) return 'loading';
   if (!answerer()) return 'assistant';
-  if (d.files.some(f => f.state === 'up') || awaitsNotes()) return 'files';
+  if (unit.check) return 'checking';
+  if (d.files.some(f => f.state === 'up') || awaitsFiles(unit)) return 'files';
   if (d.files.some(f => f.state === 'bad')) return 'bad';
+  if (d.files.length > MOST_FILES) return 'many';
   if (d.files.length && noFiles(answerer())) return 'nofiles';
   if (!d.text.trim()) return d.files.length ? 'words' : 'empty';
   return '';
 }
 /** Sends what is in the message box. It stays there until CodeMie has taken it. */
 export async function sendDraft() {
-  const d = draftOf();
+  const unit = unitOf();
+  const d = unit.draft;
   const why = whyNot();
   if (why) {
     d.held = why !== 'empty';
+    // What keeps it now is newer than why it wasn't sent before.
+    if (d.held && why !== 'sending') d.trouble = null;
+    if (unit.check === 'failed') fit(unit);
     redraw();
     return;
   }
@@ -54,36 +60,59 @@ export async function sendDraft() {
       const before = edit?.before ?? { text: '', files: [], to: null };
       Object.assign(d, { edit: null, text: edit ? joined(before.text, rest) : rest, files: [...before.files, ...more], to: d.to ?? before.to });
     },
-    refused: fault => { d.trouble = fault; },
+    back() {
+      // It is in the box again, whatever was typed over it or taken out meanwhile.
+      const [was, now] = [text.trim(), d.text.trim()];
+      if (!now.startsWith(was)) d.text = was.startsWith(now) ? text : joined(text, d.text);
+      d.files = [...files.filter(f => !d.files.includes(f)), ...d.files];
+    },
   });
 }
 /** Sends `text` without the message box: a starter. Not taken, it goes into the box. */
 export function say(text) {
-  const d = draftOf();
+  const unit = unitOf();
+  const d = unit.draft;
   const assistant = main();
-  const intoBox = () => { if (!d.text.includes(text)) d.text = joined(d.text, text); };
+  const back = () => { if (!d.text.includes(text)) d.text = joined(d.text, text); };
   // A double click: it is on its way.
   if (d.sending === text) return undefined;
-  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || d.sending !== null || awaitsNotes()) { intoBox(); redraw(); return undefined; }
+  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || d.sending !== null || awaitsFiles(unit) || unit.check) { back(); redraw(); return undefined; }
   d.trouble = null;
-  return deliver({ assistant, text, files: [], again: null, taken() {}, refused(fault) { intoBox(); d.trouble = fault; } });
+  return deliver({ assistant, text, files: [], again: null, taken() {}, back });
 }
 /** Asks the last turn again, as it is: the answer becomes another variant of it. */
-export function answerAgain(one) {
+export async function answerAgain(one) {
+  const { user } = one.turns.at(-1) ?? {};
+  // Whether CodeMie has the question of an answer that failed is only known once the chat was read.
+  await one.checking;
+  if (S.chat.one !== one || one.turns.at(-1)?.user?.text !== user?.text) return undefined;
   const last = one.turns.at(-1);
   const id = last?.answers.at(-1)?.assistant ?? main()?.id;
   if (!last || !id || isGoing(one) || draftOf(one.id).sending !== null) return undefined;
   // CodeMie has nothing of a turn that is only kept here: its question is asked as a new one.
   const { text = null, files = null } = (last.was !== undefined && last.user) || {};
-  return deliver({ assistant: { id, name: nameOf(id) }, text, files, again: last, taken() {}, refused: fault => toast(fault.message) });
+  return deliver({ assistant: { id, name: nameOf(id) }, text, files, again: last, taken() {}, back: null });
 }
 
-/** `again`: the turn that is asked anew; `text` null: with the question it has. */
-async function deliver({ assistant, text, files, again, taken, refused }) {
+/** Why a message wasn't sent, for who doesn't see it at its box. */
+function tellRefused({ one, unit, assistant, fault, hasBox }) {
+  const isSeen = pageOpen() && (one ? S.chat.at.id === one.id : isHere(unit));
+  // The dialog was answered with No, or the page says already that the sign-in ended.
+  const isSaid = ['cancelled', 'signed_out', 'expired'].includes(fault.code);
+  if (isSeen || (one && isSaid)) { if (!hasBox && !isSaid) toast(fault.message); return; }
+  const why = fault.code === 'cancelled' ? '' : ` ${fault.title}.`;
+  if (!hasBox) { tell(`“${titleOf(one)}” didn’t get another answer.${why}`); return; }
+  const name = assistant.name || nameOf(assistant.id) || 'the assistant';
+  const where = one ? 'It is still in the message box of its chat.' : isHere(unit) ? `It is still in the message box of the new chat with ${name}.` : `It is back in the new chat with ${name}, under “Not sent” in your chats.`;
+  tell(`Your message to ${name} wasn’t sent.${why} ${where}`);
+}
+/** `again`: the turn that is asked anew; `text` null: with the question it has. `back` puts a message
+ *  that wasn't taken into its box again; null when it never was in one. */
+async function deliver({ assistant, text, files, again, taken, back }) {
   const s = S.chat;
-  const { one, at } = s;
-  const d = draftOf();
-  const p = picksOf();
+  const { one } = s;
+  const unit = unitOf();
+  const { draft: d, picks: p } = unit;
   const own = again?.was !== undefined;
   const last = one?.turns.at(-1);
   const words = takesWords(assistant);
@@ -101,11 +130,16 @@ async function deliver({ assistant, text, files, again, taken, refused }) {
   } catch (fault) {
     if (S.chat !== s) return;
     d.sending = null;
-    // The dialog was answered with No, or the page says already that the sign-in ended.
-    const isSaid = ['cancelled', 'signed_out', 'expired'].includes(fault.code);
-    if (!isSaid) refused(fault);
-    if (!one) giveBack(d, p);
-    if (!isSaid && (!pageOpen() || s.at.key !== (one?.id ?? NEW))) toast(`Your message wasn’t sent. ${fault.title}. It is still in the message box of ${one ? 'its chat' : 'a new chat'}.`);
+    back?.();
+    if (back && !['cancelled', 'signed_out', 'expired'].includes(fault.code)) d.trouble = fault;
+    if (!one) {
+      // The chat hasn't begun, and it begins with its own assistant.
+      if (d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
+      comeBack(unit.assistant);
+    }
+    tellRefused({ one, unit, assistant, fault, hasBox: !!back });
+    // At once: what is typed before the next redraw would take the place of what came back.
+    showDraft();
     redraw();
     // An answer may be under way that began somewhere else; or what was asked again isn't there.
     if (one && ['busy', 'not_found'].includes(fault.code)) readOne(one);
@@ -115,20 +149,11 @@ async function deliver({ assistant, text, files, again, taken, refused }) {
   if (S.chat !== s) return;
   d.sending = null;
   taken();
-  accepted({ was: one, at, d, p, before, assistant, text, files, again, ...got });
-}
-/** A first message wasn't taken, and another new chat was opened meanwhile: it goes back into the box
- *  for new chats, with its choices if nothing was begun there. */
-function giveBack(d, p) {
-  const { drafts, picks } = S.chat;
-  const now = draftOf(NEW);
-  if (now === d) return;
-  if (!now.text.trim() && !now.files.length && now.sending === null && isUntouched(picksOf(NEW))) { drafts.set(NEW, d); picks.set(NEW, p); return; }
-  // In front of what is there; but what is on its way is found by how the box begins.
-  Object.assign(now, { text: now.sending === null ? joined(d.text, now.text) : joined(now.text, d.text), files: [...d.files, ...now.files], trouble: d.trouble });
+  accepted({ was: one, unit, before, assistant, text, files, again, ...got });
+  showDraft();
 }
 /** CodeMie has the message: it and the answer to come join the thread. */
-function accepted({ was, at, d, p, before, assistant, text, files, again, chat, stream }) {
+function accepted({ was, unit, before, assistant, text, files, again, chat, stream }) {
   const s = S.chat;
   const one = s.kept.get(chat) ?? was ?? blankOne(chat, { state: 'ready', project: s.who.get(assistant.id)?.item?.project ?? null, assistants: [startOf(assistant)], isNew: true });
   if (one.state !== 'ready' || !join({ one, before, assistant, text, files, again, stream })) {
@@ -139,7 +164,7 @@ function accepted({ was, at, d, p, before, assistant, text, files, again, chat, 
   }
   if (again) s.variants.delete(`${one.id}:${again.index}`);
   keep(one);
-  if (!was) moveTo(one, { at, d, p, assistant });
+  if (!was) moveTo(one, unit, assistant);
   noteChat(one, { now: true });
   if (isShown(one)) { toEnd(); attach(one); } else watch();
   redraw();
@@ -157,10 +182,11 @@ function join({ one, before, assistant, text, files, again, stream }) {
   if (!hasIt) {
     const user = text === null ? null : { text, files: files.map(({ file, name, type, picture }) => ({ file, name, type, picture })), date: new Date().toISOString() };
     const index = isNew ? Math.floor(one.turns.at(-1)?.index ?? -1) + 1 : again.index;
-    if (again && user) askedAnew(one, again, index, user);
+    if (again && user) askedAnew(one, again, index, user); else if (user) asked(one, index, user);
     if (own) one.turns = one.turns.filter(t => t !== again);
     if (isNew) one.turns.push({ index, user, answers: [] }); else if (user) Object.assign(there, { user });
     mend(one);
+    answeredAnew(one, one.turns.at(-1));
     one.turns.at(-1).answers.push(blankAnswer(assistant.id));
     one.reads.drop();
   }
@@ -172,20 +198,18 @@ const startOf = ({ id, name }) => {
   const full = S.chat.who.get(id)?.item;
   return { id, name: name || full?.name || null, hidesSteps: full ? !!full.hidesSteps : null, starters: full?.starters ?? [], policy: full?.policy ?? null, policyLocked: !!full?.policyLocked };
 };
-/** The new chat has its id: the draft and the choices its message was sent with go there, and so does
- *  the user, if they are still where they wrote it. */
-function moveTo(one, { at, d, p, assistant }) {
+/** The new chat has its id: what its message was written in goes there, and so does the user, if they
+ *  are still where they wrote it. */
+function moveTo(one, unit, assistant) {
   const s = S.chat;
-  if (s.drafts.get(NEW) === d) s.drafts.delete(NEW);
-  if (s.picks.get(NEW) === p) s.picks.delete(NEW);
-  // It may be open already, from the list.
-  const box = s.drafts.get(one.id);
-  if (box) Object.assign(box, { text: joined(d.text, box.text), files: [...d.files, ...box.files] }); else s.drafts.set(one.id, d);
-  if (!s.picks.has(one.id) || isUntouched(s.picks.get(one.id))) s.picks.set(one.id, p);
-  // `ask` was for the messages before the chat could keep a setting of its own.
-  if (p.ask) setPolicy(one, p, assistant.id, 'ask').catch(() => {});
-  if (s.at !== at) return;
-  s.at = { key: one.id, id: one.id, assistant: null };
+  const { at } = s;
+  const wasHere = isHere(unit);
+  const { picks } = becomeChat(unit, one.id);
+  // `ask` was for the messages before the chat could keep a setting of its own. Until it does, each
+  // message goes on saying so.
+  if (picks.ask) setPolicy(one, picks, assistant.id, 'ask').catch(fault => { if (S.chat === s) tell(`This chat doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send goes on asking for it.`); });
+  if (!wasHere) return;
+  s.at = { id: one.id, assistant: null };
   if (!pageOpen()) { s.born = { id: one.id, assistant: at.assistant }; return; }
   s.one = one;
   showing(one.id);
@@ -206,12 +230,13 @@ export function editLast(one) {
   // Who answered it answers it again.
   const id = last.answers.at(-1)?.assistant;
   const to = id && id !== main()?.id ? { id, name: nameOf(id) } : null;
-  Object.assign(d, { edit: { turn: last.index, before, text, files }, trouble: null, held: false, to, text, files });
+  Object.assign(d, { edit: { turn: last.was ?? last.index, before, text, files }, trouble: null, held: false, to, text, files });
   if (to) learn(to.id);
   return true;
 }
 /** What was in the box before comes back. */
 export function endEdit() {
   const d = draftOf();
-  if (d.edit) Object.assign(d, d.edit.before, { edit: null, trouble: null, held: false });
+  // While the changed question is on its way, the box keeps it: it may come back.
+  if (d.edit && d.sending === null) Object.assign(d, d.edit.before, { edit: null, trouble: null, held: false });
 }

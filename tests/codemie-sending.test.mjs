@@ -2,7 +2,7 @@
 // brings, and changing the last message.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { begin, boxOf as box, chips, endAll, hint, last, open, sent, words } from './helpers/chat-page.mjs';
+import { begin, boxOf as box, chips, choose, endAll, hint, last, notice, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
 // ---------------------------------------------------------------- whose draft and choices
@@ -101,24 +101,6 @@ test('two new chats at once: the second can be sent while the first is on its wa
   assert.equal(frame.went.at(-1), 'chat/ch-new-1');
   await endAll(fake);
 });
-test('a first message that isn’t taken after its chat was left comes back to the box of a new chat', async t => {
-  for (const typed of ['', 'Second']) {
-    const { fake, frame } = await open(t, 'new/as-ledger');
-    await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
-    const held = await begin(fake, frame, 'First');
-    fake.fail('chat.send', 'offline');
-    await frame.show('chat', 'new/as-tides');
-    await frame.write(typed);
-    held.release();
-    await settle();
-    await frame.show('chat', 'ch-1');
-    assert.equal(box(frame).value, '');
-    await frame.show('chat', 'new');
-    assert.equal(box(frame).value, typed ? 'First\n\nSecond' : 'First');
-    assert.equal(chips(frame).length, 1);
-    assert.match(hint(frame), /Not sent/);
-  }
-});
 test('a first message is on its way when the page is left: coming back shows its chat', async t => {
   for (const route of ['', 'new/as-ledger']) {
     const { fake, frame } = await open(t, 'new/as-ledger');
@@ -185,7 +167,7 @@ test('a new chat keeps the assistant it began with, whoever answers elsewhere me
 });
 test('a message that isn’t taken after the user went elsewhere: they hear of it, and where it is', async t => {
   const { fake, frame } = await open(t);
-  for (const [from, to, where] of [['ch-1', ['chat', 'ch-2'], 'its chat'], ['ch-1', ['assistants'], 'its chat'], ['new/as-ledger', ['chat', 'ch-2'], 'a new chat']]) {
+  for (const [from, to, where] of [['ch-1', ['chat', 'ch-2'], 'still in the message box of its chat'], ['ch-1', ['assistants'], 'still in the message box of its chat'], ['new/as-ledger', ['chat', 'ch-2'], 'back in the new chat with Ledger reader, under “Not sent”']]) {
     await frame.show('chat', from);
     const held = await begin(fake, frame, 'Hello');
     fake.fail('chat.send', 'offline');
@@ -193,7 +175,7 @@ test('a message that isn’t taken after the user went elsewhere: they hear of i
     held.release();
     await settle();
     fake.heal('chat.send');
-    assert.match(frame.notices.at(-1), new RegExp(`Your message wasn’t sent\\. Can’t reach .* still in the message box of ${where}`));
+    assert.match(frame.notices.at(-1), new RegExp(`Your message to Ledger reader wasn’t sent\\. Can’t reach .* ${where}`));
     await frame.show('chat', from);
     assert.equal(box(frame).value, 'Hello');
   }
@@ -410,4 +392,77 @@ test('Clear messages ends an edit; what was changed stays in the box, what wasn�
     assert.doesNotMatch(words(frame.html()), /changing your last message/);
     assert.equal(box(frame).value, left);
   }
+});
+test('a message that isn’t taken is in the box, whatever happened to the box meanwhile', async t => {
+  // The changed question is on its way: the change can’t be given up any more.
+  const one = await open(t);
+  await one.frame.write('Half a thought');
+  await one.frame.click('edit-question');
+  await one.frame.write('How did winter go?');
+  const held = one.fake.hold('chat.send');
+  await one.frame.key('Enter');
+  await one.frame.key('Escape');
+  assert.equal(one.frame.find('end-edit').getAttribute('aria-disabled'), 'true');
+  one.fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  assert.match(hint(one.frame), /Your message is still here/);
+  assert.equal(box(one.frame).value, 'How did winter go?');
+  box(one.frame).focus();
+  await one.frame.key('Escape');
+  assert.equal(box(one.frame).value, 'Half a thought');
+  // Something else was typed over it.
+  const two = await open(t);
+  await two.frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+  const other = await begin(two.fake, two.frame, 'First');
+  await two.frame.write('Other');
+  await two.frame.click('drop-file');
+  two.fake.fail('chat.send', 'offline');
+  other.release();
+  await settle();
+  assert.equal(box(two.frame).value, 'First\n\nOther');
+  assert.equal(chips(two.frame).length, 1);
+  assert.match(hint(two.frame), /Your message is still here/);
+  // Some of it was taken out.
+  const three = await open(t);
+  const cut = await begin(three.fake, three.frame, 'First of all');
+  await three.frame.write('First');
+  three.fake.fail('chat.send', 'offline');
+  cut.release();
+  await settle();
+  assert.equal(box(three.frame).value, 'First of all');
+});
+test('“Answer again” isn’t taken after the user left: no box is named, since there is nothing in it', async t => {
+  const { fake, frame } = await open(t);
+  const held = fake.hold('chat.send');
+  await frame.click('answer-again');
+  await frame.show('chat', 'ch-2');
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  assert.match(notice(frame), /“Autumn figures”.*Can’t reach/);
+  assert.doesNotMatch(notice(frame), /message box/);
+  assert.equal(frame.notices.length, 1);
+});
+test('the chat doesn’t take “ask before every tool”: it is said, and each message goes on asking for it', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  await choose(frame, { ask: true });
+  fake.fail('chat.policy', 'offline');
+  await frame.write('First');
+  await frame.key('Enter');
+  assert.match(notice(frame), /Ask before every tool/);
+  await endAll(fake);
+  await frame.write('Second');
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).ask, true);
+  await endAll(fake);
+  await frame.click('toggle-panel');
+  assert.equal(frame.find('policy', { id: 'ask' }).getAttribute('aria-pressed'), 'true');
+  fake.heal('chat.policy');
+  await frame.click('policy', { id: 'ask' });
+  await frame.write('Third');
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).ask, undefined, 'the chat keeps it now');
+  assert.equal(fake.data.chats[0].policy, 'ask');
+  await endAll(fake);
 });

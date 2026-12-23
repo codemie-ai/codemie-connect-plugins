@@ -197,14 +197,18 @@ test('finished blocks aren’t parsed again', () => {
   assert.ok(spent < 1500, `3000 paragraphs, each drawn as it came: ${spent.toFixed(0)} ms`);
 });
 
-test('a call that was stopped isn’t said to have run, and neither is one that still “runs” in an answer that ended', () => {
+test('a call that was stopped isn’t said to have run; of one that still “runs” in an answer that ended, only that no result came', () => {
   const steps = [step('read_file', { path: 'a.md' }), step('send_mail', {}, { state: 'stopped', output: null }), step('delete_page', {}, { state: 'running', output: null })];
   for (const level of ['summary', 'full']) {
     const words = read(draw(answer(steps, { state: 'stopped' }), { level }));
     assert.doesNotMatch(words, /Sent mail|Deleted|Deleting/, level);
-    assert.match(words, /Read a\.md · 2 calls stopped/, level);
+    assert.match(words, /Read a\.md · one call stopped · one call without a result/, level);
   }
-  assert.match(read(draw(answer(steps, { state: 'stopped' }), { level: 'full' })), /Stopped: send_mail.*Stopped: delete_page/);
+  for (const state of ['stopped', 'done']) {
+    const all = read(draw(answer(steps, { state }), { level: 'full' }));
+    assert.match(all, /Stopped: send_mail.*No result came: delete_page/);
+    assert.doesNotMatch(all, /Stopped: delete_page/, 'nobody said so, and it may have run');
+  }
   assert.doesNotMatch(draw(answer(steps, { state: 'error' }), { level: 'full' }), /class="spin"/);
 });
 

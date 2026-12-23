@@ -2,7 +2,7 @@
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
 import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, toast } from './kit.js';
 import { offerBox } from './box.js';
-import { draftOf } from './chat-state.js';
+import { draftOf, nowOf, unitOf } from './unsent.js';
 
 export const MOST_FILES = 20;
 const MOST_BYTES = 100 * 1_048_576;
@@ -53,10 +53,11 @@ on('file-again', el => {
   return upload([c], ...c.again);
 });
 on('attach', () => {
-  const d = draftOf();
+  const unit = unitOf();
   return once('attach', async () => {
     const { files, failed } = await call('files.pick', {});
-    add(d, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
+    // Meanwhile the message may have gone to another assistant's new chat.
+    add(nowOf(unit).draft, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
     redraw();
   });
 });

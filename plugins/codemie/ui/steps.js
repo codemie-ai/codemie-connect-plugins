@@ -107,8 +107,9 @@ const isCall = s => s.kind === 'tool';
 const nameOf = s => String(s.name ?? '').trim() || 'A tool';
 export const waitingOf = steps => steps.filter(s => s.state === 'waiting');
 /** A call that didn't run isn't said to have done anything: it was refused, it still waited for the
- *  user's OK when the answer went on or ended, or it was stopped. */
-const NOT_RUN = { denied: 'Not allowed', waiting: 'Waited for your OK', stopped: 'Stopped' };
+ *  user's OK when the answer went on or ended, or it was stopped. Neither is one that was running
+ *  when the answer ended (`lost`): it may have run, and nobody said so. */
+const NOT_RUN = { denied: 'Not allowed', waiting: 'Waited for your OK', stopped: 'Stopped', lost: 'No result came' };
 const ran = s => !Object.hasOwn(NOT_RUN, s.state);
 const LOOKS = new Set(['read', 'search', 'list']);
 /** Neighbours that do the same kind of work, as `{steps, inner}`: `inner` are the steps of a helper
@@ -151,7 +152,7 @@ function endings(steps) {
   const say = (state, words) => { const some = n(state); return some ? ` · ${some < steps.length ? `${some} ` : ''}${words}` : ''; };
   return n('error') ? `<span class="bad">${say('error', 'failed')}</span>` : '';
 }
-const MARK = { running: '<span class="spin"></span>', error: `<span class="bad">${icon('alert')}</span>`, denied: icon('minus'), stopped: icon('minus'), waiting: icon('shield') };
+const MARK = { running: '<span class="spin"></span>', error: `<span class="bad">${icon('alert')}</span>`, denied: icon('minus'), stopped: icon('minus'), lost: icon('minus'), waiting: icon('shield') };
 const row = (x, key, ic, text, cls = '') => `<button type="button" class="step-row${cls}" data-act="step-open"${data({ key })} aria-expanded="${x.isOpen(key)}"><span class="step-ic">${ic}</span><span class="step-text">${text}</span>${icon('chevron-right', 'chev')}</button>`;
 
 /** A text of a call: folded when it is long. */
@@ -218,8 +219,8 @@ const now = words => `<p class="step-now">${esc(words)}</p>`;
  */
 export function stepsHtml(answer, { key, level, hidden = false, open, whole, loading = null, stored = false }) {
   const { state, seconds } = answer;
-  // Nothing runs any more in an answer that has ended.
-  const steps = ['running', 'waiting'].includes(state) ? answer.steps : answer.steps.map(s => (s.state === 'running' ? { ...s, state: 'stopped' } : s));
+  // Nothing is shown as running in an answer that has ended.
+  const steps = ['running', 'waiting'].includes(state) ? answer.steps : answer.steps.map(s => (s.state === 'running' ? { ...s, state: 'lost' } : s));
   const x = { key, open, whole, loading, stored, isOpen: k => (level === 'full') !== open.has(k) };
   const shown = level === 'hidden' || hidden ? [] : steps;
   if (state === 'waiting') return listed(x, shown.filter(s => s.state !== 'waiting'));
@@ -237,7 +238,7 @@ export function stepsHtml(answer, { key, level, hidden = false, open, whole, loa
   // Calls that name each other as parents have none that stands above the others.
   const own = did.filter(s => !s.parent || !shown.some(p => p.id === s.parent));
   const words = [did.length ? (esc(sentence(own, { most: 3 })) || 'Worked on it') + endings(did) : calls.length ? '' : 'Worked on it',
-    others('denied', 'not allowed'), others('waiting', 'waited for your OK'), others('stopped', 'stopped'), seconds ? took(seconds) : ''].filter(Boolean).join(' · ');
+    others('denied', 'not allowed'), others('waiting', 'waited for your OK'), others('stopped', 'stopped'), others('lost', 'without a result'), seconds ? took(seconds) : ''].filter(Boolean).join(' · ');
   return `<div class="steps">${row(x, key, icon('tools'), words[0].toUpperCase() + words.slice(1), ' fold')}${x.isOpen(key) ? listed(x, shown, true) : ''}</div>`;
 }
 

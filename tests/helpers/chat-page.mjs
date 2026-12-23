@@ -40,3 +40,13 @@ export async function begin(fake, frame, text) {
 }
 /** Ends every answer that runs. */
 export const endAll = async fake => { for (const r of await fake.call('chat.running')) if (r.state === 'running') fake.end(r.stream); await settle(); };
+/** What is chosen in the panel and the menus of the new chat on screen. */
+export const choose = async (frame, { model, skill, source, tool, ask }) => {
+  if (model) { await frame.click('open-picker', { kind: 'model' }); await frame.click('pick-model', { id: model }); }
+  if (skill) { await frame.click('open-picker', { kind: 'skill' }); await frame.click('pick-skill', { id: skill }); await frame.key('Escape'); }
+  if (source) { await frame.click('open-picker', { kind: 'source' }); await frame.click('pick-source', { id: source }); await frame.key('Escape'); }
+  if (tool) { await frame.click('tools-menu'); await frame.click('flip', { key: tool }); await frame.key('Escape'); }
+  if (ask) { await frame.click('toggle-panel'); await frame.click('policy', { id: 'ask' }); await frame.click('toggle-panel', { act: 'toggle-panel' }); }
+};
+/** The newest notice. */
+export const notice = frame => frame.notices.at(-1) ?? '';

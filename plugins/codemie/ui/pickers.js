@@ -1,10 +1,10 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
 import { atEnd, call, closeMenu, esc, go, guard, item, link, listenTo, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
-import { offerBox, setBox } from './box.js';
-import { answerer, draftOf, learn, letNewGo, main, NEW, picksOf, takesWords } from './chat-state.js';
+import { offerBox, setBox, showDraft } from './box.js';
+import { learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
+import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
 
-export const MOST_SKILLS = 10;
 const TYPING = 250;
 
 // ---------------------------------------------------------------- what can be chosen
@@ -23,10 +23,9 @@ export async function listOf(key, read) {
   s.lists.set(key, got);
   if (S.chat === s) { redraw(); paintPicker(); paintTools(); }
 }
-const modelsKey = () => `models:${projectOf() ?? ''}`;
 const sourcesKey = () => `sources:${projectOf()}`;
-export const models = () => S.chat.lists.get(modelsKey());
-export const loadModels = () => listOf(modelsKey(), () => call('models.list', projectOf() ? { project: projectOf() } : {}));
+export const models = () => S.chat.lists.get(modelsKey(projectOf()));
+export const loadModels = () => listOf(modelsKey(projectOf()), () => call('models.list', projectOf() ? { project: projectOf() } : {}));
 /** The models that make pictures; `[]` when CodeMie has none. */
 const makersKey = () => `makers:${projectOf() ?? ''}`;
 const loadMakers = () => listOf(makersKey(), () => call('models.list', { ...(projectOf() ? { project: projectOf() } : {}), makes: 'images' }));
@@ -51,7 +50,7 @@ export function sightless() {
 export function wantLists() {
   if (S.account.state !== 'in') return;
   const { lists, panel } = S.chat;
-  if ((panel || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey())) loadModels();
+  if ((panel || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
   if (panel && !lists.has(makersKey())) loadMakers();
 }
 const TOOLS = [
@@ -88,7 +87,7 @@ const KINDS = {
     row: s => item(s.name || 'Untitled', 'pick-source', { ic: 'table', note: s.kind, on: picksOf().sources.some(x => x.id === s.id), many: true, data: { id: s.id, name: s.name || 'Untitled' } }),
   },
   assistant: {
-    label: 'Assistants', find: 'Which assistant answers?', none: 'No assistant matches.', foot: () => (S.chat.at.key === NEW ? '' : 'It answers this one message.'),
+    label: 'Assistants', find: 'Which assistant answers?', none: 'No assistant matches.', foot: () => (!S.chat.at.id ? '' : 'It answers this one message.'),
     read: q => both('assistants.list', { sort: 'usage' }, q),
     row: a => item(a.name || 'Untitled', 'pick-assistant', { ic: 'chat', note: a.about, data: { id: a.id, name: a.name || 'Untitled' } }),
   },
@@ -176,7 +175,7 @@ function picked() {
 }
 
 on('open-picker', el => openPicker(el.dataset.kind, el, { right: el.dataset.kind === 'model' }));
-function flip(list, { id, name }) { return list.some(x => x.id === id) ? list.filter(x => x.id !== id) : [...list, { id, name }]; }
+function flip(list, { id, name, project }) { return list.some(x => x.id === id) ? list.filter(x => x.id !== id) : [...list, { id, name, project }]; }
 on('pick-skill', el => {
   const p = picksOf();
   const next = flip(p.skills, el.dataset);
@@ -185,7 +184,7 @@ on('pick-skill', el => {
   if (!picked()) paintPicker();
   redraw();
 });
-on('pick-source', el => { const p = picksOf(); p.sources = flip(p.sources, el.dataset); paintPicker(); redraw(); });
+on('pick-source', el => { const p = picksOf(); p.sources = flip(p.sources, { id: el.dataset.id, name: el.dataset.name, project: projectOf() }); paintPicker(); redraw(); });
 on('pick-model', el => { picksOf().model = el.dataset.id || null; closeMenu(true); redraw(); });
 on('pick-assistant', el => {
   const { id, name } = el.dataset;
@@ -193,11 +192,11 @@ on('pick-assistant', el => {
   if (!picked()) closeMenu(true);
   learn(id);
   // While the first message is on its way, the choice is for the one after it.
-  if (s.at.key === NEW && draftOf().sending === null) { go(`chat/${NEW}/${id}`, { replace: true }); return; }
+  if (!s.at.id && draftOf().sending === null) { takeAlong(id, name); showDraft(); go(`chat/${NEW}/${id}`, { replace: true }); return; }
   draftOf().to = id === main()?.id ? null : { id, name };
   redraw();
 });
-on('new-with', el => { letNewGo(); go(`chat/${NEW}/${el.dataset.id}`); });
+on('new-with', el => { S.chat.narrow = false; letGo(); go(`chat/${NEW}/${el.dataset.id}`); });
 on('drop-to', () => { draftOf().to = null; offerBox(); redraw(); });
 
 // ---------------------------------------------------------------- tools

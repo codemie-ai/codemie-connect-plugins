@@ -129,6 +129,126 @@ test('a question that failed is changed before it is asked again: its answer sta
   assert.match(words(thread(frame)), /And last winter\?.*Colder, but.*The model is busy/);
 });
 
+test('the same question fails twice and CodeMie has neither: both are there, each with its answer', async t => {
+  for (const isRead of [true, false]) {
+    const { fake, frame } = await open(t);
+    fake.forgets = 'turn';
+    for (const text of ['Colder, but', 'Snow, but']) {
+      const held = isRead ? null : fake.hold('chat.get');
+      const stream = await send(fake, frame);
+      fake.write(stream, text);
+      fake.end(stream, 'error', { code: 'server', message: `Busy after ${text}` });
+      await settle();
+      held?.release();
+      if (isRead) await settle();
+    }
+    await settle();
+    for (const again of [false, true]) {
+      if (again) { await frame.show('chat', 'ch-2'); await frame.show('chat', 'ch-1'); }
+      assert.match(words(thread(frame)), /And winter\?.*Colder, but.*Busy after Colder.*And winter\?.*Snow, but.*Busy after Snow/, `${isRead} ${again}`);
+    }
+    assert.equal(frame.doc.querySelectorAll('.bubble').length, 3);
+  }
+});
+test('a failed answer that CodeMie has nothing of: the first click on “Answer again” asks it', async t => {
+  for (const isRead of [true, false]) {
+    const { fake, frame } = await open(t);
+    fake.forgets = 'turn';
+    const stream = await send(fake, frame);
+    const held = isRead ? null : fake.hold('chat.get');
+    fake.end(stream, 'error', { code: 'server', message: 'The model is busy' });
+    await settle();
+    await frame.click('answer-again');
+    held?.release();
+    await settle();
+    assert.deepEqual(frame.notices, []);
+    assert.equal(fake.asked('chat.send').length, 2);
+    assert.deepEqual(fake.asked('chat.send').at(-1), { chat: 'ch-1', assistant: 'as-ledger', text: 'And winter?', files: [] });
+    fake.end((await fake.call('chat.running')).at(-1).stream);
+    await settle();
+  }
+});
+test('a failed question is being changed when CodeMie is found to have nothing of it: the change goes on', async t => {
+  const { fake, frame } = await open(t);
+  fake.forgets = 'turn';
+  const stream = await send(fake, frame);
+  const held = fake.hold('chat.get');
+  fake.end(stream, 'error', { code: 'server', message: 'The model is busy' });
+  await settle();
+  await frame.click('edit-question');
+  await frame.key('Enter');
+  assert.equal(fake.asked('chat.send').length, 1, 'whether CodeMie has the question isn’t known yet');
+  held.release();
+  await settle();
+  assert.match(words(frame.html()), /changing your last message/);
+  assert.equal(boxOf(frame).value, 'And winter?');
+  await send(fake, frame, 'And last winter?');
+  assert.deepEqual(fake.asked('chat.send').at(-1), { chat: 'ch-1', assistant: 'as-ledger', text: 'And last winter?', files: [] });
+  fake.end((await fake.call('chat.running')).at(-1).stream);
+  await settle();
+});
+test('an answer was stopped, and CodeMie has it whole later: there is one answer, CodeMie’s', async t => {
+  for (const begun of ['Colder', '']) {
+    const { fake, frame } = await open(t);
+    fake.forgets = true;
+    const stream = await send(fake, frame);
+    if (begun) fake.write(stream, begun);
+    await settle();
+    await frame.click('stop');
+    fake.data.chats[0].turns[1].answers.push(answer('Colder than autumn.'));
+    await frame.show('chat', 'ch-2');
+    await frame.show('chat', 'ch-1');
+    const all = words(thread(frame));
+    assert.match(all, /And winter\?.*Colder than autumn\./);
+    assert.doesNotMatch(all, /2\/2|Stopped before/, `“${begun}”`);
+  }
+});
+test('an answer was stopped, and CodeMie has something odd in its place: the rest of the chat is still there', async t => {
+  const { fake, frame } = await open(t);
+  fake.forgets = true;
+  const stream = await send(fake, frame);
+  fake.write(stream, 'Colder');
+  await settle();
+  await frame.click('stop');
+  fake.data.chats[0].turns[1].answers.push({ ...answer('x'), text: null });
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.match(words(thread(frame)), /How did autumn go\?.*And winter\?/);
+  assert.doesNotMatch(words(frame.html()), /had a problem/);
+});
+test('an answer that ended without a word stays beside the one that came after it', async t => {
+  for (const [how, said] of [['error', /The model is busy/], ['stopped', /Stopped before/]]) {
+    const { fake, frame } = await open(t);
+    fake.forgets = true;
+    const stream = await send(fake, frame);
+    if (how === 'error') fake.end(stream, 'error', { code: 'server', message: 'The model is busy' }); else await frame.click('stop');
+    await settle();
+    await frame.click('answer-again');
+    const next = (await fake.call('chat.running')).at(-1).stream;
+    fake.write(next, 'Much colder.');
+    fake.end(next);
+    await settle();
+    await frame.show('chat', 'ch-2');
+    await frame.show('chat', 'ch-1');
+    assert.match(words(thread(frame)), /Much colder\..*2\/2/, how);
+    await frame.click('variant', { turn: 1, to: 0 });
+    assert.match(words(thread(frame)), said);
+  }
+});
+test('a question failed, and another one was asked in CodeMie’s own window: that one has its number, and not its answer', async t => {
+  const { fake, frame } = await open(t);
+  fake.forgets = 'turn';
+  const stream = await send(fake, frame);
+  fake.write(stream, 'Colder, but');
+  fake.end(stream, 'error', { code: 'server', message: 'The model is busy' });
+  await settle();
+  fake.data.chats.find(c => c.id === 'ch-1').turns.push(turn(1, 'And the tides?', [answer('Low.')]));
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.match(words(thread(frame)), /And winter\?.*Colder, but.*The model is busy.*And the tides\?.*Low\./);
+  assert.doesNotMatch(words(thread(frame)), /2\/2/);
+});
+
 // ---------------------------------------------------------------- odd ones
 test('one answer that can’t be drawn says so in its place; the rest of the chat is there', async t => {
   const odd = { ...answer('x'), files: 5, text: { a: 1 } };

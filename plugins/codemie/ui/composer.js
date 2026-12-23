@@ -1,13 +1,14 @@
 // The message box: what is typed, the files and choices that go with it, and the keys. What is
 // typed stays until CodeMie has taken it, whatever happens on the way.
 import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, toast } from './kit.js';
-import { chipHtml, drop, hasPictures, paste, picking, put } from './attach.js';
-import { box, fitBox, focusBox } from './box.js';
-import { answerer, draftOf, isGoing, isOutside, joined, lastAnswer, nameOf, NEW, noFiles, picksOf, takesWords } from './chat-state.js';
+import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
+import { box, fitBox, focusBox, showDraft } from './box.js';
+import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { stay } from './live.js';
 import { modelName, openPicker, projectOf, sightless } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
 import { pageOpen } from './talk.js';
+import { answerer, awaitsFiles, draftOf, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
 
 // ---------------------------------------------------------------- drawing
 const choice = (label, kind, { ic, n = 0, on: isOn = n > 0, act = 'open-picker', title = label, disabled = false } = {}) =>
@@ -24,7 +25,7 @@ function goButton() {
 }
 /** Why the message can't go now, for a Return that did nothing, and for what is worth knowing. */
 function hint() {
-  const d = draftOf();
+  const { draft: d, check } = unitOf();
   const why = whyNot();
   if (why === 'sending') return ['Sending…'];
   if (d.trouble) return [`<b>Not sent. ${esc(d.trouble.title)}.</b> Your message is still here.`, true];
@@ -34,6 +35,8 @@ function hint() {
     waiting: 'A tool waits for your OK. Decide that first, or stop the answer; your message stays here.',
     assistant: `Choose an assistant first. ${link('Find one', 'mention')}`,
     files: 'Your files are still on their way. Send it when they are here.', bad: 'Take out the file that couldn’t be added, then send.',
+    many: `A message takes up to ${MOST_FILES} files. Take some out, then send.`,
+    checking: `${check === 'failed' ? 'Couldn’t find out' : 'Finding out'} what ${esc(answerer()?.name || 'the assistant')} takes. Send it ${check === 'failed' ? 'again' : 'in a moment'}.`,
     nofiles: `${esc(noFiles(answerer()))}. Take them out, or let another assistant answer.`,
     words: 'Write a few words to go with the files.', loading: 'The chat is still loading. Send it in a moment.',
     gone: 'This chat is gone. Copy your message into a new one.', closed: 'This chat couldn’t be opened. Try again above; your message stays here.',
@@ -50,11 +53,11 @@ export function composerHtml() {
   const words = takesWords(who);
   // A button that isn't there leaves its place: Connect draws by position.
   const slot = html => `<span class="slot">${html}</span>`;
-  const reading = S.draft?.reading && S.chat.at.key === NEW;
+  const reading = awaitsFiles(unitOf());
   const chips = d.files.map(chipHtml).join('') + (reading ? `<span class="file up"><span class="spin"></span><span class="cut">Meeting notes<small>Reading…</small></span></span>` : '');
   const model = modelName();
   // The slots are always there: Connect draws by position, and the box must stay the same element.
-  return `<div class="overs">${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>${btn('Cancel', 'end-edit', { cls: 'sm ghost' })}</div>` : ''}${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
+  return `<div class="overs">${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
     <div class="composer"><div class="files">${chips}</div><textarea rows="1" data-input="draft" aria-label="${esc(who?.name ? `Message to ${who.name}` : 'Message')}" placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${esc(d.text)}</textarea>
       <div class="composer-bar">${slot(noFiles(who) ? '' : ibtn('paperclip', picking() ? 'Choosing files…' : 'Attach files, or drop them here', 'attach', { disabled: picking() }))}
         ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() ? 'Data' : 'Data sources belong to a project, and this chat has none' })}
@@ -106,25 +109,35 @@ function keys(event) {
 }
 
 // ---------------------------------------------------------------- what other pages bring
-/** Takes what `newChat()` left in `S.draft`: its words and skills at once, its files when they came. */
-export async function takeDraft() {
+/** Takes what `newChat()` left in `S.draft` for the new chat it asked for: words and skills at once, files
+ *  when they came, wherever that chat's message box is by then. */
+export function takeDraft() {
+  const s = S.chat;
   const given = S.draft;
-  if (!given || S.chat.at.key !== NEW || S.account.state !== 'in') return;
-  const d = draftOf(NEW);
-  if (!given.begun) {
-    given.begun = true;
-    const p = picksOf(NEW);
-    p.skills = [...p.skills, ...given.skills.filter(s => !p.skills.some(x => x.id === s.id))].slice(0, 10);
-    // What was typed for a new chat before stays in front.
+  let isChanged = false;
+  // Until the page has the new address, the box on screen is another one's.
+  if (given && !s.at.id && s.at.assistant === given.assistant && S.account.state === 'in') {
+    S.draft = null;
+    isChanged = true;
+    // A starter is sent as it is: it takes nothing along that was typed or chosen here before.
+    if (given.send && given.text && main()) stepAside(main().id);
+    const unit = unitOf();
+    const { draft: d, picks: p } = unit;
+    const skills = [...p.skills, ...given.skills.filter(x => !p.skills.some(y => y.id === x.id))];
+    if (skills.length > MOST_SKILLS) toast(`A message takes up to ${MOST_SKILLS} skills.`);
+    p.skills = skills.slice(0, MOST_SKILLS);
+    // What was typed for this assistant before stays in front.
     if (given.text && !given.send) d.text = joined(d.text, given.text);
-    redraw();
+    if (given.reading || given.files.length || given.trouble) s.coming.push({ given, unit });
+    if (given.send && given.text) say(given.text);
   }
-  if (given.reading) return;
-  S.draft = null;
-  if (given.trouble) toast(given.trouble);
-  if (given.files.length) put(d, given.files);
-  if (given.send && given.text) say(given.text);
-  redraw();
+  for (const c of s.coming.filter(x => !x.given.reading)) {
+    s.coming = s.coming.filter(x => x !== c);
+    if (c.given.trouble) toast(c.given.trouble);
+    if (c.given.files.length) put(nowOf(c.unit).draft, c.given.files);
+    isChanged = true;
+  }
+  if (isChanged) { showDraft(); redraw(); }
 }
 
 /** Listens for the message box's keys, pasted pictures and dropped files; once, at the start. */

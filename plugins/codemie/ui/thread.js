@@ -5,12 +5,13 @@ import {
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
-import { draftOf, hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf, NEW, picksOf } from './chat-state.js';
+import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf } from './chat-state.js';
 import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, textOf } from './live.js';
 import { askHtml, stepsHtml, took } from './steps.js';
 import { answerAgain, say } from './send.js';
 import { answerCalls, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
+import { draftOf, picksOf } from './unsent.js';
 
 const pad = n => String(n).padStart(2, '0');
 /** 14:20, or with its day when that isn't today. */
@@ -146,7 +147,7 @@ function warning(one) {
 }
 export function threadHtml() {
   const { one, at } = S.chat;
-  if (at.key === NEW) return welcome();
+  if (!at.id) return welcome();
   if (!one || (one.state === 'loading' && !one.turns.length)) return S.account.state === 'in' ? waiting('Opening the chat…') : blank('lock', 'Sign in to read this chat', 'It hasn’t been opened here yet.');
   if (one.state === 'error') return trouble(one.fault, one.fault.code === 'not_found' ? { title: 'This chat is gone', back: ['New chat', 'chat/new'] } : {});
   const { turns, earlier, assistants } = one;

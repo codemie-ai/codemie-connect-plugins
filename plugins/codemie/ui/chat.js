@@ -6,7 +6,7 @@ import {
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
 import { settingsHtml, totalsHtml } from './chat-settings.js';
-import { fresh, itemOf, main, NEW } from './chat-state.js';
+import { fresh, itemOf, main } from './chat-state.js';
 import { composerHtml, startComposer, takeDraft } from './composer.js';
 import { startLive, stay } from './live.js';
 import { projectOf, startPickers, wantLists } from './pickers.js';
@@ -14,6 +14,7 @@ import { chatItems, chatMenu, leaveRail, railHtml, seenAgain, titleOf } from './
 import { unfollowAll, wakeAll } from './stream.js';
 import { closeChat, emptied, openChat, readTotals } from './talk.js';
 import { exportAs, exportItems, threadHtml } from './thread.js';
+import { hasUnsent, tellRest } from './unsent.js';
 
 /** The chat was just opened: the message box gets the focus once it is there. */
 let wantsBox = false;
@@ -23,16 +24,16 @@ function headHtml() {
   const { one, at, panel } = S.chat;
   const who = main();
   const project = projectOf();
-  const title = at.key === NEW ? 'New chat' : titleOf(itemOf(at.id) ?? (one?.state === 'ready' ? one : { name: 'Chat' }));
+  const title = !at.id ? 'New chat' : titleOf(itemOf(at.id) ?? (one?.state === 'ready' ? one : { name: 'Chat' }));
   const others = (one?.assistants.length ?? 0) - 1;
-  const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : at.key === NEW ? 'Choose an assistant to start' : '';
+  const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : !at.id ? 'Choose an assistant to start' : '';
   const menu = (ic, label, act) => ibtn(ic, label, act).replace(' title=', ' aria-haspopup="menu" title=');
   return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
     <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}${menu('download', 'Export', 'export-chat')}` : ''}${ibtn('sliders', panel ? 'Hide the chat’s settings' : 'Chat settings', 'toggle-panel', { on: panel })}${one?.state === 'ready' ? more('More', 'head-menu') : ''}</div>`;
 }
 /** The sign-in ended while something is here: it stays readable, and what was typed stays. */
 const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
-const hasSomething = () => S.chat.kept.size > 0 || S.chat.rail.items.length > 0 || [...S.chat.drafts.values()].some(d => d.text || d.files.length);
+const hasSomething = () => S.chat.kept.size > 0 || S.chat.rail.items.length > 0 || hasUnsent();
 
 function view() {
   const { panel, narrow, said } = S.chat;
@@ -55,6 +56,7 @@ function after() {
   }
   wantLists();
   takeDraft();
+  tellRest();
 }
 
 export function addChat() {

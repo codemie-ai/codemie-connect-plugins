@@ -4,7 +4,8 @@ import {
   btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, isStill, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
-import { asFault, itemOf, letNewGo, nameOf, NEW } from './chat-state.js';
+import { asFault, itemOf, nameOf, NEW } from './chat-state.js';
+import { letGo, unsent } from './unsent.js';
 
 /** The first page is read again when it is older than this. */
 const FRESH = 20_000;
@@ -149,6 +150,11 @@ function row(c, inFolder = false) {
   const name = titleOf(c);
   return `<div class="rail-item${here ? ' on' : ''}${inFolder ? ' in' : ''}"><button type="button" class="rail-chat" data-act="chat" data-id="${esc(c.id)}"${here ? ' aria-current="page"' : ''} title="${esc(name)}">${c.assistant ? face(c.assistant.name, { size: 's', key: c.assistant.id }) : mark('chat', 's')}<span class="cut grow">${esc(name)}</span>${sign}</button>${itemOf(c.id) ? more(`More for ${name}`, 'chat-menu', { cls: 'sm', data: { id: c.id } }) : ''}</div>`;
 }
+/** A message that waits in a new chat; it opens there. */
+function unsentRow({ assistant, words }) {
+  const name = assistant ? nameOf(assistant) || 'Assistant' : '';
+  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${esc(assistant)}"` : ''} title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">${assistant ? face(name, { size: 's', key: assistant }) : mark('chat', 's')}<span class="cut grow">${esc(words)}</span></button></div>`;
+}
 const part = (title, html, action = '') => `<section><h2>${title}${action}</h2>${html}</section>`;
 function rows() {
   const { rail } = S.chat;
@@ -164,6 +170,7 @@ function rows() {
   if (!items.length && state === 'error') return `<p class="rail-note">${esc(fault.title)}. ${link('Try again', 'chats-again')}</p>`;
   if (!items.length && state !== 'ready') return '<p class="rail-note" role="status">Loading your chats…</p>';
   const pinned = items.filter(c => c.pinned);
+  const waiting = unsent();
   const names = [...new Set([...folders, ...items.map(c => c.folder).filter(Boolean)])];
   const loose = items.filter(c => !c.pinned && !c.folder);
   const folder = name => {
@@ -172,7 +179,7 @@ function rows() {
     return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}">${icon('folder')}<span class="cut grow">${esc(name)}</span>${icon('chevron-right', 'chev')}</button></div>
       ${open ? inside.map(c => row(c, true)).join('') || `<p class="rail-note in">${rail.more ? 'None of the newest chats is in here.' : 'No chat is in here yet.'}</p>` : ''}`;
   };
-  return `${pinned.length ? part('Pinned', pinned.map(c => row(c)).join('')) : ''}
+  return `${waiting.length ? part('Not sent', waiting.map(unsentRow).join('')) : ''}${pinned.length ? part('Pinned', pinned.map(c => row(c)).join('')) : ''}
     ${part('Folders', names.map(folder).join('') || '<p class="rail-note">None yet.</p>', ibtn('plus', 'New folder', 'new-folder', { cls: 'sm' }))}
     ${byDay(loose).map(([label, list]) => part(label, list.map(c => row(c)).join(''))).join('')}
     ${items.length ? '' : '<p class="rail-note">Your chats will be listed here.</p>'}
@@ -184,7 +191,7 @@ export const railHtml = () => `<div class="rail-top">${btn('New chat', 'new-chat
 const paintRail = () => paint('.cmx .rail', railHtml());
 
 // ---------------------------------------------------------------- what a click does
-on('new-chat', () => { S.chat.narrow = false; letNewGo(); go(`chat/${NEW}`); });
+on('new-chat', () => { S.chat.narrow = false; letGo(); go(`chat/${NEW}`); });
 on('chat', el => { S.chat.narrow = false; go(`chat/${el.dataset.id}`); });
 on('chats-more', nextPage);
 on('chats-again', refreshChats);
@@ -275,9 +282,9 @@ on('delete-chat', async el => {
   if (S.chat !== s) return;
   s.rail.items = s.rail.items.filter(c => c.id !== id);
   s.rail.hits = s.rail.hits?.filter(c => c.id !== id) ?? null;
-  for (const map of [s.kept, s.drafts, s.picks, s.running, s.ends]) map.delete(id);
+  for (const map of [s.kept, s.units, s.running, s.ends]) map.delete(id);
   toast('The chat was deleted.');
   if (s.at.id !== id) { redraw(); return; }
   // The user may have left the page meanwhile: they stay where they are.
-  if (isOpen) go(`chat/${NEW}`, { replace: true }); else s.at = { key: NEW, id: null, assistant: null };
+  if (isOpen) go(`chat/${NEW}`, { replace: true }); else s.at = { id: null, assistant: null };
 });

@@ -1,7 +1,7 @@
 // The field of the message box: it shows the draft of the chat on screen, is as high as its text, and
 // takes the keyboard back when a button that had it is gone.
-import { draftOf } from './chat-state.js';
 import { pageOpen } from './talk.js';
+import { draftOf } from './unsent.js';
 
 export const box = () => document.querySelector('.cmx .composer textarea');
 const TALLEST = 220;
@@ -26,8 +26,10 @@ export function showDraft(at) {
   // As the field itself has it: a line ends with \n there.
   d.text = d.text.replace(/\r\n?/g, '\n');
   if (el.value !== d.text) {
+    // Where words came in front of what is being typed, the caret stays in those.
+    const caret = at ?? d.text.length - (d.text.endsWith(el.value) ? el.value.length - el.selectionStart : 0);
     el.value = d.text;
-    el.setSelectionRange(at ?? d.text.length, at ?? d.text.length);
+    el.setSelectionRange(caret, caret);
   }
   fitBox();
 }
