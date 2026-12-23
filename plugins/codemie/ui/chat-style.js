@@ -51,6 +51,8 @@ export const chatCss = `
 .cmx .msg.bot{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
 .cmx .msg.bot>.face{width:28px;height:28px;border-radius:8px;font-size:11px}
 .cmx .msg-in{min-width:0}
+/* Also where the picture is missing: beside an answer that can't be shown. */
+.cmx .msg.bot>.msg-in{grid-column:2}
 .cmx .msg-name{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
 .cmx .msg-name small,.cmx .msg-acts small{font-size:11.5px;font-weight:400;color:var(--text-2)}
 .cmx .msg-in>:is(.files,.note){margin-top:12px}

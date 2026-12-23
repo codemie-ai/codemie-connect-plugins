@@ -378,6 +378,25 @@ test('somebody else signs in while a meeting’s notes are uploaded: the message
   await settle();
   assert.equal(sent(fake).length, 0);
 });
+test('somebody else signs in while the first of two notes goes up: the second one doesn’t, and nothing of either is left', async t => {
+  const { fake, frame } = await open(t, 'new');
+  await notesFor(frame);
+  await notesFor(frame);
+  assert.equal(chips(frame).length, 2);
+  await frame.write('What did we decide?');
+  const held = fake.hold('files.paste');
+  await frame.key('Enter');
+  fake.data.account.state = 'out';
+  await frame.show('chat', 'ch-2');
+  fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
+  await frame.click('sign-in');
+  held.release();
+  await settle();
+  assert.equal(fake.asked('files.paste').length, 1);
+  assert.equal(sent(fake).length, 0);
+  await frame.show('chat', 'new');
+  assert.deepEqual([chips(frame), box(frame).value], [[], '']);
+});
 test('a meeting’s notes for an assistant that takes no files: said at once, and another one can have them', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[0].takesFiles = false; }, settings: { assistant: 'as-ledger' } });
   await notesFor(frame);

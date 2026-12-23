@@ -1,6 +1,6 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, redraw, toast, whyOf } from './kit.js';
+import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, redraw, S, toast, whyOf } from './kit.js';
 import { offerBox } from './box.js';
 import { noFiles } from './chat-state.js';
 import { base64 } from './draft.js';
@@ -90,7 +90,10 @@ export function put({ assistant, draft: d }, files) {
 /** Uploads the kept ones among a message's files, before it is sent; fails when one of them can't go. One
  *  that the user takes out meanwhile (`isOut`) isn't uploaded, and can't stop the message. */
 export async function bringUp(files) {
+  const s = S.chat;
   for (const c of files.filter(f => f.state === 'kept')) {
+    // Another account signed in meanwhile: nothing more of this message goes up.
+    if (S.chat !== s) return;
     if (c.isOut) continue;
     c.state = 'up';
     redraw();
