@@ -207,7 +207,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .code-head{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11.5px;line-height:18px;color:var(--text-3)}
 .cmx .code pre{margin:0;padding:12px;border:0;border-radius:0;background:none;overflow:auto;white-space:pre;overflow-wrap:normal;line-height:19px}
 .cmx .code pre code{padding:0;background:none}
-.cmx .tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+/* It holds what is written for screen readers only, or the page itself would scroll sideways for that. */
+.cmx .tbl-wrap{position:relative;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .cmx .tbl{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:13px;line-height:19px;letter-spacing:0}
 .cmx .tbl :is(th,td){padding:8px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:break-word}
 .cmx .tbl thead th{border-top:0;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}

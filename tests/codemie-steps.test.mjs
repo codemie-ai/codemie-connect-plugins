@@ -78,6 +78,16 @@ test('the Activity level: Hidden has nothing after the answer, Summary one line 
   assert.equal(draw(answer([])), '');
 });
 
+test('one group of calls opens straight to them, with a remark beside it or without', () => {
+  const calls = [step('read_file', { path: 'a.md' }), step('read_file', { path: 'b.md' })];
+  const opened = steps => { const [, key] = /data-key="([^"]+)"/.exec(draw(answer(steps))); return read(draw(answer(steps), { open: new Set([key]) })); };
+  assert.equal(opened(calls), 'Read 2 files · 12 s Read a.md Read b.md');
+  assert.equal(opened([remark('First the notes.'), ...calls, remark('That was all.')]), 'Read 2 files · 12 s First the notes. Read a.md Read b.md That was all.');
+  assert.match(opened([...calls, step('run_tests', {})]), /12 s Read 2 files Ran tests$/, 'two groups: each says what it did');
+  const helper = step('Tide planner', {}, { id: 'h-1' });
+  assert.match(opened([helper, step('read_file', { path: 'c.md' }, { parent: 'h-1' }), remark('Asked.')]), /Tide planner made 1 call Asked\.$/, 'a helper is one line that opens');
+});
+
 test('an assistant that hides its steps shows none at any level, but a call that waits', () => {
   const steps = [step('read_file', { path: 'a.md' })];
   assert.equal(draw(answer(steps), { level: 'full', hidden: true }), '');

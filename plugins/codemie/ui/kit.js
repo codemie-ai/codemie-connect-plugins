@@ -135,8 +135,8 @@ function settled(main) {
   inherit();
 }
 /** What a button stands for. Connect draws by position: the same element can be another button later. */
-const what = ({ dataset: d }) => ({ act: d.act, id: d.id, name: d.name });
-const is = (el, was) => { const now = what(el); return now.act === was.act && now.id === was.id && now.name === was.name; };
+const what = ({ dataset: d }) => JSON.stringify([d.act, d.id, d.name, d.kind, d.key]);
+const is = (el, was) => what(el) === was;
 /** The button of the list `selector` that stands for `was` now. */
 const nowAt = (selector, was) => [...document.querySelectorAll(`${selector} [data-act]`)].find(el => is(el, was)) ?? null;
 /** For the button `el` on its click: once it has left the page, or has become another button, the
@@ -166,6 +166,8 @@ function inherit() {
   // The same button drawn anew may go later.
   heir = is(next, was) ? { had: next, was, to } : null;
   next.focus({ preventScroll: true });
+  // A row that moved out of sight comes back for a key; under a mouse the list stays as it is.
+  if (next.closest('.pop,.rail') && next.matches(':focus-visible')) next.scrollIntoView({ block: 'nearest' });
 }
 /** For a “Show more”: gives the first of `selector` that isn't here now, or null. */
 export function newIn(selector) {
@@ -189,7 +191,7 @@ export function dispatch(name, el, event) {
 export function told(e) {
   const f = e instanceof Fault ? e : new Fault(e?.code, e?.message);
   if (f !== e && f.code === 'unknown') report('an action', e);
-  if (f.code !== 'cancelled') toast(f.message);
+  if (f.code !== 'cancelled') toast(f.said ? f.said.replace(/[.\s]*$/, '.') : f.message);
 }
 /** Passes on a failure that has no words of its own. One that came with a code came through
  *  Connect: only its code is named, since its text may be CodeMie's. */
@@ -240,7 +242,7 @@ function keys(event) {
   const isReturn = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229;
   if (isReturn) {
     if (!event.repeat) pressed = what(event.target);
-    else if (menu || !pressed || !is(event.target, pressed)) {
+    else if (menu || !is(event.target, pressed)) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -289,13 +291,17 @@ const WORDS = {
 };
 /** The host half's own codes that the service has another word for. */
 const HOST_CODES = { timeout: 'slow' };
-/** A failure in words: `code`, `title`, `text`, `message` (both), and `detail`, the service's own. */
+/** Why it failed only the service's own words say. */
+const SAID = new Set(['bad', 'server', 'limit', 'permission']);
+/** A failure in words: `code`, `title`, `text`, `message` (both); `detail`, the service's own, and
+ *  `said`, the same where it tells more than the code. */
 export class Fault extends Error {
   constructor(code, detail = '') {
     const known = Object.hasOwn(WORDS, code) ? code : Object.hasOwn(HOST_CODES, code) ? HOST_CODES[code] : 'unknown';
     const [title, text] = WORDS[known]();
     super(`${title}. ${text}`);
-    Object.assign(this, { code: known, title, text, detail: String(detail ?? '').slice(0, 300) });
+    const own = String(detail ?? '').trim().slice(0, 300);
+    Object.assign(this, { code: known, title, text, detail: own, said: SAID.has(known) ? own : '' });
   }
 }
 
@@ -438,13 +444,16 @@ function moor() {
 }
 export function closeMenu(focus = false) {
   if (!menu) return;
-  const { el, anchor, onClose } = menu;
+  const { el, anchor, was, onClose } = menu;
   menu = null;
   onClose?.();
   const inside = el.contains(document.activeElement);
   el.remove();
   anchor.removeAttribute('aria-expanded');
-  if (focus || inside) anchor.focus?.({ preventScroll: true });
+  if (!focus && !inside) return;
+  // What its button stood for may be gone, and the button another one's: the keyboard never lands on that.
+  const to = is(anchor, was) ? anchor : document.querySelector('.cmx [type=search]') ?? document.querySelector('.cmx h1[tabindex]');
+  to?.focus({ preventScroll: true });
 }
 function place() {
   const { el, anchor, right, above } = menu;

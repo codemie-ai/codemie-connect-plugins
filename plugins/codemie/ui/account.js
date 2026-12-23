@@ -94,7 +94,7 @@ export function trouble(fault, { back, title, text } = {}) {
   const ways = (['signed_out', 'expired'].includes(fault.code) ? signInButton() : again())
     + (fault.code === 'offline' ? mac() : '') + (back ? btn(back[0], 'go', { data: { to: back[1] } }) : '');
   return blank(ICONS[fault.code] ?? 'alert', title ?? fault.title, text ?? fault.text, ways)
-    + (fault.detail && ['bad', 'server', 'limit'].includes(fault.code) ? `<p class="under">${esc(fault.detail)}</p>` : '');
+    + (fault.said ? `<p class="under">${esc(fault.said)}</p>` : '');
 }
 
 on('sign-in', () => once('sign-in', () => change('account.signIn')));

@@ -203,7 +203,7 @@ test('thumbs: shown at once, taken back when CodeMie refuses, and down asks for 
   fake.fail('chat.rate', 'permission');
   await frame.click('rate', { mark: 'down' });
   assert.equal(frame.find('rate', { mark: 'down' }).getAttribute('aria-pressed'), 'false');
-  assert.match(frame.notices.at(-1), /can’t open this/);
+  assert.equal(frame.notices.at(-1), 'the service says permission.');
   assert.equal(frame.sheet, null);
   fake.heal('chat.rate');
   await frame.click('rate', { mark: 'down' });

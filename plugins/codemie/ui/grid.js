@@ -72,7 +72,7 @@ export function grid(id, { label, columns, rows, sort, fixed = false, find, cut 
     return `<th scope="col"${c.fig ? ' class="r"' : ''}${on ? ` aria-sort="${down ? 'descending' : 'ascending'}"` : ''}>${words}</th>`;
   };
   const cell = (c, r, i) => { const html = c.fig ? show(c.fig(r)) : c.html?.(r) ?? (esc(c.text(r)) || dash('Not reported')); return i ? `<td${c.fig ? ' class="r"' : ''}>${html}</td>` : `<th scope="row">${html}</th>`; };
-  return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}${list.length ? `<div class="tbl-wrap an-table"><table class="tbl" aria-label="${esc(label)}"><thead><tr>${columns.map(head).join('')}</tr></thead><tbody>${list.slice(0, shown).map(r => `<tr>${columns.map((c, i) => cell(c, r, i)).join('')}</tr>`).join('')}</tbody></table></div>` : q && rows.length ? `<p class="an-empty">No ${esc(find.split(' ').at(-1))} matches.</p>` : empty}
+  return `${find && !fixed && (rows.length > 1 || q) ? `<div class="an-find">${findBox(id, find)}</div>` : ''}${list.length ? `<div class="tbl-wrap an-table" tabindex="0" role="group" aria-label="${esc(label)}"><table class="tbl" aria-label="${esc(label)}"><thead><tr>${columns.map(head).join('')}</tr></thead><tbody>${list.slice(0, shown).map(r => `<tr>${columns.map((c, i) => cell(c, r, i)).join('')}</tr>`).join('')}</tbody></table></div>` : q && rows.length ? `<p class="an-empty">No ${esc(find.split(' ').at(-1))} matches.</p>` : empty}
     ${foot(id, { shown, found: list.length, loaded: rows.length, cut, count, size, answers, sorts: !fixed })}`;
 }
 on('an-sort', el => {

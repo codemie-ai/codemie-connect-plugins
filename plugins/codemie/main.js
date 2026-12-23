@@ -29,10 +29,12 @@ function day(iso) {
   const d = new Date(iso ?? NaN);
   return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
-/** A budget starts again at midnight UTC: that day, wherever the user is; '' for one that has passed. */
+/** A budget starts again at midnight UTC: that day, wherever the user is, with its year when it isn't
+ *  this one, as on the pages; '' for one that has passed. */
 function resetDay(iso) {
   const d = new Date(iso ?? NaN);
-  return Number.isNaN(d.getTime()) || d.getTime() < Date.now() - Date.now() % 86_400_000 ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  const year = d.getUTCFullYear();
+  return Number.isNaN(d.getTime()) || d.getTime() < Date.now() - Date.now() % 86_400_000 ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year === new Date(Date.now()).getFullYear() ? '' : ` ${year}`}`;
 }
 
 /** “87%”; of a part that is known not rounded up, since the words say “at least”. */

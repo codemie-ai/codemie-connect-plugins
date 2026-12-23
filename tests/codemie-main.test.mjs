@@ -160,7 +160,7 @@ test('a budget passing 80% tells once per reset date', async t => {
   rows[0] = budget('mira.holt', 121, 150);
   const again = await load(t, { codemie, store });
   await again.tick();
-  assert.deepEqual(again.notices, [['CodeMie budget', 'You have used 81% of your budget. It starts again on 1 Jan.']]);
+  assert.deepEqual(again.notices, [['CodeMie budget', 'You have used 81% of your budget. It starts again on 1 Jan 2027.']]);
   rows[0] = budget('mira.holt', 149, 150);
   const later = await load(t, { codemie, store });
   await later.tick();
@@ -196,16 +196,16 @@ test('a budget of which only a part is known: “at least”, in the notice and 
     return [half.notices, (await drawn(half)).items.map(i => i.sub).find(sub => sub.includes('until'))];
   };
   assert.deepEqual(await told([budget('mira.holt', 130, 150, part)]), [
-    [['CodeMie budget', 'You have used at least 86% of your budget. It starts again on 1 Jan.']], 'At least $130.00 of $150.00 (86%) · until 1 Jan',
+    [['CodeMie budget', 'You have used at least 86% of your budget. It starts again on 1 Jan 2027.']], 'At least $130.00 of $150.00 (86%) · until 1 Jan 2027',
   ], '86.67 is at least 86, not 87');
   assert.deepEqual((await told([budget('mira.holt', 130, 150, { ...part, total: null })]))[0].length, 1, 'its share is worked out when the server gives none');
-  assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150.00 (79%) · until 1 Jan']);
-  assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12.00 used · until 1 Jan');
-  assert.deepEqual((await told([budget('mira.holt', 130, 150, { spend_partial: true })]))[0][0][1], 'You have used at least 86% of your budget. It starts again on 1 Jan.');
+  assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150.00 (79%) · until 1 Jan 2027']);
+  assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12.00 used · until 1 Jan 2027');
+  assert.deepEqual((await told([budget('mira.holt', 130, 150, { spend_partial: true })]))[0][0][1], 'You have used at least 86% of your budget. It starts again on 1 Jan 2027.');
   assert.deepEqual((await told([budget('mira.holt (cli)', 45, 50, part), budget('harbor', 5, 1000, { is_shared_limit: true, total: 88.2 })]))[0], [
     ['CodeMie budgets', 'Past 80%: your CLI budget (at least 90%), Harbor (88%).'],
   ]);
-  assert.deepEqual(await told([budget('mira.holt', null, 150, { ...part, spend_partial: false, total: 0 })]), [[], 'until 1 Jan'], 'no figure isn’t 0%');
+  assert.deepEqual(await told([budget('mira.holt', null, 150, { ...part, spend_partial: false, total: 0 })]), [[], 'until 1 Jan 2027'], 'no figure isn’t 0%');
 });
 
 test('money on Today reads as on the pages', async t => {
@@ -250,7 +250,7 @@ test('Today: the budget and the last chats, those that wait first', async t => {
   assert.deepEqual(half.changed, [manifest.widgets[0].id], 'and says when the rest is in');
   const { items } = half.widget();
   assert.deepEqual(Array.from(items, i => ({ ...i })), [
-    { title: 'Your budget', sub: '$41.20 of $150.00 · 27% · until 1 Jan' },
+    { title: 'Your budget', sub: '$41.20 of $150.00 · 27% · until 1 Jan 2027' },
     { title: 'Autumn figures', sub: 'Ledger reader · 20 Dec' },
     { title: 'Low tide on Friday', sub: 'Tide planner · 19 Dec' },
   ]);

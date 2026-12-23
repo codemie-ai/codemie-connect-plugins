@@ -10,6 +10,8 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]';
 // ---------------------------------------------------------------- selectors
 /** One element's part of a selector: `button.btn[data-act=go]:not([disabled])`. */
 function fits(el, part) {
+  // As a browser has it: what has the focus, when the last thing that was done was a key.
+  if (part.endsWith(':focus-visible')) { if (el.ownerDocument.activeElement !== el || !el.ownerDocument.byKeys) return false; part = part.slice(0, -14) || '*'; }
   const rest = part.replace(/:not\(([^)]*)\)/g, (_, inner) => { if (fits(el, inner)) part = null; return ''; });
   if (part === null) return false;
   const pieces = rest.match(/\[[^\]]*\]|[.#]?[\w-]+|\*/g) ?? [];
@@ -93,6 +95,7 @@ class Element {
     doc.focused = this;
     doc.fire('focusin', this);
   }
+  scrollIntoView(how) { this.ownerDocument.brought.push([this, how]); }
   click() { if (!this.disabled) this.ownerDocument.fire('click', this); }
 }
 
@@ -153,7 +156,7 @@ export function createPage() {
     removeEventListener: (type, fn) => { const at = listeners.findIndex(l => l.target === target && l.type === type && l.fn === fn); if (at >= 0) listeners.splice(at, 1); },
   });
   const doc = {
-    ...hear('document'), focused: null, hidden: false, scrollingElement: { scrollTop: 0 }, hasFocus: () => true,
+    ...hear('document'), focused: null, byKeys: false, /** What was scrolled into view, `[element, how]`. */ brought: [], hidden: false, scrollingElement: { scrollTop: 0 }, hasFocus: () => true,
     createElement: tag => new Element(doc, tag),
     getElementById: id => doc.body.querySelector(`#${id}`),
     querySelector: s => doc.body.querySelector(s), querySelectorAll: s => doc.body.querySelectorAll(s),
@@ -163,6 +166,7 @@ export function createPage() {
     /** An event at `target`: window, then document, on the way down; and back up. */
     fire(type, target = doc.activeElement, more = {}) {
       let stopped = false;
+      if (type === 'keydown' || type === 'mousedown') doc.byKeys = type === 'keydown';
       const event = {
         type, target, defaultPrevented: false, ...more,
         preventDefault() { event.defaultPrevented = true; }, stopPropagation() { stopped = true; }, stopImmediatePropagation() { stopped = true; event.ended = true; },

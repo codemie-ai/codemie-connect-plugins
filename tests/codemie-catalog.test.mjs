@@ -337,7 +337,7 @@ test('on this Mac: the four states, where each went, and what can be done', asyn
   assert.deepEqual(codemie.asked('skills.installed').at(-1), { check: true });
   const words = read(html);
   for (const part of ['Up to date', 'Changed on this Mac', 'Update ready', 'Folder is gone', 'Claude Code · all projects', 'GitHub Copilot · all projects',
-    'Claude Code and GitHub Copilot · harbor-web', 'Claude Code · one project']) assert.ok(words.includes(part), part);
+    'Claude Code and GitHub Copilot · harbor-web, a folder for each', 'Claude Code · one project']) assert.ok(words.includes(part), part);
   assert.match(html, /data-act="skill-update" data-key="in-update"/);
   assert.doesNotMatch(html, /data-act="skill-update" data-key="in-ok"/);
   await frame.click('skill-update', { key: 'in-update' });
@@ -353,6 +353,43 @@ test('on this Mac: the four states, where each went, and what can be done', asyn
   codemie.data.installed = [];
   await frame.show('assistants');
   assert.match(read(await frame.show('skills')), /Nothing installed yet/);
+});
+
+test('on this Mac: a skill for both agents has two folders; one that Connect can’t look at isn’t called gone', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.installed = [installed('in-both', { name: 'one', agent: 'both' }), installed('in-gone', { name: 'two', agent: 'both', state: 'missing' }), installed('in-closed', { name: 'three', state: 'closed' })];
+  await frame.show('skills');
+  const [, both, gone, closed] = read(await frame.click('tab', { page: 'skills', id: 'installed' })).split(/(?:one|two|three) (?=Claude Code)/);
+  assert.match(both, /^Claude Code and GitHub Copilot · all projects, a folder for each · .*Up to date/);
+  assert.match(gone, /Folders are gone/);
+  assert.match(closed, /^Claude Code · all projects · .*Can’t be checked/);
+  assert.doesNotMatch(closed, /gone/);
+  await frame.click('installed-menu', { key: 'in-both' });
+  assert.match(read(frame.menu()), /Show in Finder One of its two folders/);
+  await frame.click('installed-menu', { key: 'in-closed' });
+  assert.match(read(frame.menu()), /^Show in Finder Remove…$/);
+  codemie.fail('skills.reveal', 'permission', 'Connect may not look into this folder. Allow it in System Settings');
+  await frame.click('skill-reveal', { key: 'in-closed' });
+  assert.equal(frame.notices.at(-1), 'Connect may not look into this folder. Allow it in System Settings.');
+});
+
+test('a skill Connect refuses: its own words say why', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('skills', 'sk-digest');
+  for (const [code, words] of [['bad', 'This skill brings a file that agents load by themselves: AGENTS.md'], ['server', 'Connect can’t write into the folder of the skills. Nothing was changed.'],
+    ['limit', 'This skill has more than 100 files'], ['permission', 'This skill came from another CodeMie server. Sign in there to update it']]) {
+    codemie.fail('skills.install', code, words);
+    await frame.click('install', { id: 'sk-digest' });
+    assert.equal(frame.notices.at(-1), `${words.replace(/\.$/, '')}.`, code);
+  }
+  codemie.fail('skills.install', 'offline', 'whatever the network said');
+  await frame.click('install', { id: 'sk-digest' });
+  assert.match(frame.notices.at(-1), /^Can’t reach .*Check your network/, 'where the plugin knows better what to do');
+  codemie.fail('skills.install', 'bad', ' ');
+  await frame.click('install', { id: 'sk-digest' });
+  assert.match(frame.notices.at(-1), /^Connect didn’t take this request/, 'no words came');
+  const page = async code => { codemie.fail('assistants.get', code, 'a word of its own'); await frame.show('skills'); return read(await frame.show('assistants', 'as-ledger')).includes('a word of its own'); };
+  assert.deepEqual([await page('permission'), await page('offline')], [true, false], 'on a page too');
 });
 
 test('on this Mac works offline and signed out', async t => {

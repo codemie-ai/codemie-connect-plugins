@@ -281,6 +281,13 @@ test('Return held down on a name in a table doesn’t open the filter that it se
   assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true);
 });
 
+test('a Return that was down already when the keyboard came into the page presses nothing', async t => {
+  const { frame } = await cards(t, 3);
+  frame.doc.querySelector('.card-title').focus();
+  assert.equal((await frame.key('Enter', { repeat: true })).defaultPrevented, true);
+  assert.equal((await frame.key('Enter')).defaultPrevented, false, 'pressed anew');
+});
+
 test('Return held down on a button that becomes another one', async t => {
   const { fake, frame } = await openChat(t);
   await send(fake, frame);

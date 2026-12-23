@@ -15,6 +15,7 @@ export const chatCss = `
 .cmx .rail-item.in,.cmx .rail-note.in{margin-left:14px}
 .cmx .rail-chat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;font-size:12.5px;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .rail-chat:focus-visible{outline-offset:-2px}
+.cmx .rail-item button{scroll-margin:6px}
 .cmx .rail-chat .face.s{width:20px;height:20px}
 .cmx .rail-item>.icon-btn{position:absolute;right:4px;opacity:0;background:var(--hover)}
 .cmx .rail-item.on>.icon-btn{background:var(--selected)}

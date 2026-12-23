@@ -9,6 +9,8 @@ export const start = async (t, opts) => { const codemie = fakeCodemie(t, opts); 
 export const at = frame => { const el = frame.doc.activeElement; return el === frame.doc.body ? 'nothing' : el.dataset.input ?? el.textContent.trim(); };
 /** A button pressed with the keyboard. */
 export const press = async (frame, act, data = {}) => { const el = frame.find(act, data); el.focus(); el.click(); await settle(); };
+/** Return on what has the focus. */
+export const enter = async frame => { const { defaultPrevented } = await frame.key('Enter'); if (!defaultPrevented) frame.doc.activeElement.click(); await settle(); };
 /** A click on empty space. */
 export const away = frame => { frame.doc.focused = null; frame.doc.fire('mousedown', frame.main); frame.doc.fire('click', frame.main); };
 /** A mouse click as Safari does it: the button doesn't get the focus. */

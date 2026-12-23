@@ -7,9 +7,12 @@ const AGENTS = { claude: 'Claude Code', copilot: 'GitHub Copilot', both: 'Claude
 const STATES = {
   ok: ['Up to date', 'ok'], update: ['Update ready', 'warn'], edited: ['Changed on this Mac', 'acc'], missing: ['Folder is gone', 'bad'],
 };
-export const stateTag = i => tag(...(STATES[i.state] ?? ['Unknown', '']));
+/** One for both agents has a folder for each. */
+const isTwo = i => i.agent === 'both';
+/** Any other state is one of a folder Connect can't look into: nobody knows what became of it. */
+export const stateTag = i => (isTwo(i) && i.state === 'missing' ? tag('Folders are gone', 'bad') : tag(...(STATES[i.state] ?? ['Can’t be checked', 'warn'])));
 /** Where one went: “Claude Code · all projects”. */
-export const placeText = i => `${AGENTS[i.agent] ?? 'A coding agent'} · ${i.scope === 'user' ? 'all projects' : i.folder || 'one project'}`;
+export const placeText = i => `${AGENTS[i.agent] ?? 'A coding agent'} · ${i.scope === 'user' ? 'all projects' : i.folder || 'one project'}${isTwo(i) ? ', a folder for each' : ''}`;
 export const placesOf = (kind, id) => (S.skills.installed.items ?? []).filter(i => i.kind === kind && i.id === id);
 /** One dialog is open at a time in Connect, so one Install button works at a time. */
 export const installButton = (id, label, cls = '') => btn(label, 'install', { ic: 'download', cls, data: { id }, disabled: busy('install') });
@@ -66,7 +69,7 @@ on('installed-menu', el => {
   if (!i) return;
   const data = { key: i.key };
   const again = i.state === 'missing' && item('Install again…', i.kind === 'assistant' ? 'install-assistant' : 'install', { ic: 'download', data: { id: i.id } });
-  openMenu(el, `${again || item('Show in Finder', 'skill-reveal', { ic: 'folder', data })}
+  openMenu(el, `${again || item('Show in Finder', 'skill-reveal', { ic: 'folder', note: isTwo(i) && 'One of its two folders', data })}
     ${i.state === 'edited' ? item('Compare with CodeMie…', 'skill-update', { ic: 'refresh', data }) : ''}
     ${SEPARATOR}${item(i.state === 'missing' ? 'Take off this list…' : 'Remove…', 'skill-remove', { ic: 'trash', data, danger: true })}`, { label: i.name || 'Skill', right: true, width: 220 });
 });

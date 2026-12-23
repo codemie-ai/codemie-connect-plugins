@@ -5,7 +5,7 @@
 // is set, for one assistant or both, while messages and older readings of the chat are on their way.
 //
 //   node --test tests/codemie-walk.test.mjs             a share of the steps, always the same one
-//   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes ten minutes
+//   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes hours
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { main } from '../plugins/codemie/ui/chat-state.js';

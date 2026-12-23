@@ -215,6 +215,18 @@ test('the tables of Analytics: “Show more” that becomes “Try again” keep
   assert.equal(at(frame), 'Try again');
 });
 
+test('a wide table can be scrolled with the keyboard, and says what it is', async t => {
+  for (const [route, label] of [['ai/people', 'People who used coding agents'], ['ai/sessions', 'Sessions']]) {
+    const { frame } = await analytics(t, { route });
+    const wrap = frame.doc.querySelector('.an-table');
+    assert.deepEqual(['tabindex', 'role', 'aria-label'].map(k => wrap.getAttribute(k)), ['0', 'group', label]);
+    wrap.focus();
+    await again();
+    assert.ok(frame.doc.activeElement === wrap, 'and keeps the keyboard');
+    assert.equal((await frame.key('ArrowRight')).defaultPrevented, false, 'the arrows are the browser’s');
+  }
+});
+
 test('the people of a project one doesn’t manage: said, not told as nobody', async t => {
   const { frame, codemie } = await analytics(t, { role: 'project_admin' });
   const people = async (...ids) => {

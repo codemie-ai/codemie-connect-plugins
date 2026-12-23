@@ -201,7 +201,9 @@ function group(x, { steps, inner }) {
 /** The rows of `steps`; `flat`: a line above them says already what a single group does. */
 function listed(x, steps, flat = false) {
   const groups = groupsOf(steps);
-  const rows = (flat && groups.length === 1 && !groups[0].inner && isCall(steps[0]) ? steps.map(s => call(x, s)) : groups.map(g => group(x, g))).join('');
+  const calls = groups.filter(g => isCall(g.steps[0]));
+  const isSaid = g => flat && calls.length === 1 && g === calls[0] && !g.inner;
+  const rows = groups.map(g => (isSaid(g) ? g.steps.map(s => call(x, s)).join('') : group(x, g))).join('');
   return rows && `<div class="step-list">${rows}</div>`;
 }
 const now = words => `<p class="step-now">${esc(words)}</p>`;
