@@ -113,7 +113,8 @@ on('an-view', el => { const { tables } = box(); if (!tables.delete(el.dataset.id
 // ---------------------------------------------------------------- drawing
 /** The first words of a part that has nothing yet. */
 const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${a?.slow ? 'CodeMie is still working on this. A long period can take a minute or two.' : 'Loading…'}</p></div>`;
-const failed = (id, fault) => `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}<div><b>${esc(fault.title)}</b><p>${esc(fault.said ? whyOf(fault) : fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
+const failed = (id, fault) => `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}`
+  + `<div><b>${esc(fault.title)}</b><p>${esc(fault.said ? whyOf(fault) : fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
 
 function draw(part, answers) {
   try {
@@ -133,12 +134,15 @@ export function drawPart(part, h = 'h3') {
   const old = answers.find(a => a?.at && a.fault && a.state === 'done');
   let body;
   if (part.off) body = turnedOff();
-  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span><b>${esc(whyOf(old.fault))}</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
+  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}`
+    + `<span><b>${esc(whyOf(old.fault))}</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
   else body = waits ? waitingFor(first) : failed(part.id, first.fault);
   const busy = waits && first?.at;
   const table = box().tables.has(part.id);
   const toggle = part.twin && first?.at ? ibtn(table ? 'chart' : 'table', table ? 'Show the chart' : 'Show as a table', 'an-view', { cls: 'sm', data: { id: part.id } }) : '';
-  const head = part.title ? `<div class="panel-head"><div class="grow"><${h}>${esc(part.title)}</${h}>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}${part.actions ?? ''}${toggle}</div>` : '';
+  const head = part.title ? `<div class="panel-head"><div class="grow"><${h}>${esc(part.title)}</${h}>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>`
+    + `${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}`
+    + `${part.actions ?? ''}${toggle}</div>` : '';
   return `<section class="an-part${part.bare ? '' : ' panel'}${part.wide ? ' wide' : ''}" data-w="${esc(part.id)}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>${head}<div class="an-body">${body}</div></section>`;
 }
 /** One line for a screen reader about what is still on its way. */

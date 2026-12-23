@@ -151,7 +151,8 @@ function endings(steps) {
   return n('error') ? `<span class="bad">${say('error', 'failed')}</span>` : '';
 }
 const MARK = { running: '<span class="spin"></span>', error: `<span class="bad">${icon('alert')}</span>`, denied: icon('minus'), stopped: icon('minus'), lost: icon('minus'), waiting: icon('shield') };
-const row = (x, key, ic, text, cls = '') => `<button type="button" class="step-row${cls}" data-act="step-open"${data({ key })} aria-expanded="${x.isOpen(key)}"><span class="step-ic">${ic}</span><span class="step-text">${text}</span>${icon('chevron-right', 'chev')}</button>`;
+const row = (x, key, ic, text, cls = '') => `<button type="button" class="step-row${cls}" data-act="step-open"${data({ key })} aria-expanded="${x.isOpen(key)}">`
+  + `<span class="step-ic">${ic}</span><span class="step-text">${text}</span>${icon('chevron-right', 'chev')}</button>`;
 
 /** A text of a call: folded when it is long. */
 function text(x, key, label, value) {
@@ -171,9 +172,12 @@ function body(x, step) {
   const input = rest?.input ?? step.input;
   const output = rest?.output ?? step.output;
   const args = pickedApart(input);
-  return `<div class="step-body"><b>Tool</b><p>${esc(nameOf(step))}</p>${args?.length ? `<b>Sent</b><dl class="args">${args.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v.slice(0, MOST))}</dd>`).join('')}</dl>` : input && !args ? text(x, `${key}:in`, 'Sent', String(input)) : ''}
+  return `<div class="step-body"><b>Tool</b><p>${esc(nameOf(step))}</p>`
+    + `${args?.length ? `<b>Sent</b><dl class="args">${args.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v.slice(0, MOST))}</dd>`).join('')}</dl>` : input && !args ? text(x, `${key}:in`, 'Sent', String(input)) : ''}
     ${output ? text(x, key, 'Answer', String(output)) : step.state === 'done' ? '<p>It answered nothing.</p>' : ''}
-    ${step.cut && !rest ? (x.stored ? `<p>${x.loading === key ? 'Loading the rest…' : `This is only the beginning. ${link('Load the rest', 'step-rest', { key, step: step.id })}`}</p>` : '<p>This is only the beginning. The rest can be read once the answer is done.</p>') : ''}</div>`;
+    ${step.cut && !rest ? (x.stored
+      ? `<p>${x.loading === key ? 'Loading the rest…' : `This is only the beginning. ${link('Load the rest', 'step-rest', { key, step: step.id })}`}</p>`
+      : '<p>This is only the beginning. The rest can be read once the answer is done.</p>') : ''}</div>`;
 }
 function call(x, step) {
   const key = `${x.key}/${step.id}`;
@@ -252,7 +256,8 @@ export function askHtml({ state, steps }, { busy = false } = {}) {
   if (state !== 'waiting') return '';
   const waiting = waitingOf(steps);
   const n = waiting.length;
-  return `<div class="ask" role="group" aria-label="Tools that wait for your OK"><div class="ask-head">${icon('shield')}<div><b>${n > 1 ? `${n} tools wait` : 'A tool waits'} for your OK</b><p>Review shows what ${n > 1 ? 'each of them' : 'it'} would send. The answer goes on after that.</p></div></div>
+  return `<div class="ask" role="group" aria-label="Tools that wait for your OK">`
+    + `<div class="ask-head">${icon('shield')}<div><b>${n > 1 ? `${n} tools wait` : 'A tool waits'} for your OK</b><p>Review shows what ${n > 1 ? 'each of them' : 'it'} would send. The answer goes on after that.</p></div></div>
     ${n ? `<ul>${waiting.map(s => { const { target } = sense(s); return `<li><b>${esc(plain(nameOf(s)))}</b>${target ? ` <span>${esc(plain(short(target)))}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
     <div class="ask-acts">${btn(busy ? 'Waiting for Connect…' : 'Review…', 'review', { cls: 'primary', disabled: busy })}${btn('Don’t allow', 'deny', { disabled: busy })}</div></div>`;
 }

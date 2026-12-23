@@ -62,7 +62,11 @@ html.dark .cmx{--an-2:#D08C2C;--an-3:#26B4A2}
 
 /* ---------------------------------------------------------------- tables */
 /* A soft edge where a table goes on. The two covers scroll with it and hide the shade at its ends. */
-.cmx .an-table{--shade:color-mix(in srgb,var(--text) 15%,transparent);background:linear-gradient(to right,var(--surface) 50%,transparent) 0 0/40px 100% no-repeat local,linear-gradient(to left,var(--surface) 50%,transparent) 100% 0/40px 100% no-repeat local,linear-gradient(to right,var(--shade),transparent) 0 0/16px 100% no-repeat scroll,linear-gradient(to left,var(--shade),transparent) 100% 0/16px 100% no-repeat scroll}
+.cmx .an-table{--shade:color-mix(in srgb,var(--text) 15%,transparent);background:
+  linear-gradient(to right,var(--surface) 50%,transparent) 0 0/40px 100% no-repeat local,
+  linear-gradient(to left,var(--surface) 50%,transparent) 100% 0/40px 100% no-repeat local,
+  linear-gradient(to right,var(--shade),transparent) 0 0/16px 100% no-repeat scroll,
+  linear-gradient(to left,var(--shade),transparent) 100% 0/16px 100% no-repeat scroll}
 .cmx .an-table:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .cmx .an-table thead th{background:none}
 .cmx .an-table .tbl,.cmx .an-twin .tbl{font-family:var(--font);font-size:12.5px;letter-spacing:-.2px}

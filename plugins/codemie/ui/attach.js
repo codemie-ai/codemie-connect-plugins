@@ -106,5 +106,9 @@ export async function bringUp(files) {
 
 on('drop-file', el => { const d = draftOf(); d.files = d.files.filter(f => f.key !== el.dataset.key); d.held = false; offerBox(); redraw(); });
 
-export const chipHtml = f => `<span class="file ${f.state}">${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'kept' ? 'Uploaded when you send' : f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
+export const chipHtml = f => `<span class="file ${f.state}">`
+  + `${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}`
+  + `<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'kept' ? 'Uploaded when you send' : f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>`
+  + `${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}`
+  + `${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
 export const picking = () => busy('attach');

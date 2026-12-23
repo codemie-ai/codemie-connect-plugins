@@ -29,7 +29,8 @@ export const btn = (label, act, { ic, end, cls = '', data: d = {}, title, opens,
   `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${popup(opens)}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span>${end ? icon(end) : ''}</button>`;
 /** A button that is an icon: `label` is what it says to a screen reader and on hover. `on` makes it a toggle. */
 export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, opens, disabled } = {}) =>
-  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${popup(opens)}${on === undefined ? '' : ` aria-pressed="${!!on}"`}${off(disabled)}>${icon(ic)}</button>`;
+  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)}`
+    + ` title="${esc(label)}" aria-label="${esc(label)}"${popup(opens)}${on === undefined ? '' : ` aria-pressed="${!!on}"`}${off(disabled)}>${icon(ic)}</button>`;
 /** An icon button that opens a menu. */
 export const more = (label, act, opts = {}) => ibtn('dots', label, act, { ...opts, opens: 'menu' });
 /** Words that act like a link inside the plugin. */
@@ -97,7 +98,11 @@ export const isLast = ({ items, page, pages }) => (typeof pages === 'number' ? p
 /** Tabs: `list` holds `[id, label, count?]`. A click runs `act` with `data-id`. What the chosen one shows goes
  *  into `tabPanel`. */
 export const tabs = (act, label, list, value, d = {}) =>
-  `<div class="tabs" role="tablist" aria-label="${esc(label)}">${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" id="cm-${act}-${id}" aria-selected="${id === value}"${id === value ? ` aria-controls="cm-${act}-panel"` : ''} tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;
+  `<div class="tabs" role="tablist" aria-label="${esc(label)}">`
+    + `${list.map(([id, text, n]) => `<button type="button" class="tab" role="tab" id="cm-${act}-${id}"`
+      + ` aria-selected="${id === value}"${id === value ? ` aria-controls="cm-${act}-panel"` : ''}`
+      + ` tabindex="${id === value ? 0 : -1}" data-act="${act}"${data({ ...d, id })}>`
+      + `${esc(text)}${n === null || n === undefined ? '' : `<span class="n">${esc(compact(n))}</span>`}</button>`).join('')}</div>`;
 
 export const tabPanel = (act, value, html) => `<div class="tab-panel" role="tabpanel" id="cm-${act}-panel" aria-labelledby="cm-${act}-${value}">${html}</div>`;
 
@@ -133,5 +138,7 @@ export const fileIcon = name => KINDS.find(([ends]) => ends.test(String(name)))?
  *  a file, whatever its name asks for. */
 export function fileButton({ file, name, picture, size }, { isOwn = true } = {}) {
   const said = plain(name) || 'File';
-  return `<button type="button" class="file" data-act="file"${data({ file, name: said, picture: picture ? 'true' : null })} title="${picture ? 'Open' : 'Save'} ${esc(said)}">${icon(picture ? 'picture' : fileIcon(name))}<span>${esc(isOwn || !name ? said : `File: ${said}`)}</span>${size ? `<small>${esc(kb(size))}</small>` : ''}</button>`;
+  return `<button type="button" class="file" data-act="file"${data({ file, name: said, picture: picture ? 'true' : null })}`
+    + ` title="${picture ? 'Open' : 'Save'} ${esc(said)}">`
+    + `${icon(picture ? 'picture' : fileIcon(name))}<span>${esc(isOwn || !name ? said : `File: ${said}`)}</span>${size ? `<small>${esc(kb(size))}</small>` : ''}</button>`;
 }

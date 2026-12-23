@@ -60,7 +60,10 @@ const COUNTED = 10_000;
 function depth(a) {
   const t = readTable([a]);
   const all = t.total('count').value;
-  return without(t.rows.map(r => t.cell(r, 'count')), nothing()) || columns({ label: 'Sessions by number of prompts', printed: true, series: [{ name: 'Sessions' }], data: t.rows.map(r => ({ label: String(r.range ?? ''), tip: '', parts: [t.cell(r, 'count')] })) }) + (all >= COUNTED ? `<p class="an-sub">CodeMie counts ${num(COUNTED)} sessions at most here.</p>` : '');
+  return without(t.rows.map(r => t.cell(r, 'count')), nothing()) || columns({
+    label: 'Sessions by number of prompts', printed: true, series: [{ name: 'Sessions' }],
+    data: t.rows.map(r => ({ label: String(r.range ?? ''), tip: '', parts: [t.cell(r, 'count')] })),
+  }) + (all >= COUNTED ? `<p class="an-sub">CodeMie counts ${num(COUNTED)} sessions at most here.</p>` : '');
 }
 function skills(a) {
   if (!Array.isArray(a.data?.skills_invoked)) return unknown();

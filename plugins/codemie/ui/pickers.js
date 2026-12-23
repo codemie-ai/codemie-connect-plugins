@@ -129,7 +129,10 @@ const KINDS = {
   model: {
     label: 'Model', find: 'Find a model', none: 'No model matches.', foot: () => '',
     here: models, load: loadModels,
-    first: () => { const set = S.chat.one?.model; return item(set ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: noteOf(set ? modelName(set) : S.chat.who.get(main()?.id)?.item?.model, unasked(main(), null)), on: !picksOf().model, data: { id: '' } }) + SEPARATOR; },
+    first: () => {
+      const set = S.chat.one?.model;
+      return item(set ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: noteOf(set ? modelName(set) : S.chat.who.get(main()?.id)?.item?.model, unasked(main(), null)), on: !picksOf().model, data: { id: '' } }) + SEPARATOR;
+    },
     row: m => item(m.name || m.id, 'pick-model', { on: picksOf().model === m.id, note: noteOf(m.default && 'The default', m.waits === false), data: { id: m.id } }),
   },
 };
@@ -161,7 +164,11 @@ async function readPicker() {
 export function openPicker(kind, anchor, { box = false, ...opts } = {}) {
   picker = { kind, q: '', items: null, of: null, fault: null, box: box && { ...box, text: draftOf().text }, el: null };
   const mine = picker;
-  picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onClose: () => { if (picker === mine) { picker = null; turn.drop(); typing.drop(); } }, find: { state: found, now: typing.now, any: !!box } });
+  picker.el = openMenu(anchor, pickerHtml(), {
+    label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts,
+    onClose: () => { if (picker === mine) { picker = null; turn.drop(); typing.drop(); } },
+    find: { state: found, now: typing.now, any: !!box },
+  });
   if (!mine.el) { picker = null; return; }
   readPicker();
 }

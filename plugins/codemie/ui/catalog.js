@@ -96,7 +96,9 @@ function close(id) {
 }
 
 // ---------------------------------------------------------------- cards
-const card = (id, x, face_, foot) => `<article class="card"><div class="card-top">${face_}<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${esc(x.id)}"><span>${esc(x.name || 'Untitled')}</span></button>${by(x.by)}</div>${star(id, x, 'sm')}</div>
+const card = (id, x, face_, foot) => `<article class="card"><div class="card-top">${face_}`
+  + `<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${esc(x.id)}"><span>${esc(x.name || 'Untitled')}</span></button>${by(x.by)}</div>`
+  + `${star(id, x, 'sm')}</div>
   <p class="card-about">${esc(x.about)}</p><div class="card-foot">${foot}</div></article>`;
 
 const CARD = {
@@ -124,7 +126,9 @@ function cardList(id) {
     // A project is chosen for the user's own ones: the Marketplace isn't asked for it.
     if (s.q.trim() || (s.project && s.tab !== 'marketplace') || s.category) return blank('search', words.none, 'Try fewer filters or another word.', btn('Clear filters', 'clear', { data: { page: id } }));
     if (s.tab === 'favorites') return blank('star', 'No favorites yet', `Press the star on ${id === 'skills' ? 'a skill' : 'an assistant'} to keep it here.`);
-    return blank(id === 'skills' ? 'skill' : 'chat', words.empty, s.tab === 'project' ? 'Nobody shared one with your projects. Look in the Marketplace.' : 'Nobody published one yet.', s.tab === 'project' ? btn('Marketplace', 'tab', { data: { page: id, id: 'marketplace' } }) : '');
+    return blank(id === 'skills' ? 'skill' : 'chat', words.empty,
+      s.tab === 'project' ? 'Nobody shared one with your projects. Look in the Marketplace.' : 'Nobody published one yet.',
+      s.tab === 'project' ? btn('Marketplace', 'tab', { data: { page: id, id: 'marketplace' } }) : '');
   }
   return `<div class="cards"${state === 'loading' ? ' aria-busy="true"' : ''}>${items.map(CARD[id]).join('')}</div>
     ${state === 'error' ? note('warn', 'alert', `<b>${esc(fault.title)}.</b> ${esc(fault.text)} ${failed === 'more' ? '' : link('Try again', 'again')}`) : ''}

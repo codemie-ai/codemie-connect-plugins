@@ -149,12 +149,18 @@ function row(c, inFolder = false) {
       : unread.get(c.id) === 'error' ? '<span class="dot bad" role="img" aria-label="The answer failed" title="The answer failed"></span>'
         : unread.has(c.id) ? '<span class="dot" role="img" aria-label="New answer" title="New answer"></span>' : '';
   const name = titleOf(c);
-  return `<div class="rail-item${here ? ' on' : ''}${inFolder ? ' in' : ''}"><button type="button" class="rail-chat" data-act="chat" data-id="${esc(c.id)}"${here ? ' aria-current="page"' : ''} title="${esc(name)}">${c.assistant ? face(c.assistant.name, { size: 's', key: c.assistant.id }) : mark('chat', 's')}<span class="cut grow">${esc(name)}</span>${sign}</button>${more(`More for ${name}`, 'chat-menu', { cls: 'sm', data: { id: c.id } })}</div>`;
+  return `<div class="rail-item${here ? ' on' : ''}${inFolder ? ' in' : ''}">`
+    + `<button type="button" class="rail-chat" data-act="chat" data-id="${esc(c.id)}"${here ? ' aria-current="page"' : ''} title="${esc(name)}">`
+    + `${c.assistant ? face(c.assistant.name, { size: 's', key: c.assistant.id }) : mark('chat', 's')}`
+    + `<span class="cut grow">${esc(name)}</span>${sign}</button>`
+    + `${more(`More for ${name}`, 'chat-menu', { cls: 'sm', data: { id: c.id } })}</div>`;
 }
 /** A message that waits in a new chat; it opens there. */
 function unsentRow({ assistant, words }) {
   const name = assistant ? nameOf(assistant) || 'Assistant' : '';
-  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${esc(assistant)}"` : ''} title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">${assistant ? face(name, { size: 's', key: assistant }) : mark('chat', 's')}<span class="cut grow">${esc(words)}</span></button></div>`;
+  return `<div class="rail-item">`
+    + `<button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${esc(assistant)}"` : ''} title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">`
+    + `${assistant ? face(name, { size: 's', key: assistant }) : mark('chat', 's')}<span class="cut grow">${esc(words)}</span></button></div>`;
 }
 const part = (title, html, action = '') => `<section><h2>${title}${action}</h2>${html}</section>`;
 const unsentPart = () => { const waiting = unsent(); return waiting.length ? part('Not sent', waiting.map(unsentRow).join('')) : ''; };
@@ -233,7 +239,10 @@ on('find-chat', el => { S.chat.rail.q = el.value; find(); });
 on('find-chat-again', () => { field()?.focus({ preventScroll: true }); find(); });
 
 /** The rows every menu of a chat has. */
-export const chatItems = c => `${item(c.pinned ? 'Unpin' : 'Pin', 'pin-chat', { ic: 'pin', data: { id: c.id } })}${item('Rename…', 'rename-chat', { ic: 'edit', data: { id: c.id } })}${item('Move to a folder', 'move-chat', { ic: 'folder', data: { id: c.id } })}${webItem('Open in CodeMie', '', 'chats', c.id)}
+export const chatItems = c => `${item(c.pinned ? 'Unpin' : 'Pin', 'pin-chat', { ic: 'pin', data: { id: c.id } })}`
+  + `${item('Rename…', 'rename-chat', { ic: 'edit', data: { id: c.id } })}`
+  + `${item('Move to a folder', 'move-chat', { ic: 'folder', data: { id: c.id } })}`
+  + `${webItem('Open in CodeMie', '', 'chats', c.id)}
   ${SEPARATOR}${item('Delete…', 'delete-chat', { ic: 'trash', data: { id: c.id }, danger: true })}`;
 let menu = null;
 /** Opens a menu that “Move to a folder” may draw anew. */
@@ -262,7 +271,10 @@ on('pin-chat', el => { closeMenu(true); const { id } = el.dataset; const pinned 
 /** The folders a chat can go to. */
 function folderRows(id) {
   const now = anyOf(id)?.folder ?? null;
-  return `<div class="pop-title">Move to</div><div class="pop-list">${S.chat.rail.folders.map(name => item(name, 'move-to', { ic: 'folder', on: name === now, data: { id, name } })).join('')}${item('No folder', 'move-to', { ic: 'list', on: !now, data: { id, name: '' } })}</div>${SEPARATOR}${item('New folder…', 'new-folder', { ic: 'plus', data: { id } })}`;
+  return `<div class="pop-title">Move to</div>`
+    + `<div class="pop-list">${S.chat.rail.folders.map(name => item(name, 'move-to', { ic: 'folder', on: name === now, data: { id, name } })).join('')}`
+    + `${item('No folder', 'move-to', { ic: 'list', on: !now, data: { id, name: '' } })}</div>${SEPARATOR}`
+    + `${item('New folder…', 'new-folder', { ic: 'plus', data: { id } })}`;
 }
 on('move-chat', el => { paintMenu(menu, folderRows(el.dataset.id)); menu?.querySelector('button')?.focus(); });
 on('folder-menu', el => openMenu(el, folderRows(el.dataset.id), { label: 'Folder' }));

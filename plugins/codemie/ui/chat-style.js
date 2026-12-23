@@ -77,7 +77,8 @@ export const chatCss = `
 .cmx .did{margin-bottom:12px}
 .cmx .step-list{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
 .cmx .steps>.step-list{margin-top:2px;padding-left:12px;border-left:2px solid var(--line)}
-.cmx .step-row{display:flex;align-items:center;gap:8px;max-width:100%;min-height:28px;margin-left:-7px;padding:3px 7px;border:0;border-radius:7px;background:none;color:var(--text-2);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx .step-row{display:flex;align-items:center;gap:8px;max-width:100%;min-height:28px;margin-left:-7px;padding:3px 7px;
+  border:0;border-radius:7px;background:none;color:var(--text-2);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .step-row:hover{background:var(--hover);color:var(--text)}
 .cmx .step-row b{font-weight:600;color:var(--text)}
 .cmx .step-ic{display:grid;place-items:center;flex:none;width:16px;height:16px}
@@ -89,7 +90,8 @@ export const chatCss = `
 .cmx .step-body{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:5px;margin:2px 0 10px 24px;font-size:11.5px;line-height:17px}
 .cmx .step-body b{font-weight:500;color:var(--text-2)}
 .cmx .step-body p{color:var(--text-2);overflow-wrap:anywhere}
-.cmx .step-body pre{width:100%;max-height:420px;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-family:var(--mono);font-size:11.5px;line-height:17px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+.cmx .step-body pre{width:100%;max-height:420px;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface-2);font-family:var(--mono);font-size:11.5px;line-height:17px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
 .cmx .args{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}
 .cmx .args dt{color:var(--text-2)}
 .cmx .args dd{max-height:200px;margin:0;font-family:var(--mono);white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}

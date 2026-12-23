@@ -28,10 +28,14 @@ function policyHtml(a, isNew) {
   const isAsked = isNew && asksAll();
   const off = isNew ? POLICIES.filter(([id]) => isGone || (id !== 'ask' && id !== a.policy)) : [];
   return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, isAsked || (isUnsure(a) && asksAll()) ? 'ask' : a.policy, { d: { assistant: a.id }, off: off.map(([id]) => id) })}
-    ${say(off.length && `${isGone ? 'These' : off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.`)}${say(isUnsure(a) && `${UNSURE}${isAsked ? ' Press “Ask before every tool” again to take it back.' : ''}`)}${say(unkept(a))}`;
+    ${say(off.length && `${isGone ? 'These' : off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.`)}`
+    + `${say(isUnsure(a) && `${UNSURE}${isAsked ? ' Press “Ask before every tool” again to take it back.' : ''}`)}`
+    + `${say(unkept(a))}`;
 }
 /** What is chosen of a kind. Its place stays when nothing is, or the button after it would become another one. */
-const chosen = (list, kind) => `<div class="slot">${list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>${ibtn('close', `Remove ${x.name}`, 'unpick', { cls: 'sm', data: { id: x.id, kind } })}</li>`).join('')}</ul>` : ''}</div>`;
+const chosen = (list, kind) => `<div class="slot">`
+  + `${list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>`
+    + `${ibtn('close', `Remove ${x.name}`, 'unpick', { cls: 'sm', data: { id: x.id, kind } })}</li>`).join('')}</ul>` : ''}</div>`;
 const add = (label, kind, disabled) => btn(label, 'open-picker', { ic: 'plus', cls: 'sm', data: { kind }, opens: 'dialog', disabled });
 /** What a chat has used so far, as rows; CodeMie may not know a part of it. */
 export function totalsHtml(totals) {
@@ -57,13 +61,17 @@ export function settingsHtml() {
   const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${hereKey()}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
     ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
-    ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' }, opens: 'dialog', end: 'chevron-down' })}${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
+    ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' }, opens: 'dialog', end: 'chevron-down' })}`
+      + `${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}`
+      + `${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
     ${own(part('Skills', chosen(p.skills, 'skill') + add(p.skills.length ? 'Add another' : 'Add a skill', 'skill')))}
     ${part('Data sources', `${chosen(p.sources, 'source')}${add(p.sources.length ? 'Add another' : 'Add a source', 'source', !project)}${full?.sources?.length ? `<p>Always on: ${esc(full.sources.map(s => s.name).join(', '))}</p>` : ''}`)}
     ${own(part('Tools', tools().map(tool).join('')))}
     ${part('What it did before it answered', hides ? '<p>The author of this assistant hides its steps. A tool that needs your OK is still shown.</p>' : choose('What it did before it answered', 'level', LEVELS, p.level ?? S.settings.steps))}
     ${one ? part('Folder', `${btn(one.folder || 'No folder', 'folder-menu', { ic: 'folder', cls: 'sm wide', data: { id: one.id } })}`) : ''}
-    ${full?.helpers?.length ? part('Assistants it can ask', `<div class="chips">${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${esc(h.id)}">${face(h.name, { size: 's', key: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
+    ${full?.helpers?.length ? part('Assistants it can ask', `<div class="chips">`
+      + `${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${esc(h.id)}">`
+        + `${face(h.name, { size: 's', key: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
     ${one ? part('Used so far', totalsHtml(one.totals)) : ''}</aside>`;
 }
 

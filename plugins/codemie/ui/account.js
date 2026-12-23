@@ -115,7 +115,9 @@ const titleOf = p => p.title || p.name;
 export const projectTitle = name => titleOf(S.account.projects?.find(p => p.name === name) ?? { name });
 /** The button that says which project a list is limited to. Its choice runs `project` with
  *  `data-page` and `data-name` ('' for all). */
-export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}" aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}"><span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
+export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}"`
+  + ` aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}">`
+  + `<span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
 
 /** These see every project, so the server looks for those too. */
 export const seesAll = () => ['admin', 'auditor'].includes(S.account.role);
@@ -142,7 +144,9 @@ function projectRows() {
   const words = about(q, all.length);
   return `${(S.account.projects ?? []).length > 7 || seesAll() ? search('find-project', 'Find a project', find.q) : ''}
     <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, ROWS).map(p => row(p.name, titleOf(p))).join('')}${words && !all.length ? `<p class="pop-none" role="status">${words}</p>` : ''}
-      ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>${words && all.length ? `<p class="pop-foot">${words}</p>` : ''}`;
+      ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}`
+      + `${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}`
+      + `</div>${words && all.length ? `<p class="pop-foot">${words}</p>` : ''}`;
 }
 const paintProjects = () => paintMenu(find.el, projectRows());
 on('pick-project', el => {
@@ -218,7 +222,9 @@ function accountRow() {
   const where = origin ? origin.replace(/^https?:\/\//, '') : '';
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
   if (state === 'trouble') return `<div class="set-line">${icon('alert')}<div class="grow"><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p></div>${btn('Try again', 'again')}</div>`;
-  if (state !== 'in') return `<div class="set-line">${icon('lock')}<div class="grow"><b>${state === 'expired' ? 'Your CodeMie sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>${signInButton()}</div>`;
+  if (state !== 'in') return `<div class="set-line">${icon('lock')}`
+    + `<div class="grow"><b>${state === 'expired' ? 'Your CodeMie sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>`
+    + `${signInButton()}</div>`;
   return `<div class="set-line">${face(name, { round: true })}<div class="grow"><b>${esc(name || 'Signed in')}</b><p>${esc([ROLES[role], where].filter(Boolean).join(' · '))}</p></div>${btn('Sign out', 'sign-out', { disabled: busy('sign-in') })}</div>`;
 }
 
@@ -235,7 +241,8 @@ export const addSettings = () => section('main', {
       <div class="panel">${accountRow()}</div>
       <div class="panel">
         <div class="set-line"><div class="grow"><b>Start a new chat with</b><p>${words}</p></div>${pick('setting', 'Start a new chat with', choices(), S.settings.assistant, { key: 'assistant' })}</div>
-        <div class="set-line"><div class="grow"><b>What an assistant did before it answered</b><p>The tools it used, in the chat above its answer.</p></div>${pick('setting', 'What an assistant did before it answered', STEPS, S.settings.steps, { key: 'steps' })}</div>
+        <div class="set-line"><div class="grow"><b>What an assistant did before it answered</b><p>The tools it used, in the chat above its answer.</p></div>`
+        + `${pick('setting', 'What an assistant did before it answered', STEPS, S.settings.steps, { key: 'steps' })}</div>
       </div></section>`;
   },
 });

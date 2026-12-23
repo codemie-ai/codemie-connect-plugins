@@ -69,7 +69,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 @keyframes cmx-spin{to{transform:rotate(360deg)}}
 
 /* ---------------------------------------------------------------- menu and sheet */
-.cmx.pop{position:fixed;z-index:110;display:flex;flex-direction:column;max-width:calc(100vw - 16px);max-height:min(460px,calc(100vh - 16px));padding:6px;overflow:auto;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.cmx.pop{position:fixed;z-index:110;display:flex;flex-direction:column;max-width:calc(100vw - 16px);max-height:min(460px,calc(100vh - 16px));
+  padding:6px;overflow:auto;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.3)}
 .cmx.pop .search-box{flex:none;margin:2px 2px 6px}
 .cmx .pop-list{min-height:0;overflow:auto}
 .cmx .pop-list :focus-visible{outline-offset:-2px}
@@ -118,7 +119,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .rows>*{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}
 .cmx .rows>*:first-child{border-top:0}
 .cmx .chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.cmx .chip{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;padding:3px 11px 3px 6px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx .chip{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;padding:3px 11px 3px 6px;border:1px solid var(--line);
+  border-radius:15px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .chip:hover{background:var(--hover);border-color:var(--line-strong)}
 .cmx .chip span:last-child{overflow:hidden;text-overflow:ellipsis}
 .cmx .chip>.ic{width:14px;height:14px;margin-left:4px;color:var(--text-2)}
@@ -160,7 +162,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .detail:not(:has(.detail-side)){grid-template-columns:minmax(0,1fr)}
 .cmx .detail-main,.cmx .detail-side{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
 .cmx .starters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:8px}
-.cmx .starter{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--text);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.cmx .starter{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);
+  color:var(--text);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
 .cmx .starter span{min-width:0}
 .cmx .starter:hover{border-color:var(--line-strong);background:var(--hover)}
 .cmx .starter .ic{width:14px;height:14px;color:var(--text-3)}
@@ -225,7 +228,8 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .tbl .r{text-align:right;font-variant-numeric:tabular-nums}
 .cmx .remote{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 10px;border:1px dashed var(--line-strong);border-radius:8px;font-size:13px;color:var(--text-2);vertical-align:middle}
 .cmx a.remote{color:var(--accent-ink)}
-.cmx .file{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:5px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:0;text-align:left;vertical-align:middle;cursor:pointer}
+.cmx .file{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:5px 10px;border:1px solid var(--line);
+  border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;line-height:18px;letter-spacing:0;text-align:left;vertical-align:middle;cursor:pointer}
 .cmx .file:hover{background:var(--hover);border-color:var(--line-strong)}
 .cmx .file .ic{color:var(--text-2)}
 .cmx .file span{min-width:0;overflow:hidden;text-overflow:ellipsis}

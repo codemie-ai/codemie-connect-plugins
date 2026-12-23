@@ -79,7 +79,9 @@ function question(one, turn, isLast) {
   // What is changed and sent again is the turn's own question.
   const again = isLast && !isGoing(one) && before === null;
   return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${text ? `<div class="bubble">${esc(text)}</div>` : ''}
-    <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
+    <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}`
+    + `${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}`
+    + `${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
 /** How an answer that isn't whole ended, in words. */
 function ending(answer, isLast) {
@@ -118,7 +120,13 @@ function answerHtml(one, turn, isLast) {
     <div class="answer${answer.state === 'running' ? ' live' : ''}"><div class="md">${past.join('')}</div><div class="md now">${now}</div></div>
     <div class="asks">${asks(one, turn)}</div>
     ${going ? '' : `${filesRow(answer.files)}${ending(answer, isLast)}`}
-    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
+    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}`
+      + `${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}`
+      + `${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}`
+      + `${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}`
+        + `${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}`
+        + `${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}`
+      + `${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
   </div></article>`;
 }
 const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user', 'This message can’t be shown here.', () => question(one, turn, isLast))
@@ -126,7 +134,10 @@ const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user'
 
 // ---------------------------------------------------------------- the whole thread
 const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
-const chips = list => `<div class="chips">${list.map(a => `<button type="button" class="chip" data-act="new-with" data-id="${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}${btn('All assistants', 'go', { cls: 'ghost sm', data: { to: 'assistants' } })}</div>`;
+const chips = list => `<div class="chips">`
+  + `${list.map(a => `<button type="button" class="chip" data-act="new-with" data-id="${esc(a.id)}">`
+    + `${face(a.name, { size: 's', key: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}`
+  + `${btn('All assistants', 'go', { cls: 'ghost sm', data: { to: 'assistants' } })}</div>`;
 /** Before the first message: the assistant and what to ask it, or the ones used lately. */
 function welcome() {
   const who = main();
@@ -148,7 +159,9 @@ function warning(one) {
   const { fault, final, isCut } = one.trouble;
   // Which limit it is, only Connect's own words say.
   const title = (fault.code === 'limit' && fault.detail) || fault.title;
-  return `<div role="status">${note('warn', 'alert', final ? `<b>${esc(title)}.</b> ${isCut ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}` : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
+  return `<div role="status">${note('warn', 'alert', final
+    ? `<b>${esc(title)}.</b> ${isCut ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}`
+    : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
 }
 export function threadHtml() {
   const { one, at } = S.chat;
@@ -158,7 +171,9 @@ export function threadHtml() {
   const { turns, earlier, assistants } = one;
   if (!turns.length) return `<div class="welcome">${face(assistants[0]?.name, { size: 'l', key: assistants[0]?.id })}<h2>${esc(assistants[0]?.name || 'No messages')}</h2><p>There are no messages in this chat.</p>${starters(assistants[0]?.starters)}</div>`;
   const loading = busy(`earlier:${one.id}`);
-  return `<div class="earlier">${earlier === null ? '' : btn(loading ? 'Loading…' : 'Show earlier messages', 'earlier', { cls: 'sm', disabled: loading })}</div><div class="turns">${turns.map((t, i) => turnHtml(one, t, i === turns.length - 1)).join('')}</div>${one.trouble ? warning(one) : ''}`;
+  return `<div class="earlier">${earlier === null ? '' : btn(loading ? 'Loading…' : 'Show earlier messages', 'earlier', { cls: 'sm', disabled: loading })}</div>`
+    + `<div class="turns">${turns.map((t, i) => turnHtml(one, t, i === turns.length - 1)).join('')}</div>`
+    + `${one.trouble ? warning(one) : ''}`;
 }
 
 // ---------------------------------------------------------------- what a click does
@@ -201,7 +216,8 @@ on('copy-answer', el => copy(turnOf(el)?.answers[Number(el.dataset.n)]?.text));
 on('answer-again', async () => { await answerAgain(S.chat.one); offerBox(); });
 
 /** What a chat or an answer can be saved as. */
-export const exportItems = (act, d = {}) => [['Word', 'docx'], ['PDF', 'pdf'], ...(act === 'export-chat-as' ? [['JSON', 'json']] : [])].map(([label, format]) => item(label, act, { ic: format === 'json' ? 'file-code' : 'file', data: { ...d, format } })).join('');
+export const exportItems = (act, d = {}) => [['Word', 'docx'], ['PDF', 'pdf'], ...(act === 'export-chat-as' ? [['JSON', 'json']] : [])]
+  .map(([label, format]) => item(label, act, { ic: format === 'json' ? 'file-code' : 'file', data: { ...d, format } })).join('');
 on('export-answer', el => openMenu(el, `<div class="pop-title">Save this answer as</div>${exportItems('export-answer-as', { turn: el.dataset.turn, n: el.dataset.n })}`, { label: 'Export', width: 200 }));
 /** Connect asks where to; a Cancel there needs no words. */
 export function exportAs(args) {

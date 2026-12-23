@@ -115,7 +115,11 @@ function spans(s) {
     rows: list.slice(0, ROWS).map(d => {
       const from = Math.min(hold(d.start_offset_ms ?? 0), 99.5);
       const cost = estimate({ ...s, cost_usd: d.cost_usd });
-      return { label: String(d.label ?? d.kind ?? ''), sub: d.kind !== 'session', left: from, width: Math.max(hold((d.start_offset_ms ?? 0) + (d.duration_ms ?? 0)) - from, 0.5), words: `${lasted(d.duration_ms) || 'time not reported'}${cost.value === null ? '' : ` · ${say(cost)}`}` };
+      return {
+        label: String(d.label ?? d.kind ?? ''), sub: d.kind !== 'session', left: from,
+        width: Math.max(hold((d.start_offset_ms ?? 0) + (d.duration_ms ?? 0)) - from, 0.5),
+        words: `${lasted(d.duration_ms) || 'time not reported'}${cost.value === null ? '' : ` · ${say(cost)}`}`,
+      };
     }),
   };
 }

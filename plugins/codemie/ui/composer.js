@@ -12,7 +12,10 @@ import { answerer, awaitsFiles, draftOf, joined, MOST_SKILLS, nowOf, picksOf, st
 
 // ---------------------------------------------------------------- drawing
 const choice = (label, kind, { ic, n = 0, on: isOn = n > 0, act = 'open-picker', title = label, disabled = false } = {}) =>
-  `<button type="button" class="choice${isOn ? ' on' : ''}" data-act="${act}"${kind ? ` data-kind="${kind}"` : ''} aria-haspopup="${kind ? 'dialog' : 'menu'}" title="${esc(title)}" aria-label="${esc(title === label ? label : `${title}: ${label}`)}${n ? `, ${n} chosen` : ''}"${disabled ? ' aria-disabled="true"' : ''}>${ic ? icon(ic) : ''}<span class="cut">${esc(label)}</span>${n ? `<span class="n">${n}</span>` : ''}${ic ? '' : icon('chevron-down')}</button>`;
+  `<button type="button" class="choice${isOn ? ' on' : ''}" data-act="${act}"`
+    + `${kind ? ` data-kind="${kind}"` : ''} aria-haspopup="${kind ? 'dialog' : 'menu'}"`
+    + ` title="${esc(title)}" aria-label="${esc(title === label ? label : `${title}: ${label}`)}${n ? `, ${n} chosen` : ''}"${disabled ? ' aria-disabled="true"' : ''}>`
+    + `${ic ? icon(ic) : ''}<span class="cut">${esc(label)}</span>${n ? `<span class="n">${n}</span>` : ''}${ic ? '' : icon('chevron-down')}</button>`;
 /** Send, the message on its way, or Stop: always this one button, so that the keyboard stays on it. */
 function goButton() {
   const { one } = S.chat;
@@ -58,10 +61,19 @@ export function composerHtml() {
   const chips = d.files.map(chipHtml).join('') + (reading ? `<span class="file up"><span class="spin"></span><span class="cut">Meeting notes<small>Reading…</small></span></span>` : '');
   const model = modelName();
   // The slots are always there: Connect draws by position, and the box must stay the same element.
-  return `<div class="overs">${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) && !unkept() ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
-    <div class="composer"><div class="files">${chips}</div><textarea rows="1" dir="auto" data-input="draft" aria-label="${esc(who?.name ? `Message to ${who.name}` : 'Message')}" placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${esc(d.text)}</textarea>
+  return `<div class="overs">`
+    + `${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>`
+      + `${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}`
+    + `${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}`
+      + `<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) && !unkept() ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>`
+      + `${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
+    <div class="composer"><div class="files">${chips}</div>`
+    + `<textarea rows="1" dir="auto" data-input="draft" aria-label="${esc(who?.name ? `Message to ${who.name}` : 'Message')}"`
+      + ` placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${esc(d.text)}</textarea>
       <div class="composer-bar">${slot(noFiles(who) ? '' : ibtn('paperclip', picking() ? 'Choosing files…' : 'Attach files, or drop them here', 'attach', { disabled: picking() }))}
-        ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() ? 'Data' : 'Data sources belong to a project, and this chat has none' })}
+        ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}`
+        + `${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}`
+        + `${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() ? 'Data' : 'Data sources belong to a project, and this chat has none' })}
         <span class="grow"></span>${slot(words ? '' : choice(model || 'Model', 'model', { on: !!p.model, title: 'Model' }))}<span class="go-slot">${goButton()}</span></div></div>
     <div class="hint-slot">${hintHtml()}</div>`;
 }

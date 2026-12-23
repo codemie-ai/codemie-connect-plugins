@@ -25,7 +25,8 @@ export function without(figs, none) {
 /** A figure of a second report beside those of the first: it may still be on its way, or missing. */
 const late = (answer, draw) => (answer?.at ? draw() : answer?.fault && answer.state === 'done' ? dash('This couldn’t be read. Refresh asks again') : '<span class="an-late" title="Loading">…</span>');
 /** Two or three choices side by side. */
-export const seg = (act, label, list, value) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${esc(id)}">${esc(words)}</button>`).join('')}</div>`;
+export const seg = (act, label, list, value) => `<div class="seg" role="group" aria-label="${esc(label)}">`
+  + `${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${esc(id)}">${esc(words)}</button>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- budgets
 const KINDS = { cli: 'CLI ', premium: 'premium ' };
@@ -48,8 +49,11 @@ function budgetCard({ name, spent, limit, used, shared, reset }) {
   // Below the warning by what is known, and perhaps past it by what isn't.
   const unsure = known && !tone && used.partial;
   const about = [shared && known ? '' : known ? `${show(used)} used` : 'How much is used isn’t known', reset && `starts again on ${esc(reset)}`].filter(Boolean).join(', ');
-  return `<div class="an-budget${tone}"><span class="an-label">${esc(name)}</span><p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
-    ${known ? `<div class="an-meter" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(Math.min(Math.max(used.value, 0), 100))}" aria-valuetext="${esc(say(used))} used"><i style="width:${Math.min(Math.max(used.value, 0), 100)}%"></i></div>` : ''}
+  return `<div class="an-budget${tone}"><span class="an-label">${esc(name)}</span>`
+    + `<p>${shared && !known ? `<b>${show(limit)}</b> for everyone in the project` : `<b>${show(shared ? used : spent)}</b> ${limit.value === null ? 'with no limit told' : `of ${show(limit)}`}${shared ? ', used by everyone in the project' : ''}`}</p>
+    ${known ? `<div class="an-meter" role="meter" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100"`
+      + ` aria-valuenow="${Math.round(Math.min(Math.max(used.value, 0), 100))}" aria-valuetext="${esc(say(used))} used">`
+      + `<i style="width:${Math.min(Math.max(used.value, 0), 100)}%"></i></div>` : ''}
     <p class="an-sub">${tone || unsure ? icon('alert') : ''}<span>${about.replace(/^s/, 'S')}${shared ? `${about ? '. ' : ''}You spent ${show(spent)}` : ''}${unsure ? '. Some spending isn’t known, so it may be past 80% already.' : ''}</span></p></div>`;
 }
 function budgets(answer) {

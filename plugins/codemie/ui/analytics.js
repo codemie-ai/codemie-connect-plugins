@@ -67,7 +67,9 @@ async function open(route) {
 }
 
 // ---------------------------------------------------------------- drawing
-const section = ({ title, sub, actions = '', parts: list }) => `<section class="an-sec">${title ? `<div class="an-head"><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${actions}</div>` : ''}<div class="an-grid">${list.map(part => drawPart(part, title ? 'h3' : 'h2')).join('')}</div></section>`;
+const section = ({ title, sub, actions = '', parts: list }) => `<section class="an-sec">`
+  + `${title ? `<div class="an-head"><div class="grow"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${actions}</div>` : ''}`
+  + `<div class="an-grid">${list.map(part => drawPart(part, title ? 'h3' : 'h2')).join('')}</div></section>`;
 function emptyNote(at, list) {
   const [id, none, words] = EMPTY[at.sub ?? at.tab] ?? [];
   const part = id && list.flatMap(s => s.parts).find(p => p.id === id);
@@ -87,7 +89,8 @@ function view(route) {
   const list = sections();
   if (at.sub === 'session') return frame(sessionHead(at.id, from[2] ?? 'ai/sessions') + list.map(section).join('') + progress());
   if (at.sub === 'person') {
-    if (!personAt(at.id)) return frame(heading('Analytics', '') + blank('person', 'Open this person from the list', 'Connect was loaded anew, and the address doesn’t say who it was.', btn('People', 'go', { cls: 'primary', data: { to: 'analytics/ai/people' } })));
+    if (!personAt(at.id)) return frame(heading('Analytics', '') + blank('person', 'Open this person from the list', 'Connect was loaded anew, and the address doesn’t say who it was.',
+      btn('People', 'go', { cls: 'primary', data: { to: 'analytics/ai/people' } })));
     return frame(personHead(at.id, from[1] ?? 'ai/people') + filterRow({ people: false }) + (wrong() || about() + list.map(section).join('')) + progress());
   }
   const top = heading('Analytics', 'What AI use costs and what it delivers.', '', { stays: byTab }) + tabs('an-tab', 'Analytics', offered().map(([id, words]) => [id, words]), at.tab);

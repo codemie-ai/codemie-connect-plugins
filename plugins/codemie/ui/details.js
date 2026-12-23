@@ -45,7 +45,9 @@ const head = (face_, x, actions) => `<header class="detail-head">${face_}<div cl
   <div class="small muted">${esc([x.by && `by ${x.by}`, day(x.updated) && `updated ${day(x.updated)}`].filter(Boolean).join(' · '))}</div></div><div class="acts">${actions}</div></header>`;
 const known = n => (n === null || n === undefined ? null : compact(n));
 const kits = rows => `<div class="kits">${rows.map(([name, what]) => `<div><b>${esc(name || 'Untitled')}</b>${what ? `<p>${esc(what)}</p>` : ''}</div>`).join('')}</div>`;
-const chips = (id, list) => `<div class="chips">${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
+const chips = (id, list) => `<div class="chips">`
+  + `${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">`
+    + `${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
 /** A long text in full view, up to a length that is still drawn at once. */
 const long = text => `<pre class="long" tabindex="0">${esc(text.slice(0, LONG_MAX))}</pre>${text.length > LONG_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
 /** A menu's rows for its page in CodeMie; none when there is no address to open. */
@@ -76,7 +78,10 @@ const POLICY = {
 const noTools = (a, brings) => (isForeign(a) ? 'It runs outside CodeMie. Its tools aren’t known here and run without asking.'
   : brings ? 'None of its own. Its skills and the assistants it can ask may bring some.' : 'None listed.');
 export const assistantDetail = () => detail('assistants', (a, full, stale) => {
-  const actions = `${star('assistants', a)}${more('More', 'assistant-menu', { data: { id: a.id } })}${btn(orGetting(a.id, 'Use in Claude Code…', 'assistant'), 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
+  const actions = `${star('assistants', a)}`
+    + `${more('More', 'assistant-menu', { data: { id: a.id } })}`
+    + `${btn(orGetting(a.id, 'Use in Claude Code…', 'assistant'), 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}`
+    + `${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
   const top = `${head(face(a.name, { size: 'l', key: a.id }), a, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(a)}${waiting('Loading the rest…')}</div></div>`;
   const tools = [...a.tools.map(t => [t.kit, t.tools.join(', ')]), ...a.mcp.map(name => [name, 'MCP server'])];
@@ -87,7 +92,8 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
   return `${top}<div class="detail"><div class="detail-main">
       ${a.variables.length ? note('warn', 'plug', `<b>It uses values of your own.</b> Set them once in CodeMie; Connect never sees them.${kits(a.variables.map(v => [v.key, v.about]))}`) : ''}
       ${about(a)}
-      ${a.starters.length ? panel('Start with', `<div class="starters">${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
+      ${a.starters.length ? panel('Start with', `<div class="starters">`
+        + `${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
       ${a.instructions ? panel('Instructions', long(a.instructions), btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
     </div><div class="detail-side">
       ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', runs ? POLICY[a.policy] ?? UNSURE : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
@@ -118,7 +124,10 @@ on('assistant-first', async el => {
 // ---------------------------------------------------------------- a skill
 export const skillDetail = () => detail('skills', (s, full, stale) => {
   const here = placesOf('skill', s.id);
-  const actions = `${star('skills', s)}${codemieUrl() ? more('More', 'skill-menu', { data: { id: s.id } }) : ''}${btn('Use in a chat', 'skill-chat', { ic: 'chat', data: { id: s.id } })}${installButton(s.id, here.length ? 'Install elsewhere…' : 'Install…', 'primary')}`;
+  const actions = `${star('skills', s)}`
+    + `${codemieUrl() ? more('More', 'skill-menu', { data: { id: s.id } }) : ''}`
+    + `${btn('Use in a chat', 'skill-chat', { ic: 'chat', data: { id: s.id } })}`
+    + `${installButton(s.id, here.length ? 'Install elsewhere…' : 'Install…', 'primary')}`;
   const top = `${head(mark('skill', 'l'), s, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(s)}${waiting('Loading the rest…')}</div></div>`;
   const needs = [...s.kits, ...s.mcp];
@@ -142,13 +151,17 @@ const shownFile = () => {
 function files(s) {
   const { path } = S.skills.one;
   const list = [{ path: 'SKILL.md', size: null, script: false }, ...s.files];
-  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${esc(f.path)}" aria-pressed="${f.path === path}">${icon(fileIcon(f.path))}<span class="grow cut">${esc(f.path)}</span>${f.script ? tag('Script', 'warn') : ''}${f.size === null || f.size === undefined ? '' : `<span class="muted small">${esc(kb(f.size))}</span>`}</button>`;
+  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${esc(f.path)}" aria-pressed="${f.path === path}">`
+    + `${icon(fileIcon(f.path))}<span class="grow cut">${esc(f.path)}</span>${f.script ? tag('Script', 'warn') : ''}`
+    + `${f.size === null || f.size === undefined ? '' : `<span class="muted small">${esc(kb(f.size))}</span>`}</button>`;
   const got = shownFile();
   const body = !got ? waiting('Loading the file…')
     : got.fault ? `<div class="file-note">${icon('alert')}<span>${esc(got.fault.message)}</span>${btn('Try again', 'file-text', { cls: 'sm', data: { path } })}</div>`
       : got.binary ? `<div class="file-note">${icon('file')}<span>This file is not text, so it can’t be shown here.</span></div>`
         : long(got.text || 'Empty.');
-  return `<section class="panel files-panel"><div class="panel-head"><h2>${esc(count(list.length, 'file'))}</h2>${got?.text ? btn('Copy', 'copy-file', { ic: 'copy', cls: 'ghost sm' }) : ''}</div><div class="file-rows">${list.map(row).join('')}</div>${body}</section>`;
+  return `<section class="panel files-panel">`
+    + `<div class="panel-head"><h2>${esc(count(list.length, 'file'))}</h2>${got?.text ? btn('Copy', 'copy-file', { ic: 'copy', cls: 'ghost sm' }) : ''}</div>`
+    + `<div class="file-rows">${list.map(row).join('')}</div>${body}</section>`;
 }
 on('file-text', async el => {
   const { one } = S.skills;

@@ -46,14 +46,20 @@ const set = items => { turn.drop(); Object.assign(S.skills.installed, { items, s
 
 /** This one is fetched, for its update or, when its folder is gone, to be installed again. */
 const isGetting = i => getting !== null && (getting === i.key || (i.state === 'missing' && getting === i.id));
-const row = i => `<div>${mark(i.kind === 'assistant' ? 'chat' : 'skill', 's')}<div class="grow"><button type="button" class="link name" data-act="open" data-page="${i.kind === 'assistant' ? 'assistants' : 'skills'}" data-id="${esc(i.id)}">${esc(i.name || 'Untitled')}</button>
-  <div class="small muted">${esc([placeText(i), day(i.installed) && `installed ${day(i.installed)}`].filter(Boolean).join(' · '))}</div>${i.state === 'unreadable' ? '<div class="small muted">Connect isn’t allowed to look into its folder.</div>' : ''}</div>${stateTag(i)}
-  ${i.state === 'update' || isGetting(i) ? btn(isGetting(i) ? orGetting(getting, '', i.kind) : 'See changes…', 'skill-update', { cls: 'sm primary', data: { key: i.key }, disabled: busy('install') }) : ''}${more(`More for ${i.name || 'this skill'}`, 'installed-menu', { data: { key: i.key } })}</div>`;
+const row = i => `<div>${mark(i.kind === 'assistant' ? 'chat' : 'skill', 's')}`
+  + `<div class="grow"><button type="button" class="link name" data-act="open" data-page="${i.kind === 'assistant' ? 'assistants' : 'skills'}" data-id="${esc(i.id)}">${esc(i.name || 'Untitled')}</button>
+  <div class="small muted">${esc([placeText(i), day(i.installed) && `installed ${day(i.installed)}`].filter(Boolean).join(' · '))}</div>`
+  + `${i.state === 'unreadable' ? '<div class="small muted">Connect isn’t allowed to look into its folder.</div>' : ''}`
+  + `</div>${stateTag(i)}
+  ${i.state === 'update' || isGetting(i) ? btn(isGetting(i) ? orGetting(getting, '', i.kind) : 'See changes…', 'skill-update', { cls: 'sm primary', data: { key: i.key }, disabled: busy('install') }) : ''}`
+  + `${more(`More for ${i.name || 'this skill'}`, 'installed-menu', { data: { key: i.key } })}</div>`;
 
 /** The tab “On this Mac”. */
 export function installedTab() {
   const { items, state, fault } = S.skills.installed;
-  const signedOut = ['out', 'expired'].includes(S.account.state) ? note('warn', 'lock', `<b>${S.account.state === 'expired' ? 'Your CodeMie sign-in has ended.</b> Sign in again' : 'You are not signed in.</b> Sign in'} to see which skills have an update. ${signInButton('sm')}`) : '';
+  const signedOut = ['out', 'expired'].includes(S.account.state)
+    ? note('warn', 'lock', `<b>${S.account.state === 'expired' ? 'Your CodeMie sign-in has ended.</b> Sign in again' : 'You are not signed in.</b> Sign in'} to see which skills have an update. ${signInButton('sm')}`)
+    : '';
   if (!items) return state === 'error' ? trouble(fault) : waiting('Looking at the skills on this Mac…');
   if (!items.length) return signedOut + blank('download', 'Nothing installed yet', 'Skills you install from CodeMie are listed here with the place they went to.', btn('Browse skills', 'tab', { cls: 'primary', data: { page: 'skills', id: 'project' } }));
   return `${signedOut}${note('info', 'info', 'These are the skills Connect put on this Mac. Skills you made yourself, or added another way, are not listed and never touched.')}

@@ -171,7 +171,9 @@ function rows() {
   const off = state === 'off' ? '<p class="pop-none">This list is turned off in your company’s CodeMie.</p>' : '';
   const words = about(kind, q, all.length);
   return `${kind === 'people' || own().length > 7 || seesAll() ? search('an-look', KINDS[kind].find, menu.q) : ''}
-    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, ROWS).map(row).join('')}${words && !all.length ? `<p class="pop-none" role="status">${esc(words)}</p>` : ''}${waits}${failed}${off}</div>${words && all.length ? `<p class="pop-foot">${esc(words)}</p>` : ''}`;
+    <div class="pop-list">${picked.length && !q ? item(KINDS[kind].all, 'an-all', {}) + SEPARATOR : ''}${all.slice(0, ROWS).map(row).join('')}`
+    + `${words && !all.length ? `<p class="pop-none" role="status">${esc(words)}</p>` : ''}${waits}${failed}${off}`
+    + `</div>${words && all.length ? `<p class="pop-foot">${esc(words)}</p>` : ''}`;
 }
 const paint = () => paintMenu(menu.el, rows());
 function look(delay) {

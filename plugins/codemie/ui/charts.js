@@ -8,16 +8,21 @@ const at = n => `${Number(n.toFixed(2))}%`;
 
 // ---------------------------------------------------------------- figures and bars
 /** Figures under their names: `[{label, fig, html, note}]`; `html` instead of `fig` is drawn as it is. */
-export const tiles = list => `<dl class="an-tiles"${list.length === 5 ? ' style="--n:5"' : ''}>${list.map(({ label, fig, html, note }) => `<div><dt>${esc(label)}</dt><dd>${html ?? show(fig)}</dd>${note ? `<dd class="an-sub">${esc(note)}</dd>` : ''}</div>`).join('')}</dl>`;
+export const tiles = list => `<dl class="an-tiles"${list.length === 5 ? ' style="--n:5"' : ''}>`
+  + `${list.map(({ label, fig, html, note }) => `<div><dt>${esc(label)}</dt><dd>${html ?? show(fig)}</dd>${note ? `<dd class="an-sub">${esc(note)}</dd>` : ''}</div>`).join('')}</dl>`;
 
 /** Ranked bars, each with its name, its figure and, when it has one, a `note` such as its share. */
 export function bars(rows) {
   const most = Math.max(...rows.map(r => r.fig.value ?? 0), 0);
-  return `<ol class="an-bars">${rows.map(({ label, fig, note }) => `<li><span class="an-name" title="${esc(label)}">${esc(label)}</span><span class="an-track">${fig.value > 0 ? `<i style="width:${at(fig.value / most * 100)}"></i>` : ''}</span><b>${show(fig)}</b><small>${esc(note)}</small></li>`).join('')}</ol>`;
+  return `<ol class="an-bars">`
+    + `${rows.map(({ label, fig, note }) => `<li><span class="an-name" title="${esc(label)}">${esc(label)}</span>`
+      + `<span class="an-track">${fig.value > 0 ? `<i style="width:${at(fig.value / most * 100)}"></i>` : ''}</span><b>${show(fig)}</b><small>${esc(note)}</small></li>`).join('')}</ol>`;
 }
 
 /** The same numbers as a table; `rows` hold HTML. */
-export const twin = (head, rows) => `<div class="tbl-wrap an-twin"><table class="tbl"><thead><tr>${head.map((h, i) => `<th scope="col"${i ? ' class="r"' : ''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => (i ? `<td class="r">${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+export const twin = (head, rows) => `<div class="tbl-wrap an-twin"><table class="tbl">`
+  + `<thead><tr>${head.map((h, i) => `<th scope="col"${i ? ' class="r"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>`
+  + `<tbody>${rows.map(r => `<tr>${r.map((c, i) => (i ? `<td class="r">${c}</td>` : `<th scope="row">${c}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 // ---------------------------------------------------------------- along an axis
 /** Round steps from `low` to `high`, with zero among them; `whole`: things that come in ones. */
@@ -82,7 +87,10 @@ export function line({ label, kind, data }) {
   const x = i => (i + 0.5) / data.length * 100;
   return plot({ label, kind, low: 0, high: Math.max(...data.map(d => d.fig.value ?? 0)) }, place => {
     const points = data.map((d, i) => (d.fig.value === null ? null : `${x(i).toFixed(2)} ${(100 - place(d.fig.value)).toFixed(2)}`)).filter(Boolean);
-    return `<svg class="an-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M${points.join('L')}" vector-effect="non-scaling-stroke"></path></svg>${data.map((d, i) => `<div class="an-col"${mark(i, d.tip, [[say(d.fig), '', 'an-t1']])}>${d.fig.value === null ? '' : `<i class="an-dot" style="bottom:${at(place(d.fig.value))}"></i>`}${d.label ? `<span class="an-x">${esc(d.label)}</span>` : ''}</div>`).join('')}`;
+    return `<svg class="an-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M${points.join('L')}" vector-effect="non-scaling-stroke"></path></svg>`
+      + `${data.map((d, i) => `<div class="an-col"${mark(i, d.tip, [[say(d.fig), '', 'an-t1']])}>`
+        + `${d.fig.value === null ? '' : `<i class="an-dot" style="bottom:${at(place(d.fig.value))}"></i>`}`
+        + `${d.label ? `<span class="an-x">${esc(d.label)}</span>` : ''}</div>`).join('')}`;
   });
 }
 
@@ -99,7 +107,9 @@ export function heat({ label, unit, names, rows }) {
 }
 
 /** What ran when: `spans` are `[{label, left, width, words, sub}]` in percent of the whole. */
-export const timeline = (spans, ends) => `<div class="an-time">${spans.map(s => `<div class="an-span${s.sub ? ' sub' : ''}"><span class="an-name" title="${esc(s.label)}">${esc(s.label)}</span><span class="an-track"><i style="left:${at(s.left)};width:${at(s.width)}"></i></span><small>${esc(s.words)}</small></div>`).join('')}
+export const timeline = (spans, ends) => `<div class="an-time">`
+  + `${spans.map(s => `<div class="an-span${s.sub ? ' sub' : ''}"><span class="an-name" title="${esc(s.label)}">${esc(s.label)}</span>`
+    + `<span class="an-track"><i style="left:${at(s.left)};width:${at(s.width)}"></i></span><small>${esc(s.words)}</small></div>`).join('')}
   <div class="an-ends"><span></span><span>${ends.map(e => `<em>${esc(e)}</em>`).join('')}</span><span></span></div></div>`;
 
 // ---------------------------------------------------------------- tooltips

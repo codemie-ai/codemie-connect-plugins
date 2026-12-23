@@ -28,8 +28,14 @@ function headHtml() {
   const others = (one?.assistants.length ?? 0) - 1;
   const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : !at.id ? 'Choose an assistant to start' : '';
   const menu = (ic, label, act) => ibtn(ic, label, act, { opens: 'menu' });
-  return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
-    <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}${menu('download', 'Export', 'export-chat')}` : ''}${ibtn('sliders', panel ? 'Hide the chat’s settings' : 'Chat settings', 'toggle-panel', { on: panel })}${one?.state === 'ready' ? more('More', 'head-menu') : ''}</div>`;
+  return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}`
+    + `${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}`
+    + `<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
+    <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}`
+      + `${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}`
+      + `${menu('download', 'Export', 'export-chat')}` : ''}`
+    + `${ibtn('sliders', panel ? 'Hide the chat’s settings' : 'Chat settings', 'toggle-panel', { on: panel })}`
+    + `${one?.state === 'ready' ? more('More', 'head-menu') : ''}</div>`;
 }
 /** The sign-in ended while something is here: it stays readable, and what was typed stays. */
 const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
@@ -102,11 +108,18 @@ on('chat-files', el => {
   const of = (x, who) => (Array.isArray(x?.files) ? x.files.map(f => [f, who]) : []);
   const all = one.turns.flatMap(t => [...of(t.user, 'You'), ...t.answers.flatMap(a => of(a, 'Assistant'))]);
   const files = [...new Map(all.map(x => [x[0].file, x])).values()];
-  openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">${files.map(([f, who]) => item(plain(f.name) || 'File', 'file', { ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`, data: { file: f.file, name: plain(f.name) || 'File', picture: f.picture ? 'true' : null } })).join('') || '<p class="pop-none">No files yet.</p>'}</div>${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
+  openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">`
+    + `${files.map(([f, who]) => item(plain(f.name) || 'File', 'file', {
+      ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`,
+      data: { file: f.file, name: plain(f.name) || 'File', picture: f.picture ? 'true' : null },
+    })).join('') || '<p class="pop-none">No files yet.</p>'}</div>`
+    + `${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
 });
 on('share-chat', () => once('share', async () => {
   const { url } = await call('chat.share', { chat: S.chat.one.id });
-  sheet('Link to this chat', `<p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p><label class="form"><span>Link</span><input class="field" type="text" readonly value="${esc(url)}"></label>`, { foot: btn('Done', 'close-sheet') + btn('Copy the link', 'copy-share', { cls: 'primary', ic: 'copy' }) });
+  sheet('Link to this chat', `<p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p>`
+    + `<label class="form"><span>Link</span><input class="field" type="text" readonly value="${esc(url)}"></label>`,
+    { foot: btn('Done', 'close-sheet') + btn('Copy the link', 'copy-share', { cls: 'primary', ic: 'copy' }) });
 }));
 on('copy-share', () => copy(document.querySelector('.plug-sheet input')?.value));
 on('export-chat', el => openMenu(el, `<div class="pop-title">Save this chat as</div>${exportItems('export-chat-as')}`, { label: 'Export', right: true, width: 200 }));
