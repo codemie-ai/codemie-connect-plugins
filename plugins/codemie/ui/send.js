@@ -4,11 +4,11 @@
 import { call, go, redraw, S, showing, toast } from './kit.js';
 import { MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
-import { blankAnswer, blankOne, isFirst, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
+import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
 import { noteChat, titleOf, watch } from './rail.js';
-import { attach, isShown, keep, noteRunning, pageOpen, readOne, setPolicy } from './talk.js';
+import { attach, chatName, isShown, keep, noteRunning, pageOpen, readOne, setPolicy } from './talk.js';
 import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, onScreen, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
@@ -122,7 +122,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   const args = {
     ...(one ? { chat: one.id } : {}), assistant: assistant.id, ...(text === null ? {} : { text, files: files.map(f => f.file) }), ...(again && !own ? { turn: again.index } : {}),
     ...(p.model && !words ? { model: p.model } : {}), ...(p.skills.length && !words ? { skills: p.skills.map(x => x.id) } : {}), ...(p.sources.length ? { sources: p.sources.map(x => x.id) } : {}),
-    ...(words ? {} : Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]]))), ...(p.ask && isFirst(one, assistant.id) ? { ask: true } : {}),
+    ...(words ? {} : Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]]))), ...(p.ask ? { ask: true } : {}),
   };
   const before = { turn: Math.floor(last?.index ?? -1), answers: last?.answers.length ?? 0 };
   d.sending = text ?? '';
@@ -138,7 +138,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
     if (isDeleted && !back) return;
     back?.();
     if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = fault;
-    if (isDeleted) startAnew(unit, assistant.id, one.assistants.find(a => a.id === assistant.id)?.policy); else if (one) dropEdit(one);
+    if (isDeleted) startAnew(unit, assistant.id, one.assistants.map(a => a.policy)); else if (one) dropEdit(one);
     if (!one) {
       // The chat hasn't begun, and it begins with its own assistant.
       if (d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
@@ -212,7 +212,7 @@ function moveTo(one, unit, assistant) {
   const { at } = s;
   const wasHere = isHere(unit);
   const { picks } = becomeChat(unit, one.id);
-  if (picks.ask) keepAsk(one, picks, assistant.id);
+  if (picks.ask) { picks.ask = assistant.id; keepAsk(one, picks, assistant.id); }
   if (!wasHere) return;
   s.at = { id: one.id, assistant: null };
   if (!pageOpen()) { s.born = { id: one.id, assistant: at.assistant }; return; }
@@ -224,12 +224,14 @@ function moveTo(one, unit, assistant) {
  *  goes on saying so. Connect takes a setting only from a page on screen: it waits for that (`keepRest`). */
 async function keepAsk(one, picks, assistant) {
   const s = S.chat;
+  const wasOn = onScreen();
   try {
     await setPolicy(one, picks, assistant, 'ask');
   } catch (fault) {
-    if (S.chat !== s) return;
-    // Nobody lacks a right: the page isn't on screen.
-    if (fault.code === 'permission' && !onScreen()) s.unkept.push([one, picks, assistant]); else tell(`This chat doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send goes on asking for it.`);
+    // Something else was chosen meanwhile, or the chat was deleted.
+    if (S.chat !== s || picks.ask !== assistant) return;
+    // Nobody lacks a right: the page wasn't on screen when it was asked, or when the answer came.
+    if (fault.code === 'permission' && !(wasOn && onScreen())) { s.unkept.push([one, picks, assistant]); redraw(); } else tell(`${chatName(one, 'This chat')} doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send ${isShown(one) ? '' : 'there '}goes on asking for it.`);
   }
 }
 export function keepRest() { for (const x of S.chat.unkept.splice(0)) keepAsk(...x); }

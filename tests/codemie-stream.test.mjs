@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { keepsToEnd } from '../plugins/codemie/ui/live.js';
 import { take, unheard } from '../plugins/codemie/ui/stream.js';
-import { news, open, send, step, thread, words } from './helpers/chat-page.mjs';
+import { last, news, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -285,6 +285,23 @@ test('an answer that is too long for Connect: shown as ended, with words, and th
   assert.deepEqual([fake.asked('chat.join').length, fake.asked('chat.get').length], [0, 1]);
   await send(fake, frame);
   assert.equal(fake.asked('chat.send').length, 1);
+});
+test('an answer that failed long ago is only called too long when Connect says so; else it has its reason, if there is one', async t => {
+  const TOO_LONG = /longer than Connect can show/;
+  for (const [error, says] of [[null, /The answer ended with an error\. Answer again/], [{ code: 'slow', message: 'The model gave no answer' }, /The answer ended with an error\. The model gave no answer\. Answer again/], [{ code: 'offline', message: '' }, /The answer ended with an error\. Check your network or VPN\..* Answer again/]]) {
+    const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns[0].answers = [answer('Half', { state: 'error', error })]; } });
+    assert.match(words(thread(frame)), says);
+    assert.doesNotMatch(words(thread(frame)), TOO_LONG);
+    assert.equal(frame.doc.querySelectorAll('.msg-acts a').length, 0);
+    await frame.click('answer-again');
+    assert.equal(fake.asked('chat.send').at(-1).turn, 0);
+    fake.end(await last(fake), 'error', { code: 'limit', message: 'It is too long' });
+    await settle();
+    assert.match(words(thread(frame)), TOO_LONG, 'as it ends');
+    await frame.show('chat', 'ch-2');
+    await frame.show('chat', 'ch-1');
+    assert.match(words(thread(frame)), TOO_LONG, 'and read again');
+  }
 });
 test('it proves too long when the page wants to join it: the chat is read once more, and says so', async t => {
   const { fake, frame } = await open(t, 'new', { before: f => {

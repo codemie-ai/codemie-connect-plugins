@@ -74,15 +74,17 @@ function question(one, turn, isLast) {
   return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${user.text ? `<div class="bubble">${esc(user.text)}</div>` : ''}
     <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
-/** Connect gave up on this answer: `chat.get` says so by a failure without a reason. CodeMie has it. */
-const isTooLong = answer => answer.state === 'error' && answer.error === undefined;
+/** Connect gave up on this answer. CodeMie has it. */
+const isTooLong = answer => answer.state === 'error' && answer.error?.code === 'limit';
 /** How an answer that isn't whole ended, in words. */
 function ending(answer, isLast) {
   if (isTooLong(answer)) return note('warn', 'alert', '<b>This answer is longer than Connect can show.</b> Read it in CodeMie.');
   if (answer.state === 'stopped') return '<p class="faint small">Stopped before it was done.</p>';
   if (answer.state === 'error') {
-    const fault = new Fault(answer.error?.code ?? 'server', answer.error?.message);
-    return note('warn', 'alert', `<b>The answer ended with an error.</b> ${esc(fault.detail || fault.text)}${isLast ? ` ${link('Answer again', 'answer-again')}` : ''}`);
+    const { detail, text } = answer.error ? new Fault(answer.error.code, answer.error.message) : { text: '' };
+    // A reason that CodeMie or the model gave may come without its full stop.
+    const why = (detail || text).trim().replace(/([^.!?…])$/, '$1.');
+    return note('warn', 'alert', `<b>The answer ended with an error.</b>${why ? ` ${esc(why)}` : ''}${isLast ? ` ${link('Answer again', 'answer-again')}` : ''}`);
   }
   return answer.state === 'done' && !answer.text && !answer.files.length ? '<p class="faint small">This answer has no text.</p>' : '';
 }

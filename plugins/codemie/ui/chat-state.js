@@ -47,9 +47,9 @@ export const fresh = () => ({
 // ---------------------------------------------------------------- one chat
 export const blankOne = (id, more = {}) => ({
   id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, assistants: [], turns: [], earlier: null,
-  totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, told: '', isNew: false, checking: null, reads: guard(), ...more,
+  totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, told: '', isNew: false, checking: null, reads: guard(), counts: guard(), ...more,
 });
-export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null });
+export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null, error: null });
 /** This answer runs or waits for the user. */
 export const isUnderWay = answer => ['running', 'waiting'].includes(answer?.state);
 /** The answer a stream writes: the last one of the last turn. */
@@ -59,9 +59,6 @@ export const isGoing = one => !!one && (!!one.stream || one.busy);
 export const itemOf = id => S.chat.rail.items.find(c => c.id === id) ?? null;
 
 // ---------------------------------------------------------------- who answers
-/** The assistant this chat began with; anyone in a chat that hasn't. “Ask before every tool” that the chat
- *  doesn't keep yet is for that one. */
-export const isFirst = (one, id) => (one?.assistants[0]?.id ?? id) === id;
 export const isGone = id => S.chat.who.get(id)?.fault?.code === 'not_found';
 /** The assistant of the chat on screen, `{id, name}`; null when none is chosen, undefined while
  *  that isn't known yet. */

@@ -25,7 +25,7 @@ let looking = null;
 /** A chat as the list has it, or as it was read: an older one isn't in the list. */
 const anyOf = id => itemOf(id) ?? S.chat.kept.get(id) ?? null;
 /** A chat's name; one CodeMie hasn't named yet has its first words. */
-export const titleOf = c => c?.name || c?.words || 'New chat';
+export const titleOf = c => c?.name || c?.words || itemOf(c?.id)?.words || 'New chat';
 
 /** The page came on screen, or a chat was opened. Ends once the list is here. */
 export async function freshen() {

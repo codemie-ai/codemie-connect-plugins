@@ -14,6 +14,8 @@ const bool = v => typeof v === 'boolean';
 const yes = v => v === true;
 const count = v => Number.isInteger(v) && v >= 0;
 const oneOf = (...list) => v => list.includes(v);
+/** What `policy` can be in the answers of `chat.get` and `assistants.get`; null: not found out in time. */
+export const isPolicy = oneOf('ask', 'smart', 'auto', null);
 const listOf = (is, most = Infinity) => v => Array.isArray(v) && v.length <= most && v.every(x => is(x));
 const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const maybe = is => Object.assign(v => v === undefined || v === null || is(v), { optional: true });
@@ -143,6 +145,14 @@ function shapeProblem(args, shape) {
     if (!is(args[key])) return `“${key}” can’t be ${JSON.stringify(args[key])}`;
   }
   return '';
+}
+
+/** What is wrong with an `Answer`'s `error`, or ''. It goes with the state `error`, when Connect knows the
+ *  reason; null says only that the answer failed. */
+export function errorProblem({ state, error }) {
+  if (error === null) return '';
+  if (!isObject(error) || !words(error.code) || !text(error.message)) return 'an answer’s “error” is null or {code, message}';
+  return state === 'error' ? '' : `an answer that is “${state}” has no “error”`;
 }
 
 /** What is wrong with calling `op` with `args`, or ''. */

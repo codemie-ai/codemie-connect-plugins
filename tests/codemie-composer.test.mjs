@@ -1,7 +1,7 @@
 // The message box: what is typed is never lost, what sends it and what doesn't, and files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { begin, boxOf as box, chips, choose, endAll, hint, last, listed, notice, open, sent, words } from './helpers/chat-page.mjs';
+import { begin, boxOf as box, chips, choose, endAll, hint, last, listed, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -373,6 +373,42 @@ test('the chat of a refused message was deleted: the new one asks no less than t
     assert.equal(sent(fake).at(-1).ask, ask, `${chat}, by itself ${own}`);
     await endAll(fake);
   }
+});
+test('the same, for an assistant that hasn’t answered in the chat yet, and in a chat that doesn’t keep “ask” yet', async t => {
+  const refused = async ({ fake, frame }, { chat, unsure }) => {
+    if (unsure) fake.data.assistants[1].unsure = true;
+    await frame.show('chat', 'ch-1');
+    await frame.show('chat', chat);
+    await frame.write('And the ledger? @');
+    await frame.click('pick-assistant', { id: chat === 'ch-2' ? 'as-ledger' : 'as-tides' });
+    const held = fake.hold('chat.send');
+    await frame.key('Enter');
+    await frame.click('chat-menu', { id: chat });
+    await frame.click('delete-chat');
+    fake.fail('chat.send', 'offline');
+    held.release();
+    await settle();
+    fake.heal('chat.send');
+    await frame.show('chat', `new/${chat === 'ch-2' ? 'as-ledger' : 'as-tides'}`);
+    assert.equal(box(frame).value.trim(), 'And the ledger?');
+    box(frame).focus();
+    await frame.key('Enter');
+    const { ask } = sent(fake).at(-1);
+    await endAll(fake);
+    return ask;
+  };
+  for (const [policy, own, ask] of [['ask', 'smart', true], ['smart', 'auto', true], ['smart', 'smart', undefined], ['ask', 'ask', undefined]]) {
+    const at = await open(t, 'ch-2', { before: f => { f.data.chats[1].policy = policy; f.data.assistants[0].policy = own; } });
+    assert.equal(await refused(at, { chat: 'ch-2' }), ask, `${policy}, by itself ${own}`);
+  }
+  assert.equal(await refused(await open(t, 'ch-2'), { chat: 'ch-2', unsure: true }), true, 'nobody knows what the chat asked');
+
+  const at = await open(t, 'new/as-ledger');
+  await choose(at.frame, { ask: true });
+  at.fake.fail('chat.policy', 'offline');
+  await send(at.fake, at.frame, 'First');
+  await endAll(at.fake);
+  assert.equal(await refused(at, { chat: 'ch-new-1' }), true, '“ask” that waited');
 });
 test('the refused message was for another assistant than the deleted chat’s: the new chat is with that one, as far as it takes the choices', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.assistants[1].type = 'bedrock_agentcore_runtime'; } });

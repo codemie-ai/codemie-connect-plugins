@@ -11,7 +11,9 @@ const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
 const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
 /** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
  *  is asked anew and its question, with the draft it stands in front of; `sending` the text that is on its way (null when
- *  none is). `picks` is what each message goes with; null means that the user chose nothing. `check`:
+ *  none is). `picks` is what each message goes with; null means that the user chose nothing. Its `ask` is
+ *  true in a new chat; in a chat that doesn't keep “Ask before every tool” yet, the id of the assistant it was
+ *  chosen for, and until then every message there says it, whoever answers. `check`:
  *  whether the assistant takes these choices is being found out (`running`), or couldn't be (`failed`).
  *  `into`: this unit has become part of that one. A message holds on to its unit, not to a key. */
 const blank = assistant => ({
@@ -56,6 +58,9 @@ function newUnit(id, at) {
 }
 export const draftOf = chat => unitOf(chat).draft;
 export const picksOf = chat => unitOf(chat).picks;
+/** “Ask before every tool”, as it is in a chat's choices `p`, was chosen for this assistant; it is anyone's when
+ *  that one isn't in the chat any more, since nobody could end it then. */
+export const isAskOf = (p, one, id) => p.ask === true || p.ask === id || (!!p.ask && !one.assistants.some(a => a.id === p.ask));
 /** Who answers the message in the box. */
 export const answerer = () => draftOf().to ?? main();
 /** The new chat this unit belongs to is the one on screen (or was, when the page was left). */
@@ -167,13 +172,20 @@ export function becomeChat(unit, chat) {
   comeBack(assistant);
   return nowOf(unit);
 }
+/** The more a policy asks, the later it stands here. */
+const STRICT = ['auto', 'smart', 'ask'];
 /** A message wasn't taken, and its chat was deleted meanwhile: it is one of a new chat with who should have
- *  answered it. `policy` is what the chat asked before a tool: a new one asks no less. */
-export function startAnew(unit, assistant, policy) {
+ *  answered it. `was` are the policies of who answered in that chat: a new one asks no less than any of them,
+ *  and before every tool when one of them (null) isn't known. */
+export function startAnew(unit, assistant, was) {
   const { draft: d, picks } = unit;
   if (d.edit) Object.assign(d, { text: joined(d.edit.before.text, d.text), files: [...d.edit.before.files, ...d.files], edit: null });
   d.to = null;
-  if (policy && policy !== 'auto' && policy !== S.chat.who.get(assistant)?.item?.policy) picks.ask = true;
+  const own = S.chat.who.get(assistant)?.item;
+  const most = was.includes(null) ? 'ask' : STRICT[Math.max(0, ...was.map(x => STRICT.indexOf(x)))];
+  // “Ask before changes” is how a chat begins: it holds back nobody whose author decided otherwise.
+  const isMore = most === 'ask' || (most === 'smart' && !own?.policyLocked);
+  picks.ask = !!picks.ask || (isMore && STRICT.indexOf(most) > STRICT.indexOf(own?.policy));
   unit.assistant = assistant;
   S.chat.aside.push(unit);
   comeBack(assistant);

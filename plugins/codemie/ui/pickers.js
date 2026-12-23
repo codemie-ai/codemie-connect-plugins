@@ -2,7 +2,7 @@
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
 import { atEnd, call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
-import { isFirst, isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
+import { isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
 import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
 
 const TYPING = 250;
@@ -54,12 +54,15 @@ export function unasked(who, chosen) {
   const model = isOutside(who) ? null : modelOf(who, chosen);
   return model?.waits === false ? model.name || model.id : '';
 }
-/** What to say when “Ask before every tool” is on for `who` and such a model answers; else ''. */
+/** What to say when “Ask before every tool” is on for `who` and such a model answers, or its author has fixed
+ *  something else; else ''. */
 export function unkept(who = answerer()) {
   const { one, who: known } = S.chat;
-  const { policy } = one?.assistants.find(a => a.id === who?.id) ?? known.get(who?.id)?.item ?? {};
-  const model = policy === 'ask' || (picksOf().ask && isFirst(one, who?.id)) ? unasked(who) : '';
-  return model && `“Ask before every tool” can’t be kept with ${esc(model)}: its tools run without asking.`;
+  const { policy, policyLocked, name } = one?.assistants.find(a => a.id === who?.id) ?? known.get(who?.id)?.item ?? {};
+  if (policy !== 'ask' && !picksOf().ask) return '';
+  const model = unasked(who);
+  const why = model ? 'its tools run without asking' : policyLocked && policy === 'smart' ? 'its author has fixed when it asks' : '';
+  return why && `“Ask before every tool” can’t be kept with ${esc(model || name || 'this assistant')}: ${why}.`;
 }
 /** Reads the lists that what is on screen needs, once each: after a failure only a menu asks again. */
 export function wantLists() {

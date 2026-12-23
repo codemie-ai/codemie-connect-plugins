@@ -2,10 +2,10 @@
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
 import { btn, closeMenu, data, esc, face, facts, ibtn, num, on, once, pick, redraw, S, usd } from './kit.js';
-import { isFirst, isOutside, learn, main, takesWords } from './chat-state.js';
-import { modelName, projectOf, tools, unasked, unkept } from './pickers.js';
+import { isOutside, learn, main, nameOf, takesWords } from './chat-state.js';
+import { modelName, models, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
-import { hereKey, picksOf } from './unsent.js';
+import { hereKey, isAskOf, picksOf } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
 const SETS = [['', 'Assistant’s own'], ['on', 'On'], ['off', 'Off']];
@@ -21,11 +21,15 @@ function policyHtml(a, isNew) {
   const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
   if (isOutside(a)) return `${who}<p>It runs outside CodeMie: its tools run without asking.</p>`;
   if (S.account.features?.approvals === false) return `${who}<p>Your company’s CodeMie can’t hold a tool back: they run without asking.</p>`;
-  const now = picksOf().ask && isFirst(S.chat.one, a.id) ? 'ask' : a.policy;
-  const but = unkept(a) && `<p>${unkept(a)}</p>`;
+  const p = picksOf();
+  const isOwn = isAskOf(p, S.chat.one, a.id);
+  const now = isOwn ? 'ask' : a.policy;
+  const first = p.ask && !isOwn && now !== 'ask' && S.chat.one.assistants.find(x => x.id === p.ask);
+  const but = [unkept(a), first && `Every message here asks before every tool until this chat keeps what you chose for ${esc(first.name || nameOf(first.id) || 'another assistant')}.`].filter(Boolean).map(x => `<p>${x}</p>`).join('');
   if (a.policyLocked) {
-    // Not the author's doing: what applies is what this model allows.
-    const free = a.policy === 'auto' && (unasked(a) || unasked(a, null));
+    // Not the author's doing: what applies is what its own model allows.
+    const free = a.policy === 'auto' && unasked(a, null);
+    if (a.policy === 'auto' && !free && !models()?.items) return `${who}${but || '<p>Its tools run without asking.</p>'}`;
     if (free) return `${who}${but || `<p>With ${esc(free)} its tools run without asking.</p>`}`;
     return `${who}<p>${esc(POLICIES.find(([id]) => id === a.policy)?.[1] ?? 'It asks as its author decided')}. The author has fixed this.</p>${but}`;
   }

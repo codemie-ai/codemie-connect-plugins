@@ -2,12 +2,12 @@
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
 import { call, Fault, go, guard, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
-import { asFault, blankAnswer, blankOne, hidesSteps, isFirst, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
+import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
-import { freshen, noteChat, refreshChats } from './rail.js';
-import { draftOf, dropEdit, letGo, tell } from './unsent.js';
+import { freshen, noteChat, refreshChats, titleOf } from './rail.js';
+import { draftOf, dropEdit, isAskOf, letGo, tell } from './unsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
@@ -257,21 +257,32 @@ export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () =
   mend(one);
   if (isShown(one)) joined(one.turns.slice(0, first ? one.turns.indexOf(first) : undefined));
 });
-/** The totals as they are after the last answer. */
+/** What the panel shows of a chat, as it is after an answer or another setting. */
 export async function readTotals(one) {
-  const { totals, name } = await call('chat.get', { chat: one.id });
+  const mine = one.counts.take();
+  const { totals, name, assistants } = await call('chat.get', { chat: one.id });
+  if (!mine()) return;
   Object.assign(one, { totals, name: name ?? one.name });
+  for (const a of one.assistants) { const { policy, policyLocked } = assistants.find(x => x.id === a.id) ?? a; Object.assign(a, { policy, policyLocked }); }
 }
-/** What one of the chat's assistants asks from now on; `p` are the chat's choices, whose “ask” is for the
- *  first of them. Asking less than now opens Connect's dialog: what it gives back is what applies. */
+/** A chat in a notice: another one may be on screen by then. */
+export const chatName = (one, here) => (isShown(one) ? here : `“${titleOf(one)}”`);
+/** What one of the chat's assistants asks from now on; `p` are the chat's choices, whose “ask” ends with the
+ *  setting of the one it was chosen for. Asking less than now opens Connect's dialog: what it gives back is
+ *  what applies. */
 export async function setPolicy(one, p, assistant, policy) {
   const got = await call('chat.policy', { chat: one.id, assistant, policy });
-  if (isFirst(one, assistant)) p.ask = false;
+  // What was read before this doesn't know it.
+  one.counts.drop();
+  if (isAskOf(p, one, assistant)) p.ask = false;
   const a = one.assistants.find(x => x.id === assistant);
   if (a) a.policy = got.policy;
-  if (policy === 'ask' && got.policy !== 'ask') tell(`“Ask before every tool” can’t be kept in this chat: tools of ${a?.name || nameOf(assistant) || 'this assistant'} run without asking.`);
+  const name = a?.name || nameOf(assistant) || 'this assistant';
+  if (policy === 'ask' && got.policy !== 'ask') tell(`“Ask before every tool” can’t be kept in ${chatName(one, 'this chat')}: ${got.policy === 'auto' ? `tools of ${name} run without asking` : `the author of ${name} has fixed when it asks`}.`);
   if (got.running) tell('This counts from the next message on. The answer under way goes on with the old rule.');
   redraw();
+  // Asking more is for everybody who answers in this chat.
+  if (one.assistants.length > 1) readTotals(one).then(redraw, () => {});
 }
 /** Reads what the service cut from a step. */
 export async function loadRest(one, { turn: index, answer: n, step, key }) {
