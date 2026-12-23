@@ -6,7 +6,8 @@ import {
 import { trouble } from './account.js';
 import { drawSteps, letGo, putAbove, shownOf, textOf } from './live.js';
 import { askHtml, stepsHtml, took } from './steps.js';
-import { answerAgain, answerCalls, isGoing, lastAnswer, loadEarlier, loadRest, main, nameOf, NEW, picksOf, rate, readOne, say, stop } from './talk.js';
+import { answerAgain, say } from './send.js';
+import { answerCalls, isGoing, lastAnswer, loadEarlier, loadRest, main, nameOf, NEW, picksOf, rate, readOne, stop } from './talk.js';
 
 const pad = n => String(n).padStart(2, '0');
 /** 14:20, or with its day when that isn't today. */

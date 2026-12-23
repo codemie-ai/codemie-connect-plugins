@@ -1,10 +1,10 @@
-// The chats behind the chat page: what is read of one, the answer that arrives in it, and what a
-// click asks for. No HTML here: thread.js, composer.js and rail.js draw what is kept in `S.chat`.
-import { busy, call, Fault, go, guard, once, redraw, S, showing, told } from './kit.js';
+// The chats behind the chat page: what is read of one, and the answer that arrives in it. What is
+// sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
+import { call, Fault, guard, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
-import { freshen, itemOf, noteChat, refreshChats, watch } from './rail.js';
+import { freshen, itemOf, noteChat, refreshChats } from './rail.js';
 
 export const NEW = 'new';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -83,8 +83,10 @@ export async function learn(id) {
 
 // ---------------------------------------------------------------- opening and leaving
 let isOpen = false;
+/** The chat page is on screen. */
+export const pageOpen = () => isOpen;
 const turn = guard();
-const isShown = one => isOpen && S.chat.one === one;
+export const isShown = one => isOpen && S.chat.one === one;
 
 /** The place a route names; none names the chat that was open last. */
 function placeOf(route) {
@@ -93,11 +95,11 @@ function placeOf(route) {
   if (first === NEW) return { key: NEW, id: null, assistant: second && ID.test(second) ? second : null };
   return { key: first, id: first, assistant: null };
 }
-const blankOne = (id, more = {}) => ({
+export const blankOne = (id, more = {}) => ({
   id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, assistants: [], turns: [], earlier: null,
   totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, isNew: false, reads: guard(), ...more,
 });
-function keep(one) {
+export function keep(one) {
   const { kept } = S.chat;
   kept.delete(one.id);
   kept.set(one.id, one);
@@ -174,14 +176,14 @@ function merge(one, got) {
 }
 
 // ---------------------------------------------------------------- the answer under way
-const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null });
+export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null });
 /** The answer a stream writes: the last one of the last turn. */
 export const lastAnswer = one => one?.turns.at(-1)?.answers.at(-1) ?? null;
 /** An answer of this chat runs or waits for the user. */
 export const isGoing = one => !!one && (!!one.stream || one.busy);
 
 /** Follows the chat's answer, if there is one and the chat is on screen. */
-function attach(one) {
+export function attach(one) {
   if (!isShown(one)) return;
   if (one.stream) {
     const last = one.turns.at(-1);
@@ -269,139 +271,6 @@ export const answerCalls = (one, op) => once(`calls:${one.id}`, async () => {
   attach(one);
 });
 
-// ---------------------------------------------------------------- sending
-/** What keeps a message from being sent now, as a word; '' when it can go. */
-export function whyNot(key = S.chat.at.key) {
-  const d = draftOf(key);
-  const { one } = S.chat;
-  if (S.account.state !== 'in') return 'account';
-  if (busy(`send:${key}`)) return 'sending';
-  if (isGoing(one)) return lastAnswer(one)?.state === 'waiting' ? 'waiting' : 'answering';
-  if (one && one.state !== 'ready') return 'loading';
-  if (!(d.to ?? main())) return 'assistant';
-  if (d.files.some(f => f.state === 'up')) return 'files';
-  if (d.files.some(f => f.state === 'bad')) return 'bad';
-  if (!d.text.trim()) return d.files.length ? 'words' : 'empty';
-  return '';
-}
-/** Sends what is in the message box. It stays there until CodeMie has taken it. */
-export async function sendDraft() {
-  const { key } = S.chat.at;
-  const d = draftOf(key);
-  const why = whyNot(key);
-  if (why) {
-    d.held = why !== 'empty';
-    redraw();
-    return;
-  }
-  const { text } = d;
-  const files = [...d.files];
-  Object.assign(d, { trouble: null, held: false });
-  await deliver({
-    key, assistant: d.to ?? main(), text: text.trim(), files, turn: d.edit?.turn ?? null,
-    taken() {
-      // What was typed or added while it was on its way is the next message.
-      if (d.text === text) d.text = ''; else if (d.text.startsWith(text)) d.text = d.text.slice(text.length).trimStart();
-      d.files = d.files.filter(f => !files.includes(f));
-      d.to = null;
-      if (d.edit) {
-        const { before } = d.edit;
-        d.edit = null;
-        if (!d.text && !d.files.length) Object.assign(d, before);
-      }
-    },
-    refused: fault => { d.trouble = fault; },
-  });
-}
-/** Sends `text` without the message box: a starter. Not taken, it goes into the box. */
-export function say(text) {
-  const { key } = S.chat.at;
-  const assistant = main();
-  const d = draftOf(key);
-  const intoBox = () => { if (!d.text.includes(text)) d.text = d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text; };
-  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || busy(`send:${key}`)) { intoBox(); redraw(); return undefined; }
-  d.trouble = null;
-  return deliver({ key, assistant, text, files: [], turn: null, taken() {}, refused(fault) { intoBox(); d.trouble = fault; } });
-}
-/** Asks the last turn again, as it is: the answer becomes another variant of it. */
-export function answerAgain(one) {
-  const last = one.turns.at(-1);
-  if (!last || isGoing(one)) return undefined;
-  const id = last.answers.at(-1)?.assistant ?? main()?.id;
-  if (!id) return undefined;
-  return deliver({ key: one.id, assistant: { id, name: nameOf(id) }, text: null, files: null, turn: last.index, taken() {}, refused: told });
-}
-
-function deliver({ key, assistant, text, files, turn: again, taken, refused }) {
-  const s = S.chat;
-  const { at } = s;
-  const { one } = s;
-  return once(`send:${key}`, async () => {
-    const p = picksOf(key);
-    const args = {
-      ...(one ? { chat: one.id } : {}), assistant: assistant.id, ...(text === null ? {} : { text, files: files.map(f => f.file) }), ...(again === null ? {} : { turn: again }),
-      ...(p.model ? { model: p.model } : {}), ...(p.skills.length ? { skills: p.skills.map(x => x.id) } : {}), ...(p.sources.length ? { sources: p.sources.map(x => x.id) } : {}),
-      ...Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]])), ...(p.ask ? { ask: true } : {}),
-    };
-    let got;
-    try {
-      got = await call('chat.send', args);
-    } catch (fault) {
-      if (S.chat !== s) return;
-      // The dialog was answered with No, or the page says already that the sign-in ended.
-      if (!['cancelled', 'signed_out', 'expired'].includes(fault.code)) refused(fault);
-      redraw();
-      // An answer may be under way that began somewhere else.
-      if (one && fault.code === 'busy') readOne(one);
-      return;
-    }
-    // Another account signed in meanwhile: this chat isn't its own.
-    if (S.chat !== s) return;
-    taken();
-    accepted({ one, at, key, assistant, text, files, again, ...got });
-  });
-}
-/** CodeMie has the message: it and the answer to come join the thread. */
-function accepted({ one: was, at, key, assistant, text, files, again, chat, stream }) {
-  const s = S.chat;
-  const one = was ?? blankOne(chat, { state: 'ready', project: s.who.get(assistant.id)?.item?.project ?? null, assistants: [startOf(assistant)], isNew: true });
-  const user = text === null ? null : { text, files: files.map(({ file, name, type, picture }) => ({ file, name, type, picture })), date: new Date().toISOString() };
-  const last = again === null ? null : one.turns.find(t => t.index === again);
-  if (last) Object.assign(last, user ? { user } : {}); else one.turns.push({ index: (one.turns.at(-1)?.index ?? -1) + 1, user, answers: [] });
-  (last ?? one.turns.at(-1)).answers.push(blankAnswer(assistant.id));
-  one.reads.drop();
-  Object.assign(one, { stream, live: null, busy: false, losses: 0, trouble: null });
-  s.variants.delete(`${one.id}:${(last ?? one.turns.at(-1)).index}`);
-  s.running.set(one.id, { stream, state: 'running' });
-  keep(one);
-  if (!was) moveTo(one, at, key);
-  noteChat(one, { now: true });
-  if (isShown(one)) { toEnd(); attach(one); } else watch();
-  redraw();
-}
-const startOf = ({ id, name }) => {
-  const full = S.chat.who.get(id)?.item;
-  return { id, name: name || full?.name || null, hidesSteps: !!full?.hidesSteps, starters: full?.starters ?? [], policy: full?.policy ?? null, policyLocked: !!full?.policyLocked };
-};
-/** The new chat has its id: what belongs to it moves there, and so does the page if the user is
- *  still where the message was written. */
-function moveTo(one, at, key) {
-  const s = S.chat;
-  s.picks.set(one.id, s.picks.get(key));
-  s.picks.delete(key);
-  // `ask` was for the messages before the chat could keep a setting of its own.
-  const { ask } = picksOf(one.id);
-  if (ask) call('chat.policy', { chat: one.id, assistant: one.assistants[0].id, policy: 'ask' }).then(({ policy }) => { one.assistants[0].policy = policy; picksOf(one.id).ask = false; redraw(); }, () => {});
-  if (s.at !== at) return;
-  s.drafts.set(one.id, draftOf(key));
-  s.drafts.delete(key);
-  if (!isOpen) return;
-  s.at = { key: one.id, id: one.id, assistant: null };
-  s.one = one;
-  showing(one.id);
-  go(`chat/${one.id}`, { replace: true });
-}
-
 // ---------------------------------------------------------------- what else a thread does
 /** Reads the turns before the first one here; they join the thread once, and `joined` hears which. */
 export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () => {
@@ -446,22 +315,6 @@ export async function rate(one, index, n, mark, comment) {
     redraw();
     throw fault;
   }
-}
-/** Takes the last question back into the message box, to change it and send it again. */
-export function editLast(one) {
-  const last = one?.turns.at(-1);
-  if (!last || isGoing(one)) return;
-  const d = draftOf(one.id);
-  const { text, files, to } = d.edit?.before ?? d;
-  Object.assign(d, {
-    edit: { turn: last.index, before: { text, files, to } }, trouble: null, held: false, to: null,
-    text: last.user.text, files: last.user.files.map(f => ({ ...f, key: f.file, state: 'ready' })),
-  });
-}
-/** What was in the box before comes back. */
-export function endEdit() {
-  const d = draftOf();
-  if (d.edit) Object.assign(d, d.edit.before, { edit: null, trouble: null, held: false });
 }
 /** Its messages are gone in CodeMie. */
 export function emptied(one) {

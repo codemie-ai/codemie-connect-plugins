@@ -4,7 +4,8 @@ import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, r
 import { chipHtml, drop, noFiles, paste, picking, put } from './attach.js';
 import { stay } from './live.js';
 import { boxIs, modelName, openPicker, projectOf } from './pickers.js';
-import { draftOf, editLast, endEdit, isGoing, lastAnswer, main, nameOf, NEW, picksOf, say, sendDraft, stop, whyNot } from './talk.js';
+import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
+import { draftOf, isGoing, lastAnswer, main, nameOf, NEW, picksOf } from './talk.js';
 
 const box = () => document.querySelector('.cmx .composer textarea');
 const TALLEST = 220;

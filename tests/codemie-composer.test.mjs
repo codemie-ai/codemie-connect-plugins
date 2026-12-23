@@ -2,18 +2,9 @@
 // behind @ and /, and what a message goes with.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fakeCodemie } from './helpers/fake-codemie.mjs';
-import { openFrame, settle } from './helpers/fake-frame.mjs';
+import { boxOf as box, open, words } from './helpers/chat-page.mjs';
+import { settle } from './helpers/fake-frame.mjs';
 
-const words = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-async function open(t, route = 'ch-1', opts = {}) {
-  const fake = fakeCodemie(t, opts);
-  opts.before?.(fake);
-  const frame = await openFrame(t, { codemie: fake, commands: opts.commands, settings: opts.settings });
-  await frame.show('chat', route);
-  return { fake, frame };
-}
-const box = frame => frame.doc.querySelector('.composer textarea');
 const chips = frame => frame.doc.querySelectorAll('.composer .files .file').map(f => [f.className.split(' ').at(-1), f.textContent]);
 const hint = frame => frame.doc.querySelector('.hint').textContent;
 const sent = fake => fake.asked('chat.send');
