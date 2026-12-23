@@ -156,6 +156,7 @@ function unsentRow({ assistant, words }) {
   return `<div class="rail-item"><button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${esc(assistant)}"` : ''} title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">${assistant ? face(name, { size: 's', key: assistant }) : mark('chat', 's')}<span class="cut grow">${esc(words)}</span></button></div>`;
 }
 const part = (title, html, action = '') => `<section><h2>${title}${action}</h2>${html}</section>`;
+const unsentPart = () => { const waiting = unsent(); return waiting.length ? part('Not sent', waiting.map(unsentRow).join('')) : ''; };
 function rows() {
   const { rail } = S.chat;
   const { items, folders, q, hits, state, fault } = rail;
@@ -170,7 +171,6 @@ function rows() {
   if (!items.length && state === 'error') return `<p class="rail-note">${esc(fault.title)}. ${link('Try again', 'chats-again')}</p>`;
   if (!items.length && state !== 'ready') return '<p class="rail-note" role="status">Loading your chats…</p>';
   const pinned = items.filter(c => c.pinned);
-  const waiting = unsent();
   const names = [...new Set([...folders, ...items.map(c => c.folder).filter(Boolean)])];
   const loose = items.filter(c => !c.pinned && !c.folder);
   const folder = name => {
@@ -179,16 +179,34 @@ function rows() {
     return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}">${icon('folder')}<span class="cut grow">${esc(name)}</span>${icon('chevron-right', 'chev')}</button></div>
       ${open ? inside.map(c => row(c, true)).join('') || `<p class="rail-note in">${rail.more ? 'None of the newest chats is in here.' : 'No chat is in here yet.'}</p>` : ''}`;
   };
-  return `${waiting.length ? part('Not sent', waiting.map(unsentRow).join('')) : ''}${pinned.length ? part('Pinned', pinned.map(c => row(c)).join('')) : ''}
+  return `${pinned.length ? part('Pinned', pinned.map(c => row(c)).join('')) : ''}
     ${part('Folders', names.map(folder).join('') || '<p class="rail-note">None yet.</p>', ibtn('plus', 'New folder', 'new-folder', { cls: 'sm' }))}
     ${byDay(loose).map(([label, list]) => part(label, list.map(c => row(c)).join(''))).join('')}
     ${items.length ? '' : '<p class="rail-note">Your chats will be listed here.</p>'}
     ${state === 'error' ? `<p class="rail-note">${esc(fault.title)}. ${link('Try again', 'chats-again')}</p>` : ''}
     ${rail.more ? `<div class="rail-more">${btn(state === 'more' ? 'Loading…' : 'Show more', 'chats-more', { cls: 'sm ghost', disabled: state === 'more' })}</div>` : ''}`;
 }
-export const railHtml = () => `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div><nav class="rail-list" aria-label="Chats">${rows()}</nav>`;
+/** The row that has the keyboard, as it was before a draw: `{el, act, id, name}`. */
+let held = null;
+const rowOf = el => (el?.closest?.('.cmx .rail-list') ? { el, act: el.dataset.act, id: el.dataset.id, name: el.dataset.name } : null);
+export function railHtml() {
+  held = rowOf(document.activeElement);
+  return `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div><nav class="rail-list" aria-label="Chats"><div class="slot">${unsentPart()}</div>${rows()}</nav>`;
+}
+/** After a draw. Connect draws by position: a row that comes or goes above the one with the keyboard would
+ *  leave that on another chat, which Return would open. It stays with its row; when that is gone, it goes
+ *  to the search. */
+export function holdRow() {
+  const was = held;
+  held = null;
+  // Not when the user, or the page, took it elsewhere.
+  if (!was || document.activeElement !== (was.el.isConnected ? was.el : document.body)) return;
+  const isIt = el => el.dataset.act === was.act && el.dataset.id === was.id && el.dataset.name === was.name;
+  if (was.el.isConnected && isIt(was.el)) return;
+  ([...document.querySelectorAll('.cmx .rail-list [data-act]')].find(isIt) ?? document.querySelector('.cmx .rail input'))?.focus({ preventScroll: true });
+}
 /** Draws the list alone. */
-const paintRail = () => paint('.cmx .rail', railHtml());
+function paintRail() { paint('.cmx .rail', railHtml()); holdRow(); }
 
 // ---------------------------------------------------------------- what a click does
 on('new-chat', () => { S.chat.narrow = false; letGo(); go(`chat/${NEW}`); });

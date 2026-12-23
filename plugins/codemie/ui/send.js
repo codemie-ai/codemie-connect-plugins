@@ -4,12 +4,12 @@
 import { call, go, redraw, S, showing, toast } from './kit.js';
 import { MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
-import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
+import { blankAnswer, blankOne, isFirst, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
 import { noteChat, titleOf, watch } from './rail.js';
 import { attach, isShown, keep, noteRunning, pageOpen, readOne, setPolicy } from './talk.js';
-import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, fit, isHere, joined, tell, unitOf } from './unsent.js';
+import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, onScreen, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
@@ -95,15 +95,18 @@ export async function answerAgain(one) {
 }
 
 /** Why a message wasn't sent, for who doesn't see it at its box. */
-function tellRefused({ one, unit, assistant, fault, hasBox }) {
-  const isSeen = pageOpen() && (one ? S.chat.at.id === one.id : isHere(unit));
+function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted }) {
+  const isSeen = !isDeleted && pageOpen() && (one ? S.chat.at.id === one.id : isHere(unit));
   // The dialog was answered with No, or the page says already that the sign-in ended.
   const isSaid = ['cancelled', 'signed_out', 'expired'].includes(fault.code);
-  if (isSeen || (one && isSaid)) { if (!hasBox && !isSaid) toast(fault.message); return; }
-  const why = fault.code === 'cancelled' ? '' : ` ${fault.title}.`;
+  if (isSeen || (one && isSaid && !isDeleted)) { if (!hasBox && !isSaid) toast(fault.message); return; }
+  const why = fault.code === 'cancelled' || (isDeleted && fault.code === 'not_found') ? '' : ` ${fault.title}.`;
   if (!hasBox) { tell(`“${titleOf(one)}” didn’t get another answer.${why}`); return; }
   const name = assistant.name || nameOf(assistant.id) || 'the assistant';
-  const where = one ? 'It is still in the message box of its chat.' : isHere(unit) ? `It is still in the message box of the new chat with ${name}.` : `It is back in the new chat with ${name}, under “Not sent” in your chats.`;
+  const here = isHere(unit);
+  const inNew = here ? `the message box of the new chat with ${name}` : `the new chat with ${name}, under “Not sent” in your chats`;
+  const where = isDeleted ? `Its chat was deleted, so now it is in ${inNew}.`
+    : one ? 'It is still in the message box of its chat.' : `It is ${here ? 'still' : 'back'} in ${inNew}.`;
   tell(`Your message to ${name} wasn’t sent.${why} ${where}`);
 }
 /** `again`: the turn that is asked anew; `text` null: with the question it has. `back` puts a message
@@ -119,7 +122,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   const args = {
     ...(one ? { chat: one.id } : {}), assistant: assistant.id, ...(text === null ? {} : { text, files: files.map(f => f.file) }), ...(again && !own ? { turn: again.index } : {}),
     ...(p.model && !words ? { model: p.model } : {}), ...(p.skills.length && !words ? { skills: p.skills.map(x => x.id) } : {}), ...(p.sources.length ? { sources: p.sources.map(x => x.id) } : {}),
-    ...(words ? {} : Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]]))), ...(p.ask ? { ask: true } : {}),
+    ...(words ? {} : Object.fromEntries(['web', 'code', 'images'].filter(k => p[k] !== null).map(k => [k, p[k]]))), ...(p.ask && isFirst(one, assistant.id) ? { ask: true } : {}),
   };
   const before = { turn: Math.floor(last?.index ?? -1), answers: last?.answers.length ?? 0 };
   d.sending = text ?? '';
@@ -129,20 +132,24 @@ async function deliver({ assistant, text, files, again, taken, back }) {
     got = await call('chat.send', args);
   } catch (fault) {
     if (S.chat !== s) return;
+    const isDeleted = !!one && s.units.get(one.id) !== unit;
     d.sending = null;
+    // Nothing was in a box, and the chat that should have had the answer is gone.
+    if (isDeleted && !back) return;
     back?.();
-    if (back && !['cancelled', 'signed_out', 'expired'].includes(fault.code)) d.trouble = fault;
+    if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = fault;
+    if (isDeleted) startAnew(unit, assistant.id, one.assistants.find(a => a.id === assistant.id)?.policy); else if (one) dropEdit(one);
     if (!one) {
       // The chat hasn't begun, and it begins with its own assistant.
       if (d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
       comeBack(unit.assistant);
     }
-    tellRefused({ one, unit, assistant, fault, hasBox: !!back });
+    tellRefused({ one, unit, assistant, fault, hasBox: !!back, isDeleted });
     // At once: what is typed before the next redraw would take the place of what came back.
     showDraft();
     redraw();
     // An answer may be under way that began somewhere else; or what was asked again isn't there.
-    if (one && ['busy', 'not_found'].includes(fault.code)) readOne(one);
+    if (one && !isDeleted && ['busy', 'not_found'].includes(fault.code)) readOne(one);
     return;
   }
   // Another account signed in meanwhile: this chat isn't its own.
@@ -205,9 +212,7 @@ function moveTo(one, unit, assistant) {
   const { at } = s;
   const wasHere = isHere(unit);
   const { picks } = becomeChat(unit, one.id);
-  // `ask` was for the messages before the chat could keep a setting of its own. Until it does, each
-  // message goes on saying so.
-  if (picks.ask) setPolicy(one, picks, assistant.id, 'ask').catch(fault => { if (S.chat === s) tell(`This chat doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send goes on asking for it.`); });
+  if (picks.ask) keepAsk(one, picks, assistant.id);
   if (!wasHere) return;
   s.at = { id: one.id, assistant: null };
   if (!pageOpen()) { s.born = { id: one.id, assistant: at.assistant }; return; }
@@ -215,6 +220,19 @@ function moveTo(one, unit, assistant) {
   showing(one.id);
   go(`chat/${one.id}`, { replace: true });
 }
+/** `ask` was for the messages before the chat could keep a setting of its own. Until it does, each message
+ *  goes on saying so. Connect takes a setting only from a page on screen: it waits for that (`keepRest`). */
+async function keepAsk(one, picks, assistant) {
+  const s = S.chat;
+  try {
+    await setPolicy(one, picks, assistant, 'ask');
+  } catch (fault) {
+    if (S.chat !== s) return;
+    // Nobody lacks a right: the page isn't on screen.
+    if (fault.code === 'permission' && !onScreen()) s.unkept.push([one, picks, assistant]); else tell(`This chat doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send goes on asking for it.`);
+  }
+}
+export function keepRest() { for (const x of S.chat.unkept.splice(0)) keepAsk(...x); }
 
 // ---------------------------------------------------------------- changing the last message
 /** Takes the last question back into the message box, to change it and send it again. False when there
@@ -230,7 +248,7 @@ export function editLast(one) {
   // Who answered it answers it again.
   const id = last.answers.at(-1)?.assistant;
   const to = id && id !== main()?.id ? { id, name: nameOf(id) } : null;
-  Object.assign(d, { edit: { turn: last.was ?? last.index, before, text, files }, trouble: null, held: false, to, text, files });
+  Object.assign(d, { edit: { turn: last.was ?? last.index, user: last.user, before, text, files }, trouble: null, held: false, to, text, files });
   if (to) learn(to.id);
   return true;
 }

@@ -1,6 +1,7 @@
 // What `ctx.codemie.call` takes, op by op, as the service checks it: names, types, which may be
 // left out, and who may call (`host`: the host half too, `screen`: only while the page is on
-// screen, `dialog`: Connect asks the user first). `argProblem` says what Connect would refuse.
+// screen, `dialog`: Connect asks the user first, `asks`: it does at times). `argProblem` says what
+// Connect would refuse.
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const FILE = /^[A-Za-z0-9+=._~-][A-Za-z0-9+/=._~-]{0,4095}$/;
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -91,15 +92,15 @@ export const OPS = {
       skills: maybe(listOf(isId, 10)), sources: maybe(listOf(isId)), web: maybe(bool), code: maybe(bool),
       images: maybe(bool), ask: maybe(yes), turn: maybe(count),
     },
-    screen: true,
+    screen: true, asks: true,
   },
   'chat.next': { args: { stream: words, after: count, epoch: count, length: count } },
   'chat.join': { args: { chat: isId } },
   'chat.running': { args: none, host: true },
   'chat.stop': { args: { chat: isId } },
   'chat.review': { args: { chat: isId }, screen: true, dialog: true },
-  'chat.deny': { args: { chat: isId }, screen: true },
-  'chat.policy': { args: { chat: isId, assistant: isId, policy: oneOf('ask', 'smart', 'auto') }, screen: true },
+  'chat.deny': { args: { chat: isId }, screen: true, asks: true },
+  'chat.policy': { args: { chat: isId, assistant: isId, policy: oneOf('ask', 'smart', 'auto') }, screen: true, asks: true },
   'chat.rename': { args: { chat: isId, name: words }, screen: true },
   'chat.pin': { args: { chat: isId, on: bool }, screen: true },
   'chat.move': { args: { chat: isId, folder: text }, screen: true },

@@ -13,6 +13,8 @@
 //   fake.tick(stream); fake.drop(stream);           // 25 s went by without news; Connect let it go
 //   fake.forgets = true;                    // CodeMie stores no answer that was stopped or failed;
 //                                           // 'turn': nor its question, when that has no other
+//   fake.data.models[1].waits = false;      // its tools can't be made to wait: Connect asks before a message
+//   fake.data.chats[0].tooLong = true;      // its running answer is more than Connect can follow
 //   fake.dropped.set('h-1', 'plan.pdf'); fake.refused.set('plan.pdf', 'It is too large.');
 import assert from 'node:assert/strict';
 import { argProblem, OPS } from './codemie-contract.mjs';
@@ -20,6 +22,10 @@ import { argProblem, OPS } from './codemie-contract.mjs';
 export const ORIGIN = 'https://codemie.example.com';
 const PER_PAGE = 24;
 const TURNS = 30;
+/** So many answers at once. */
+const STREAMS = 6;
+const TOO_LONG = 'This answer is longer than Connect can show. Read it in CodeMie';
+const STRICT = ['auto', 'smart', 'ask'];
 /** What the host half hears instead of the frame's codes. */
 const HOST_CODES = {
   permission: 'permission', not_found: 'not_found', limit: 'limit', signed_out: 'permission', expired: 'permission',
@@ -92,9 +98,9 @@ function seed(role, state, features) {
     skills: [skill('sk-digest', { name: 'meeting-digest' }), skill('sk-knots', { name: 'knot-guide', files: [], assistants: [], kits: [], mcp: [] })],
     marketSkills: [skill('sk-lamps', { name: 'lamp-check', project: 'lantern', visibility: 'public', by: 'Dana Ruiz' })],
     categories: [{ id: 'cat-eng', name: 'Engineering' }, { id: 'cat-write', name: 'Writing' }],
-    models: [{ id: 'plain', name: 'Plain model', default: true, images: true }, { id: 'deep', name: 'Deep model', default: false, images: false }],
+    models: [{ id: 'plain', name: 'Plain model', default: true, images: true, waits: true }, { id: 'deep', name: 'Deep model', default: false, images: false, waits: true }],
     /** The ones that make pictures. */
-    imageModels: [{ id: 'brush', name: 'Brush', default: true, images: false }],
+    imageModels: [{ id: 'brush', name: 'Brush', default: true, images: false, waits: true }],
     sources: [{ id: 'src-handbook', name: 'Harbor handbook', kind: 'Wiki' }],
     installed: [installed('in-1')],
     folders: ['Planning'],
@@ -141,13 +147,15 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       fake.problems.push(`${op}: ${wrong}`);
       throw failure('bad', wrong);
     }
+    // Whether the page is on screen counts when it asks.
+    const isSeen = fake.screen;
     const gate = held.get(op)?.shift();
     if (gate) await gate; else await null;
+    if (OPS[op].screen && !isSeen) throw failure('permission');
     if (failing.has(op)) throw failure(...failing.get(op));
-    if (OPS[op].screen && !fake.screen) throw failure('permission');
     const local = ['account.get', 'account.signIn', 'account.signOut', 'chat.running'].includes(op) || /^skills\.(installed|remove|reveal)$/.test(op);
     if (!local && fake.data.account.state !== 'in') throw failure(fake.data.account.state === 'out' ? 'signed_out' : 'expired');
-    if (OPS[op].dialog && !fake.answer) throw failure('cancelled');
+    if ((OPS[op].dialog || needsYes[op]?.(args)) && !fake.answer) throw failure('cancelled');
     return copy(await answers[op](args));
   };
   /** The host half's `ctx.codemie.call`: its four ops, its six codes. */
@@ -175,9 +183,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   fake.drop = id => { const s = streamOf(id); live.delete(id); fake.stir(s); };
   /** How many `chat.next` of a stream wait right now. */
   fake.waiting = id => live.get(id)?.waiting.length ?? 0;
-  function open(chat, at, who = chat.assistant.id) {
+  /** `sent`: the policy its message went with; null when Connect didn't send it. */
+  function open(chat, at, who = chat.assistant.id, sent = null) {
+    if ([...live.values()].filter(s => s.state === 'running').length >= STREAMS) throw failure('limit', 'CodeMie is already answering in six chats. Wait for one of them, or stop it');
     const id = `st-${++made}`;
-    live.set(id, { chat: chat.id, turn: at, assistant: who, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
+    live.set(id, { chat: chat.id, turn: at, assistant: who, sent, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
     return id;
   }
   /** More of the answer's text. */
@@ -239,12 +249,26 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const assistants = () => [...data.assistants, ...data.market];
   const skills = () => [...data.skills, ...data.marketSkills];
   const runningIn = chat => [...live].find(([, s]) => s.chat === chat && going(s))?.[0] ?? null;
+  const policyOf = (c, who) => (who.id === c.assistant.id ? c.policy : c.policies?.[who.id] ?? who.policy);
   const chatItem = c => pick(c, ['id', 'name', 'folder', 'pinned', 'updated', 'assistant']);
   const uploaded = names => {
     const files = names.filter(name => !fake.refused.has(name)).map(name => ({ file: `ZmlsZS${++made}`, name, type: /\.png$/.test(name) ? 'image/png' : 'text/plain', picture: /\.png$/.test(name) }));
     data.files.push(...files);
     return { files: files.map(f => ({ ...f, size: 12 })), failed: names.filter(name => fake.refused.has(name)).map(name => ({ name, message: fake.refused.get(name) })) };
   };
+
+  /** Whether nothing holds this assistant's tools back, with the model that would run them. */
+  const runsFree = (who, model) => who.type !== 'codemie' || data.account.features.approvals === false
+    || data.models.find(m => m.id === (model ?? who.model) || m.name === (model ?? who.model))?.waits === false;
+  /** What really applies to an assistant that a message is sent to with `policy`. */
+  const applied = (who, policy, model) => (runsFree(who, model) ? { policy: 'auto', policyLocked: true } : { policy: who.policyLocked ? who.policy : policy, policyLocked: who.policyLocked });
+  /** When Connect asks before it does what it is told. */
+  const needsYes = {
+    'chat.send': ({ chat, assistant: who, model }) => runsFree(found(assistants(), who), model ?? data.chats.find(c => c.id === chat)?.model),
+    'chat.deny': ({ chat }) => { const c = chatOf(chat); return runsFree(found(assistants(), c.assistant.id), c.model); },
+    'chat.policy': ({ chat, policy }) => STRICT.indexOf(policy) < STRICT.indexOf(chatOf(chat).policy),
+  };
+  assert.deepEqual(Object.keys(needsYes).sort(), Object.keys(OPS).filter(op => OPS[op].asks).sort(), 'the fake knows when Connect asks');
 
   const answers = {
     'account.get': () => data.account,
@@ -254,7 +278,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
 
     'assistants.list': args => list(data.assistants, data.market, CARD, args),
     'assistants.categories': () => data.categories,
-    'assistants.get': ({ id }) => found(assistants(), id),
+    'assistants.get': ({ id }) => { const who = found(assistants(), id); return { ...who, ...applied(who, who.policy) }; },
     'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
     'models.list': ({ makes }) => (makes ? data.imageModels : data.models),
     'sources.list': () => data.sources,
@@ -270,16 +294,17 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const running = runningIn(chat);
       const who = found(assistants(), c.assistant.id);
       const turns = copy(c.turns.slice(start, end));
+      if (c.tooLong && turns.length) turns.at(-1).answers.push(answer(c.tooLong === true ? '' : c.tooLong, { state: 'error', assistant: who.id, seconds: null, cost: null }));
       if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: live.get(running).assistant }));
       return {
         ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor',
         assistants: [who, ...assistants().filter(a => a !== who && c.turns.some(x => x.answers?.some(y => y.assistant === a.id)))]
-          .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters', 'policyLocked']), policy: a.policyLocked || a !== who ? a.policy : c.policy })),
-        turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy,
+          .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters']), ...applied(a, policyOf(c, a), c.model) })),
+        turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy && !c.tooLong,
       };
     },
     'chat.step': ({ chat, turn: at, answer: n, step }) => pick(found(chatOf(chat).turns[at].answers[n].steps, step), ['input', 'output']),
-    'chat.send': ({ chat, assistant: who, text, files, turn: at }) => {
+    'chat.send': ({ chat, assistant: who, text, files, turn: at, ask }) => {
       const by = found(assistants(), who);
       let c = chat && chatOf(chat);
       const sent = data.files.filter(f => files?.includes(f.file));
@@ -291,20 +316,21 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       }
       if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: sent }));
       else if (text) Object.assign(c.turns[at].user, { text, files: sent });
-      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who) };
+      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who, ask ? 'ask' : policyOf(c, by)) };
     },
     'chat.next': next,
-    'chat.join': ({ chat }) => { const c = chatOf(chat); c.busy = false; return { stream: open(c, c.turns.length - 1) }; },
+    'chat.join': ({ chat }) => { const c = chatOf(chat); if (c.tooLong) throw failure('limit', TOO_LONG); const stream = open(c, c.turns.length - 1); c.busy = false; return { stream }; },
     'chat.running': () => [...live].map(([stream, s]) => ({ chat: s.chat, name: data.chats.find(c => c.id === s.chat)?.name ?? null, stream, state: s.state })),
     'chat.stop': ({ chat }) => { for (const [id, s] of live) if (s.chat === chat && going(s)) fake.end(id, 'stopped'); },
     'chat.review': ({ chat }) => goOn(chat, 'running'),
     'chat.deny': ({ chat }) => goOn(chat, 'denied'),
-    'chat.policy': ({ chat, policy }) => {
+    'chat.policy': ({ chat, assistant: id, policy }) => {
       const c = chatOf(chat);
-      const less = p => ['ask', 'smart', 'auto'].indexOf(p);
-      if (less(policy) > less(c.policy) && !fake.answer) throw failure('cancelled');
-      c.policy = policy;
-      return { policy };
+      const who = found(assistants(), id);
+      const now = applied(who, policy, c.model).policy;
+      if (id === c.assistant.id) c.policy = policy; else c.policies = { ...c.policies, [id]: policy };
+      const goes = [...live.values()].filter(s => s.chat === chat && going(s) && s.assistant === id);
+      return { policy: now, running: goes.some(s => s.sent === null || applied(who, s.sent, c.model).policy !== now) };
     },
     'chat.rename': ({ chat, name }) => { chatOf(chat).name = name; },
     'chat.pin': ({ chat, on }) => { chatOf(chat).pinned = on; },

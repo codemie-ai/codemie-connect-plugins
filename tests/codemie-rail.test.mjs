@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
-import { byDay } from '../plugins/codemie/ui/rail.js';
-import { boxOf, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
+import { byDay, refreshChats } from '../plugins/codemie/ui/rail.js';
+import { begin, boxOf, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -387,4 +387,89 @@ test('a deleted chat takes along what was typed in it', async t => {
   await frame.click('delete-chat');
   await frame.show('chat', 'ch-2');
   assert.equal(boxOf(frame).value, '');
+});
+test('“Not sent” is listed whatever the list of chats does: while it is read, when it can’t be, and during a search', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { f.data.chats.length = 0; } });
+  await frame.write('Half a question');
+  await frame.show('chat', 'new/as-tides');
+  const says = rest => assert.match(words(listed(frame)), new RegExp(`Not sent.*Half a question.*${rest}`));
+  says('Your chats will be listed here');
+  S.chat.rail.at = 0;
+  const held = fake.hold('chat.list');
+  await frame.show('assistants');
+  await frame.show('chat', 'new/as-tides');
+  says('Loading your chats');
+  fake.fail('chat.list', 'offline');
+  held.release();
+  await settle();
+  says('Can’t reach');
+  await frame.type('find-chat', 'zz');
+  says('No chat matches');
+});
+test('a row that comes on top doesn’t take the keyboard from the chat that had it', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  const on = () => { const { act, id } = frame.doc.activeElement.dataset; return [act, id]; };
+  const held = await begin(fake, frame, 'First');
+  await frame.show('chat', 'ch-1');
+  frame.find('chat', { id: 'ch-2' }).focus();
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  assert.match(words(listed(frame)), /Not sent/);
+  assert.deepEqual(on(), ['chat', 'ch-2']);
+  // Another chat comes on top, while the menu button has the keyboard.
+  fake.heal('chat.send');
+  frame.find('chat-menu', { id: 'ch-2' }).focus();
+  fake.data.chats.unshift({ ...fake.data.chats[1], id: 'ch-3', name: 'New one', updated: new Date().toISOString() });
+  await refreshChats();
+  await settle();
+  assert.match(words(listed(frame)), /New one/);
+  assert.deepEqual(on(), ['chat-menu', 'ch-2']);
+  // Its own row goes: Return must not open the one that is there now.
+  fake.data.chats = fake.data.chats.filter(c => c.id !== 'ch-2');
+  await refreshChats();
+  await settle();
+  assert.equal(frame.doc.activeElement.dataset.input, 'find-chat');
+});
+test('a row that goes with its own click gives the keyboard to the message box', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  const isInBox = () => frame.doc.activeElement === boxOf(frame);
+  await frame.write('Half a question');
+  await frame.show('chat', 'ch-1');
+  await frame.click('new-with', { id: 'as-ledger' });
+  assert.ok(isInBox(), 'the message under “Not sent” is open');
+  await frame.show('chat', 'ch-2');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('delete-chat');
+  assert.equal(fake.data.chats.length, 1);
+  assert.ok(isInBox(), 'a new chat is open');
+});
+test('a chat that is listed twice keeps the keyboard on the row that had it; a link that goes gives it to the search', async t => {
+  const { fake, frame } = await open(t, 'ch-2');
+  await frame.click('folder', { name: 'Planning' });
+  const rows = () => frame.doc.querySelectorAll('.rail-list [data-act=chat]').filter(x => x.dataset.id === 'ch-1');
+  assert.equal(rows().length, 2, 'pinned, and in its folder');
+  rows()[1].focus();
+  await refreshChats();
+  await settle();
+  assert.ok(frame.doc.activeElement === rows()[1]);
+  fake.fail('chat.search', 'offline');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await frame.type('find-chat', 'zzz');
+  t.mock.timers.tick(300);
+  await settle();
+  await frame.click('find-chat-again');
+  assert.equal(frame.doc.activeElement.dataset.input, 'find-chat');
+});
+test('a search result comes in above the row with the keyboard: it stays with its chat', async t => {
+  const { fake, frame } = await open(t, 'ch-1');
+  await frame.type('find-chat', 'tide');
+  const held = fake.hold('chat.search');
+  frame.find('chat', { id: 'ch-2' }).focus();
+  fake.data.chats.unshift({ ...fake.data.chats[1], id: 'ch-3', name: 'High tide', updated: new Date().toISOString() });
+  await refreshChats();
+  held.release();
+  await settle();
+  assert.match(words(listed(frame)), /High tide.*Low tide/);
+  assert.equal(frame.doc.activeElement.dataset.id, 'ch-2');
 });

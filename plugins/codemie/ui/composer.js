@@ -5,7 +5,7 @@ import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './
 import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
 import { stay } from './live.js';
-import { modelName, openPicker, projectOf, sightless } from './pickers.js';
+import { modelName, openPicker, projectOf, sightless, unkept } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
 import { pageOpen } from './talk.js';
 import { answerer, awaitsFiles, draftOf, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
@@ -43,7 +43,8 @@ function hint() {
   }[why];
   if (held) return [held, true];
   const blind = sightless();
-  return blind ? [`${esc(blind)} can’t read pictures. Choose another model, or send it without them.`, true] : ['Return sends, Shift+Return starts a new line.'];
+  const known = [unkept(), blind && `${esc(blind)} can’t read pictures. Choose another model, or send it without them.`].filter(Boolean);
+  return known.length ? [known.join(' '), true] : ['Return sends, Shift+Return starts a new line.'];
 }
 const hintHtml = () => { const [words, now] = hint(); return `<p class="hint${now ? ' now' : ''}"${now ? ' role="status"' : ''}>${words}</p>`; };
 export function composerHtml() {
@@ -119,7 +120,7 @@ export function takeDraft() {
   if (given && !s.at.id && s.at.assistant === given.assistant && S.account.state === 'in') {
     S.draft = null;
     isChanged = true;
-    // A starter is sent as it is: it takes nothing along that was typed or chosen here before.
+    // A starter is sent as it is: what was typed or chosen here before isn't part of it, but for “ask”.
     if (given.send && given.text && main()) stepAside(main().id);
     const unit = unitOf();
     const { draft: d, picks: p } = unit;

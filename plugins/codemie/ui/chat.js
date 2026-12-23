@@ -10,7 +10,8 @@ import { fresh, itemOf, main } from './chat-state.js';
 import { composerHtml, startComposer, takeDraft } from './composer.js';
 import { startLive, stay } from './live.js';
 import { projectOf, startPickers, wantLists } from './pickers.js';
-import { chatItems, chatMenu, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
+import { chatItems, chatMenu, holdRow, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
+import { keepRest } from './send.js';
 import { unfollowAll, wakeAll } from './stream.js';
 import { closeChat, emptied, openChat, readTotals } from './talk.js';
 import { exportAs, exportItems, threadHtml } from './thread.js';
@@ -54,9 +55,11 @@ function after() {
     wantsBox = false;
     offerBox();
   }
+  holdRow();
   wantLists();
   takeDraft();
   tellRest();
+  keepRest();
 }
 
 export function addChat() {

@@ -2,8 +2,8 @@
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
 import { btn, closeMenu, data, esc, face, ibtn, num, on, once, pick, redraw, S, usd } from './kit.js';
-import { isOutside, learn, main, takesWords } from './chat-state.js';
-import { modelName, projectOf, tools } from './pickers.js';
+import { isFirst, isOutside, learn, main, takesWords } from './chat-state.js';
+import { modelName, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
 import { hereKey, picksOf } from './unsent.js';
 
@@ -18,16 +18,21 @@ const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
 
 /** What an assistant asks before its tools run. */
 function policyHtml(a, isNew) {
-  const { ask } = picksOf();
   const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
   if (isOutside(a)) return `${who}<p>It runs outside CodeMie: its tools run without asking.</p>`;
   if (S.account.features?.approvals === false) return `${who}<p>Your company’s CodeMie can’t hold a tool back: they run without asking.</p>`;
-  const now = ask ? 'ask' : a.policy;
-  if (a.policyLocked) return `${who}<p>${esc(POLICIES.find(([id]) => id === a.policy)?.[1] ?? 'It asks as its author decided')}. The author has fixed this.</p>`;
+  const now = picksOf().ask && isFirst(S.chat.one, a.id) ? 'ask' : a.policy;
+  const but = unkept(a) && `<p>${unkept(a)}</p>`;
+  if (a.policyLocked) {
+    // Not the author's doing: what applies is what this model allows.
+    const free = a.policy === 'auto' && (unasked(a) || unasked(a, null));
+    if (free) return `${who}${but || `<p>With ${esc(free)} its tools run without asking.</p>`}`;
+    return `${who}<p>${esc(POLICIES.find(([id]) => id === a.policy)?.[1] ?? 'It asks as its author decided')}. The author has fixed this.</p>${but}`;
+  }
   // A new chat can only ask for more than the assistant does by itself: each message says so.
   const off = isNew ? POLICIES.filter(([id]) => id !== 'ask' && id !== a.policy) : [];
   return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, now, { d: { assistant: a.id }, off: off.map(([id]) => id) })}
-    ${off.length ? `<p>${off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.</p>` : ''}`;
+    ${off.length ? `<p>${off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.</p>` : ''}${but}`;
 }
 const chosen = (list, act) => (list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>${ibtn('close', `Remove ${x.name}`, act, { cls: 'sm', data: { id: x.id, name: x.name } })}</li>`).join('')}</ul>` : '');
 const add = (label, kind, disabled) => btn(label, 'open-picker', { ic: 'plus', cls: 'sm', data: { kind }, disabled }).replace(' data-act=', ' aria-haspopup="dialog" data-act=');
@@ -55,7 +60,7 @@ export function settingsHtml() {
   const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${hereKey()}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
     ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
-    ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' } })}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
+    ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' } })}${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
     ${own(part('Skills', chosen(p.skills, 'pick-skill') + add(p.skills.length ? 'Add another' : 'Add a skill', 'skill')))}
     ${part('Data sources', `${chosen(p.sources, 'pick-source')}${add(p.sources.length ? 'Add another' : 'Add a source', 'source', !project)}${full?.sources?.length ? `<p>Always on: ${esc(full.sources.map(s => s.name).join(', '))}</p>` : ''}`)}
     ${own(part('Tools', tools().map(tool).join('')))}

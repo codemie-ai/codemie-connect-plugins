@@ -2,7 +2,7 @@
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
 import { atEnd, call, closeMenu, esc, go, guard, item, link, listenTo, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
-import { learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
+import { isFirst, isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
 import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
 
 const TYPING = 250;
@@ -36,21 +36,36 @@ export function modelName(id = picksOf().model ?? S.chat.one?.model) {
   if (id) return models()?.items?.find(m => m.id === id)?.name ?? id;
   return S.chat.who.get(main()?.id)?.item?.model ?? '';
 }
+/** The model that answers for `who`, as far as the list of models has it; `chosen`: the one that was
+ *  chosen here. */
+function modelOf(who, chosen = picksOf().model) {
+  if (!who || takesWords(who)) return null;
+  const name = chosen ?? (who.id === main()?.id ? S.chat.one?.model : null) ?? S.chat.who.get(who.id)?.item?.model;
+  return models()?.items?.find(m => m.id === name || m.name === name) ?? null;
+}
 /** The model the message in the box goes to, by its name, when it has pictures and that model is known
  *  not to read them; else ''. */
 export function sightless() {
-  const d = draftOf();
-  const who = answerer();
-  if (!who || takesWords(who) || !d.files.some(f => f.picture)) return '';
-  const name = picksOf().model ?? (d.to ? null : S.chat.one?.model) ?? S.chat.who.get(who.id)?.item?.model;
-  const model = models()?.items?.find(m => m.id === name || m.name === name);
+  const model = draftOf().files.some(f => f.picture) ? modelOf(answerer()) : null;
   return model?.images === false ? model.name || model.id : '';
+}
+/** The model that answers for `who`, by its name, when its tools can't be made to wait; else ''. */
+export function unasked(who, chosen) {
+  const model = isOutside(who) ? null : modelOf(who, chosen);
+  return model?.waits === false ? model.name || model.id : '';
+}
+/** What to say when “Ask before every tool” is on for `who` and such a model answers; else ''. */
+export function unkept(who = answerer()) {
+  const { one, who: known } = S.chat;
+  const { policy } = one?.assistants.find(a => a.id === who?.id) ?? known.get(who?.id)?.item ?? {};
+  const model = policy === 'ask' || (picksOf().ask && isFirst(one, who?.id)) ? unasked(who) : '';
+  return model && `“Ask before every tool” can’t be kept with ${esc(model)}: its tools run without asking.`;
 }
 /** Reads the lists that what is on screen needs, once each: after a failure only a menu asks again. */
 export function wantLists() {
   if (S.account.state !== 'in') return;
   const { lists, panel } = S.chat;
-  if ((panel || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
+  if ((panel || picksOf().ask || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
   if (panel && !lists.has(makersKey())) loadMakers();
 }
 const TOOLS = [
@@ -63,7 +78,7 @@ export const tools = () => TOOLS.filter(([, , , has]) => has());
 
 // ---------------------------------------------------------------- one menu with a search
 /** The open picker: `{kind, el, q, items, of, fault, box}`; `of`: the search its rows belong to; `box`:
- *  it was opened by a character typed in the message box, which goes once something is picked. */
+ *  it was opened by a character typed in the message box, `{at, text}`, which goes once something is picked. */
 let picker = null;
 const turn = guard();
 let typing = null;
@@ -73,6 +88,7 @@ const both = (op, more, q) => Promise.allSettled([call(op, { scope: 'project', .
   return [...new Map(all.flatMap(r => r.value?.items ?? []).map(x => [x.id, x])).values()];
 });
 const matches = (list, q) => list.filter(x => `${x.name} ${x.kind ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+const noteOf = (words, isFree) => [words, isFree && 'Its tools run without asking'].filter(Boolean).join(' · ');
 /** Each kind: its words, where its rows come from (`read` for the server's search, `here` for a list
  *  that is read whole) and how a row looks. */
 const KINDS = {
@@ -94,8 +110,8 @@ const KINDS = {
   model: {
     label: 'Model', find: 'Find a model', none: 'No model matches.', foot: () => '',
     here: models, load: loadModels,
-    first: () => { const own = S.chat.one?.model ? '' : S.chat.who.get(main()?.id)?.item?.model; return item(S.chat.one?.model ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: S.chat.one?.model ? modelName(S.chat.one.model) : own, on: !picksOf().model, data: { id: '' } }) + SEPARATOR; },
-    row: m => item(m.name || m.id, 'pick-model', { on: picksOf().model === m.id, note: m.default ? 'The default' : '', data: { id: m.id } }),
+    first: () => { const set = S.chat.one?.model; return item(set ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: noteOf(set ? modelName(set) : S.chat.who.get(main()?.id)?.item?.model, unasked(main(), null)), on: !picksOf().model, data: { id: '' } }) + SEPARATOR; },
+    row: m => item(m.name || m.id, 'pick-model', { on: picksOf().model === m.id, note: noteOf(m.default && 'The default', m.waits === false), data: { id: m.id } }),
   },
 };
 function pickerHtml() {
@@ -129,7 +145,7 @@ async function readPicker() {
 }
 /** Opens the menu of a kind at `anchor`; `box`: a character in the message box opened it. */
 export function openPicker(kind, anchor, { box = false, ...opts } = {}) {
-  picker = { kind, q: '', items: null, of: null, fault: null, box, el: null };
+  picker = { kind, q: '', items: null, of: null, fault: null, box: box && { ...box, text: draftOf().text }, el: null };
   const mine = picker;
   picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onClose: () => { if (picker === mine) { picker = null; turn.drop(); clearTimeout(typing); } } });
   if (!mine.el) { picker = null; return; }
@@ -164,13 +180,16 @@ export function startPickers() {
   atEnd(() => { clearTimeout(typing); turn.drop(); picker = null; });
 }
 
-/** The character that opened the picker goes. */
+/** The character that opened the picker goes. A message that wasn't taken may have come in front of it
+ *  meanwhile, or a starter behind it: it is found by the words on its other side. */
 function picked() {
   if (!picker?.box) return false;
-  const d = draftOf();
-  const { at } = picker.box;
+  const { at, text: was } = picker.box;
+  const { text } = draftOf();
+  const [upTo, from, whole] = [was.slice(0, at + 1).trimStart(), was.slice(at).trimEnd(), text.trimEnd()];
+  const now = whole.endsWith(from) ? whole.length - from.length : text.startsWith(upTo) ? upTo.length - 1 : -1;
   closeMenu(true);
-  setBox(d.text.slice(0, at) + d.text.slice(at + 1), at);
+  if (now >= 0) setBox(text.slice(0, now) + text.slice(now + 1), now);
   return true;
 }
 

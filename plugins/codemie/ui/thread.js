@@ -80,8 +80,11 @@ function question(one, turn, isLast) {
   return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${user.text ? `<div class="bubble">${esc(user.text)}</div>` : ''}
     <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
+/** Connect gave up on this answer: `chat.get` says so by a failure without a reason. CodeMie has it. */
+const isTooLong = answer => answer.state === 'error' && answer.error === undefined;
 /** How an answer that isn't whole ended, in words. */
 function ending(answer, isLast) {
+  if (isTooLong(answer)) return note('warn', 'alert', '<b>This answer is longer than Connect can show.</b> Read it in CodeMie.');
   if (answer.state === 'stopped') return '<p class="faint small">Stopped before it was done.</p>';
   if (answer.state === 'error') {
     const fault = new Fault(answer.error?.code ?? 'server', answer.error?.message);
@@ -115,7 +118,7 @@ function answerHtml(one, turn, isLast) {
     <div class="answer${answer.state === 'running' ? ' live' : ''}"><div class="md">${past.join('')}</div><div class="md now">${now}</div></div>
     <div class="asks">${asks(one, turn)}</div>
     ${going ? '' : `${filesRow(answer.files)}${ending(answer, isLast)}`}
-    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
+    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}${isTooLong(answer) ? webLink('Open in CodeMie', 'Opens this chat in your browser', 'chats', one.id) : ''}${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
   </div></article>`;
 }
 const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user', 'This message can’t be shown here.', () => question(one, turn, isLast))
@@ -143,7 +146,9 @@ function welcome() {
 /** Something is wrong with the chat itself, under its last message. */
 function warning(one) {
   const { fault, final, isCut } = one.trouble;
-  return `<div role="status">${note('warn', 'alert', final ? `<b>${esc(fault.title)}.</b> ${isCut ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}` : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
+  // Which limit it is, only Connect's own words say.
+  const title = (fault.code === 'limit' && fault.detail) || fault.title;
+  return `<div role="status">${note('warn', 'alert', final ? `<b>${esc(title)}.</b> ${isCut ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}` : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
 }
 export function threadHtml() {
   const { one, at } = S.chat;

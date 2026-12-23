@@ -12,7 +12,8 @@ import { isUnderWay } from './chat-state.js';
 // object it was asked with, not by its text. A turn that was just read has another object: `asked`
 // remembers, by its number, which question was asked there last.
 const endsOf = one => S.chat.ends.get(one.id) ?? { list: [], asked: new Map() };
-const isSame = (a, b) => a?.text === b?.text;
+/** Two questions with the same words. */
+export const isSame = (a, b) => a?.text === b?.text;
 /** The question of a turn, as it was asked here; that of any other turn is its own. */
 function questionOf(one, turn) {
   const here = endsOf(one).asked.get(turn.index);

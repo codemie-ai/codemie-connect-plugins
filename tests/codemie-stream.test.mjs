@@ -276,6 +276,48 @@ test('an answer has just ended when the page wants to join it: the chat is read 
   assert.ok(fake.asked('chat.join').length < 8);
   assert.match(words(frame.html()), /can’t follow it/);
 });
+test('an answer that is too long for Connect: shown as ended, with words, and the chat goes on', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { Object.assign(f.data.chats[0], { busy: true, tooLong: 'So far.' }); } });
+  const says = /This answer is longer than Connect can show\. Read it in CodeMie\./;
+  assert.match(words(thread(frame)), says);
+  assert.doesNotMatch(words(thread(frame)), /ended with an error|had a problem|Thinking/);
+  assert.deepEqual(frame.doc.querySelectorAll('.msg-acts a').map(a => a.getAttribute('href')), ['https://codemie.example.com/chats/ch-1']);
+  assert.deepEqual([fake.asked('chat.join').length, fake.asked('chat.get').length], [0, 1]);
+  await send(fake, frame);
+  assert.equal(fake.asked('chat.send').length, 1);
+});
+test('it proves too long when the page wants to join it: the chat is read once more, and says so', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    const { call } = f;
+    f.data.chats[0].busy = true;
+    f.call = (op, args) => { if (op === 'chat.join') f.data.chats[0].tooLong = true; return call(op, args); };
+  } });
+  await frame.show('chat', 'ch-1');
+  assert.deepEqual([fake.asked('chat.join').length, fake.asked('chat.get').length], [1, 2]);
+  assert.match(words(thread(frame)), /This answer is longer than Connect can show/);
+  assert.doesNotMatch(words(thread(frame)), /can’t follow it|too much at once/);
+  assert.ok(frame.find('send'));
+});
+test('no network when the page wants to join an answer, and later it is too long: still read once more', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].busy = true; f.fail('chat.join', 'offline'); } });
+  assert.match(words(thread(frame)), /Can’t reach/);
+  await frame.show('chat', 'ch-2');
+  const { call } = fake;
+  fake.heal('chat.join');
+  fake.call = (op, args) => { if (op === 'chat.join') fake.data.chats[0].tooLong = true; return call(op, args); };
+  await frame.show('chat', 'ch-1');
+  assert.match(words(thread(frame)), /This answer is longer than Connect can show/);
+  assert.doesNotMatch(words(thread(frame)), /can’t follow it/);
+});
+test('too many answers at once to join another one: Connect’s own words, and no loop', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].busy = true; f.fail('chat.join', 'limit', 'CodeMie is already answering in six chats. Wait for one of them, or stop it'); } });
+  assert.match(words(thread(frame)), /CodeMie is already answering in six chats\. Wait for one of them, or stop it\..*can’t follow it/);
+  assert.equal(fake.asked('chat.join').length, 2);
+  fake.heal('chat.join');
+  await frame.click('read-again');
+  assert.equal(fake.asked('chat.join').length, 3);
+  assert.doesNotMatch(words(thread(frame)), /can’t follow it/);
+});
 test('an answer ends while its chat is read: the older reading doesn’t bring it back', async t => {
   const { fake, frame } = await open(t);
   const stream = await send(fake, frame);

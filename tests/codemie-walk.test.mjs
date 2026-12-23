@@ -70,12 +70,14 @@ const STEPS = {
     w.at = to;
   } },
   starter: { can: () => true, async go(w) {
-    w.words.set(STARTER, { who: 'T', ask: false });
+    // Of what was chosen for this assistant only “ask” goes along: nothing goes without it that the user wanted it for.
+    const ask = units().some(u => u.assistant === 'as-tides' && u.picks.ask);
+    w.words.set(STARTER, { who: 'T', ask });
     w.held.push(w.fake.hold('chat.send'));
     await w.frame.show('assistants', 'as-tides');
     await w.frame.click('starter');
     await settle();
-    assert.deepEqual(sent(w.fake).at(-1), { assistant: 'as-tides', text: STARTER, files: [] }, 'a starter goes with nothing that was typed or chosen');
+    assert.deepEqual(sent(w.fake).at(-1), { assistant: 'as-tides', text: STARTER, files: [], ...(ask ? { ask: true } : {}) }, 'a starter goes with nothing else that was typed or chosen');
     w.at = 'T';
   } },
   ...Object.fromEntries(['L', 'T'].flatMap(who => [

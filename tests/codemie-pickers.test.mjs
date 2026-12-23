@@ -2,7 +2,7 @@
 // takes of it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxOf as box, endAll, hint, last, open, sent, words } from './helpers/chat-page.mjs';
+import { begin, boxOf as box, endAll, hint, last, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
 // ---------------------------------------------------------------- who answers, skills, model, data
@@ -38,6 +38,40 @@ test('@ picks who answers this one message, with the keyboard', async t => {
   await frame.click('pick-assistant', { id: 'as-tides' });
   assert.equal(frame.went.at(-1), 'chat/new/as-tides');
   assert.match(words(frame.html()), /Tide planner/);
+});
+test('the text moves under an open @ menu: picking takes out the @, and no letter of the user’s', async t => {
+  for (const [first, typed, at, caret, now] of [['First', 'Second @', 8, 'First\n\nSecond '.length, 'First\n\nSecond '], ['@home', '@', 1, 0, '@home\n\n'], ['First', 'Ask @ about it  ', 5, 0, 'First\n\nAsk  about it']]) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    const held = await begin(fake, frame, first);
+    await frame.click('new-chat');
+    const el = box(frame);
+    el.focus();
+    el.value = typed;
+    el.setSelectionRange(at, at);
+    frame.doc.fire('input', el);
+    await settle();
+    assert.match(frame.menu(), /Which assistant/);
+    fake.fail('chat.send', 'offline');
+    held.release();
+    await settle();
+    await frame.click('pick-assistant', { id: 'as-tides' });
+    assert.equal(box(frame).value, now, typed);
+    if (caret) assert.equal(box(frame).selectionStart, caret);
+  }
+});
+test('a refused starter comes behind the @ whose menu is open: picking takes out that one', async t => {
+  const { fake, frame } = await open(t);
+  fake.data.chats[0].turns.length = 0;
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  const held = fake.hold('chat.send');
+  await frame.click('say');
+  await frame.write('@');
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  assert.equal(box(frame).value.trim(), 'What changed this week?');
 });
 test('/ picks a skill; up to ten go with each message of the chat', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { for (let i = 0; i < 11; i += 1) f.data.skills.push({ ...f.data.skills[0], id: `sk-${i}`, name: `skill-${i}` }); } });
@@ -196,6 +230,15 @@ test('a picture for a chat whose own model reads none: said without opening any 
   await failing.frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
   await failing.frame.write('Hello');
   assert.equal(failing.fake.asked('models.list').length, 2, 'each list is asked for once, not at each redraw');
+});
+test('a picture in a chat on a model that reads none, for another assistant: that one has a model of its own', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].model = 'deep'; } });
+  fake.dropped.set('h-1', 'chart.png');
+  await frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
+  assert.match(hint(frame), /Deep model can’t read pictures/);
+  await frame.write('What is this? @');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  assert.match(hint(frame), /^Return sends/);
 });
 test('“Make images” is there when CodeMie has a model that makes them', async t => {
   const { fake, frame } = await open(t);

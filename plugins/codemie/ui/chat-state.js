@@ -14,7 +14,8 @@ export const asFault = e => (e instanceof Fault ? e : new Fault('server'));
 export const fresh = () => ({
   /** Where the user is: `{id, assistant}`, a chat or, with `id` null, a new one. In a new chat whose
    *  address names no assistant, `usual` is the one it began with; `name` is what a menu called the one
-   *  chosen there; `who` is the one the message box was last drawn for (unsent.js). */
+   *  chosen there; `who` is the one the message box was last drawn for, and `gone` one that proved deleted
+   *  then, until that is said (unsent.js). */
   at: { id: null, assistant: null },
   /** The chat on screen, and the ones opened before, by id. */
   one: null, kept: new Map(),
@@ -23,8 +24,9 @@ export const fresh = () => ({
   /** What isn't sent yet (unsent.js): by key, the text and files of each message box with what they go
    *  with; the ones that have left their place to another; and files that are being read, `{given, unit}`. */
   units: new Map(), aside: [], coming: [],
-  /** What is still to be said about them. */
-  untold: [],
+  /** What is still to be said about them, and the chats that are still to keep “ask” (send.js), once the
+   *  page is on screen. */
+  untold: [], unkept: [],
   /** Assistants as read in full, by id: `{item, fault}`. */
   who: new Map(),
   /** Rows of steps that were opened (or, at the level Full, closed), and outputs read in full. */
@@ -57,6 +59,9 @@ export const isGoing = one => !!one && (!!one.stream || one.busy);
 export const itemOf = id => S.chat.rail.items.find(c => c.id === id) ?? null;
 
 // ---------------------------------------------------------------- who answers
+/** The assistant this chat began with; anyone in a chat that hasn't. “Ask before every tool” that the chat
+ *  doesn't keep yet is for that one. */
+export const isFirst = (one, id) => (one?.assistants[0]?.id ?? id) === id;
 export const isGone = id => S.chat.who.get(id)?.fault?.code === 'not_found';
 /** The assistant of the chat on screen, `{id, name}`; null when none is chosen, undefined while
  *  that isn't known yet. */

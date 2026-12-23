@@ -2,18 +2,21 @@
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
 import { call, Fault, go, guard, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
-import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
+import { asFault, blankAnswer, blankOne, hidesSteps, isFirst, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats } from './rail.js';
-import { draftOf, dropEdit, letGo } from './unsent.js';
+import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
 const KEPT = 8;
-/** A stream that Connect said it doesn't keep, though the chat still names it: so often it is tried. */
+/** An answer that Connect doesn't keep, though the chat still names it: so often the chat is read again. */
 const LOSSES = 3;
+/** The same for one that can't be joined: it has just ended; or it is too long for Connect, or one too
+ *  many at once, and only the chat says which. */
+const TRIES = { not_found: LOSSES, limit: 1 };
 
 // ---------------------------------------------------------------- opening and leaving
 let isOpen = false;
@@ -155,8 +158,7 @@ async function join(one) {
     attach(one);
   } catch (fault) {
     if (!mine()) return;
-    // The answer has just ended: the chat has it.
-    if (fault.code === 'not_found' && (one.losses += 1) <= LOSSES) { await readOne(one); return; }
+    if (TRIES[fault.code] && (one.losses += 1) <= TRIES[fault.code]) { await readOne(one); return; }
     one.trouble = { fault, final: true, isCut: true };
   }
   redraw();
@@ -260,13 +262,15 @@ export async function readTotals(one) {
   const { totals, name } = await call('chat.get', { chat: one.id });
   Object.assign(one, { totals, name: name ?? one.name });
 }
-/** What one of the chat's assistants asks from now on; `p` are the chat's choices. Asking less than now
- *  opens Connect's dialog: what it gives back is what applies. */
+/** What one of the chat's assistants asks from now on; `p` are the chat's choices, whose “ask” is for the
+ *  first of them. Asking less than now opens Connect's dialog: what it gives back is what applies. */
 export async function setPolicy(one, p, assistant, policy) {
   const got = await call('chat.policy', { chat: one.id, assistant, policy });
-  p.ask = false;
+  if (isFirst(one, assistant)) p.ask = false;
   const a = one.assistants.find(x => x.id === assistant);
   if (a) a.policy = got.policy;
+  if (policy === 'ask' && got.policy !== 'ask') tell(`“Ask before every tool” can’t be kept in this chat: tools of ${a?.name || nameOf(assistant) || 'this assistant'} run without asking.`);
+  if (got.running) tell('This counts from the next message on. The answer under way goes on with the old rule.');
   redraw();
 }
 /** Reads what the service cut from a step. */

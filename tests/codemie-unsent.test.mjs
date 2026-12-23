@@ -392,3 +392,108 @@ test('a skill brought to a new chat with another assistant: nothing of it goes i
   assert.equal(box(frame).value, '');
   assert.doesNotMatch(words(frame.html()), /Skills 1/);
 });
+
+test('another assistant’s box has a message with other choices: what had to go is named, also when the user goes on to a third place at once', async t => {
+  for (const isQuick of [false, true]) {
+    const { fake, frame } = await open(t, 'new/as-tides');
+    await choose(frame, { model: 'plain', tool: 'web' });
+    await frame.write('When is high tide?');
+    await frame.show('chat', 'new/as-ledger');
+    await choose(frame, { model: 'deep' });
+    await frame.click('tools-menu');
+    await frame.click('flip', { key: 'web' });
+    await frame.click('flip', { key: 'web' });
+    await frame.key('Escape');
+    await frame.write('And autumn? @');
+    S.chat.who.delete('as-tides');
+    const reading = fake.hold('assistants.get');
+    await frame.click('pick-assistant', { id: 'as-tides' });
+    if (isQuick) { await frame.write(`${box(frame).value} @`); await frame.click('pick-assistant', { id: 'as-ledger' }); }
+    reading.release();
+    await settle();
+    assert.match(frame.notices.join(' '), /Two unsent messages to Tide planner are one now\. Left out: Plain model, Web search on\./);
+    assert.equal(frame.notices.length, 1);
+  }
+});
+
+// ---------------------------------------------------------------- what can't be found out, and who is gone
+test('what the next assistant takes can’t be found out: the message waits, also once another one joined it', async t => {
+  const other = f => { f.data.assistants[1].project = 'lantern'; f.data.models[1].project = 'harbor'; };
+  const { fake, frame } = await open(t, 'new/as-ledger', { before: other });
+  await choose(frame, { model: 'deep' });
+  await frame.write('How high? @');
+  fake.fail('models.list', 'offline');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  box(frame).focus();
+  await frame.key('Enter');
+  assert.equal(sent(fake).length, 0, 'not with a model nobody checked');
+  assert.match(hint(frame), /Couldn’t find out what Tide planner takes\. Send it again\./);
+  // A starter steps in front of it, isn't taken, and both are one.
+  const held = fake.hold('chat.send');
+  await frame.show('assistants', 'as-tides');
+  await frame.click('starter');
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  fake.heal('chat.send');
+  assert.equal(box(frame).value, 'How high?\n\nWhat changed this week?');
+  box(frame).focus();
+  await frame.key('Enter');
+  assert.equal(sent(fake).length, 1, 'only the starter was');
+  fake.heal('models.list');
+  await frame.key('Enter');
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).text, 'How high?\n\nWhat changed this week?');
+  await endAll(fake);
+});
+test('two messages become one while it is being found out what the assistant takes: that is found out for both', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[1].type = 'bedrock_agentcore_runtime'; } });
+  await choose(frame, { skill: 'sk-knots' });
+  await frame.write('How high? @');
+  const reading = fake.hold('assistants.get');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  newChat({ assistant: 'as-tides', text: 'A starter', send: true });
+  const held = fake.hold('chat.send');
+  await settle();
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  fake.heal('chat.send');
+  reading.release();
+  await settle();
+  assert.match(box(frame).value, /How high\?/);
+  box(frame).focus();
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).skills, undefined, 'it takes none');
+  assert.match(frame.notices.join(' '), /Tide planner doesn’t take these, so they were left out: knot-guide/);
+  await endAll(fake);
+});
+test('the usual assistant proves to be gone while the user types: what was typed goes to the next one, and that is said', async t => {
+  for (const [typed, isLast] of [['Hello', false], ['', false], ['Hello', true]]) {
+    const { fake, frame } = await open(t, 'ch-1', { settings: { assistant: 'as-gone' }, before: f => { if (isLast) f.data.chats.length = 0; } });
+    const held = fake.hold('assistants.get');
+    await frame.show('chat', 'new');
+    if (typed) await frame.write(typed);
+    held.release();
+    await settle();
+    assert.equal(box(frame).value, typed);
+    if (!typed) assert.deepEqual(frame.notices, []);
+    else if (isLast) assert.match(frame.notices.join(' '), /is gone\. What you typed and chose is kept: choose another assistant for it\./);
+    else assert.match(frame.notices.join(' '), /is gone\. What you typed and chose goes to Ledger reader now\./);
+    assert.ok(frame.notices.length < 2);
+  }
+  // Before the list of chats says who the next one is, if there is one.
+  for (const [isLast, says] of [[false, 'goes to Ledger reader now'], [true, 'is kept: choose another assistant for it']]) {
+    let who;
+    let list;
+    const { frame } = await open(t, 'new', { settings: { assistant: 'as-gone' }, before: f => { who = f.hold('assistants.get'); list = f.hold('chat.list'); if (isLast) f.data.chats.length = 0; } });
+    await frame.write('Hello');
+    who.release();
+    await settle();
+    assert.deepEqual([box(frame).value, frame.notices], ['Hello', []]);
+    list.release();
+    await settle();
+    assert.equal(box(frame).value, 'Hello');
+    assert.deepEqual(frame.notices, [`Your usual assistant is gone. What you typed and chose ${says}.`]);
+  }
+});
