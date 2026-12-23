@@ -5,7 +5,7 @@ import {
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
-import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf } from './chat-state.js';
+import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf, usedLately } from './chat-state.js';
 import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, stay, textOf, toEnd } from './live.js';
 import { askHtml, stepsHtml } from './steps.js';
@@ -144,8 +144,8 @@ const chips = list => `<div class="chips">`
 function welcome() {
   const who = main();
   if (who === undefined) return waiting('Loading…');
-  const { rail, who: known, at } = S.chat;
-  const recent = [...new Map(rail.items.filter(c => c.assistant?.id && c.assistant.id !== who?.id).map(c => [c.assistant.id, c.assistant])).values()].slice(0, 6);
+  const { who: known, at } = S.chat;
+  const recent = usedLately(6, who?.id);
   if (!who) {
     return `<div class="welcome">${mark('chat', 'l')}<h2>Ask CodeMie</h2><p>${recent.length ? 'Start with an assistant you used lately, or find another one.' : 'Choose an assistant to start with.'}</p>${chips(recent)}</div>`;
   }

@@ -67,7 +67,12 @@ test('Return while an answer runs: nothing is sent, nothing is lost, and it says
 });
 test('a chat that was found has no assistant in the list: a Return that can’t send in a new chat still says why', async t => {
   // One chat stands for “Pin”, “Rename” and “Move”: each brings a found one into the list, as Connect gives it.
-  const { fake, frame } = await open(t, 'new', { before: f => { f.data.chats = Array.from({ length: 60 }, (_, i) => ({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Winter leaves' : `Old chat ${i}` })); } });
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    f.data.chats = Array.from({ length: 60 }, (_, i) => ({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Winter leaves' : `Old chat ${i}` }));
+    // Its page of the list doesn't come.
+    const { call } = f;
+    f.call = (op, args) => (op === 'chat.list' && args.page > 0 ? new Promise(() => {}) : call(op, args));
+  } });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await frame.type('find-chat', 'winter');
   t.mock.timers.tick(300);

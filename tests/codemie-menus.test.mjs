@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { btn, on, openMenu, page, S } from '../plugins/codemie/ui/kit.js';
-import { refreshChats } from '../plugins/codemie/ui/rail.js';
+import { refreshChats } from '../plugins/codemie/ui/chats.js';
 import { picksOf } from '../plugins/codemie/ui/unsent.js';
 import { analytics, wait } from './helpers/analytics-page.mjs';
 import { open as openChat } from './helpers/chat-page.mjs';

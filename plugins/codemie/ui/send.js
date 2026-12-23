@@ -7,7 +7,8 @@ import { showDraft } from './box.js';
 import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, projectWith, takesWords } from './chat-state.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
-import { noteChat, titleOf, watch } from './rail.js';
+import { noteChat, watch } from './chats.js';
+import { titleOf } from './rail.js';
 import { attach, isShown, keep, noteRunning, pageOpen, readOne } from './talk.js';
 import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, startAnew, tell, unitOf } from './unsent.js';
 

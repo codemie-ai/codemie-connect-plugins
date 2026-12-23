@@ -39,7 +39,20 @@ export const fresh = () => ({
   panel: false, narrow: false, said: '',
   /** There is more of the thread below what the reader looks at. */
   below: false,
-  rail: { items: [], folders: [], page: 0, more: false, state: 'idle', fault: null, at: 0, q: '', hits: null, looking: false, failed: null, open: new Set() },
+  /** The chats beside the thread (chats.js reads them, rail.js draws them): the ones that are here, the one
+   *  used last on top, the folders, and when the newest were read. */
+  rail: {
+    items: [], folders: [], state: 'idle', fault: null, at: 0,
+    /** Reading all of them: the page read last, whether there are more to read and one is being read, which
+     *  chats have come and how many with the first page, the changes there were when it began (chats.js), and
+     *  why it stopped. `whole`: when all were here last; `isCut`: but for the oldest, there are too many;
+     *  `gone`: deleted here. */
+    page: 0, more: false, isReading: false, came: new Set(), first: 0, began: 0, lost: null, whole: 0, isCut: false, gone: new Set(),
+    /** The folded sections, the open folder, and how many rows are drawn of a list, by its key. */
+    shut: new Set(['folders']), open: null, shown: {},
+    /** The search: its words, what CodeMie found, or why it didn't. */
+    q: '', hits: null, looking: false, failed: null,
+  },
   /** Answers under way in any chat, by chat: `{stream, state}`; the streams that ended here; and how an
    *  answer not seen yet ended, by chat. */
   running: new Map(), over: new Set(), unread: new Map(),
@@ -77,6 +90,15 @@ export function nameOf(id) {
   const { who, one, rail } = S.chat;
   return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id)?.assistant.name
     ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';
+}
+/** The assistants that were used last, `{id, name}`, at most `n` and without `but`: those of the newest chats. */
+export function usedLately(n, but = null) {
+  const found = new Map();
+  for (const { assistant: a } of S.chat.rail.items) {
+    if (found.size === n) break;
+    if (a?.id && a.id !== but && !found.has(a.id) && !isGone(a.id)) found.set(a.id, a);
+  }
+  return [...found.values()];
 }
 /** Reads an assistant once, for its starters, its model and what it takes; gives the reading. */
 export function learn(id) {

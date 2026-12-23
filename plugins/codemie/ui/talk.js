@@ -6,7 +6,8 @@ import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAn
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, holdSight, paintAnswer, paintSides, toEnd } from './live.js';
-import { freshen, noteChat, refreshChats } from './rail.js';
+import { noteChat, refreshChats } from './chats.js';
+import { freshen } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
