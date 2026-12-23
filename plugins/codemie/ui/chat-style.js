@@ -7,21 +7,31 @@ export const chatCss = `
 /* ---------------------------------------------------------------- the list of chats */
 .cmx .rail{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;padding:14px 10px 10px;border-right:1px solid var(--line);background:var(--surface-2)}
 .cmx .rail-top{display:grid;gap:8px;flex:none}
-.cmx .rail-list{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px;margin:0 -6px;padding:0 6px;overflow:hidden auto}
-.cmx .rail h2{display:flex;align-items:center;justify-content:space-between;height:24px;padding:0 4px 0 8px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-2)}
+.cmx .rail-list{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 -10px -10px}
+/* Two lists that scroll by themselves: the folders are at hand however many chats stand above them. */
+.cmx .rail-scroll{position:relative;flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;padding:0 10px 10px;overflow:hidden auto}
+.cmx .rail-folders{position:relative;flex:0 1 auto;min-height:36px;max-height:55%;padding:2px 10px;border-top:1px solid var(--line);overflow:hidden auto}
+.cmx .rail h2{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:32px;padding-right:4px;background:var(--surface-2)}
+.cmx .rail-part{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:28px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--text-2);font:inherit;font-size:11px;font-weight:600;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx .rail-part:hover{color:var(--text)}
+.cmx .rail h3{padding:8px 8px 3px;font-size:11px;line-height:16px;font-weight:400;color:var(--text-2)}
+.cmx .rail h2+h3{padding-top:1px}
 .cmx .rail-item{position:relative;display:flex;align-items:center;min-width:0;border-radius:8px}
 .cmx .rail-item:hover{background:var(--hover)}
 .cmx .rail-item.on{background:var(--selected)}
-.cmx .rail-item.in,.cmx .rail-note.in{margin-left:14px}
-.cmx .rail-chat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;font-size:12.5px;letter-spacing:inherit;text-align:left;cursor:pointer}
-.cmx .rail-chat:focus-visible{outline-offset:-2px}
-.cmx .rail-item button{scroll-margin:6px}
+.cmx .rail-in{margin-left:18px;padding-bottom:4px}
+.cmx .rail-chat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;font-size:12.5px;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx :is(.rail-chat,.rail-part):focus-visible{outline-offset:-2px}
+/* The heading of its part lies over the first row of a list that is scrolled. */
+.cmx .rail-item button{scroll-margin:38px 0 6px}
 .cmx .rail-chat .face.s{width:20px;height:20px}
+.cmx .rail-chat>.ic:first-child{width:15px;height:15px;color:var(--text-2)}
+.cmx .rail-n{flex:none;font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
 .cmx .rail-item>.icon-btn{position:absolute;right:4px;opacity:0;background:var(--hover)}
 .cmx .rail-item.on>.icon-btn{background:var(--selected)}
 .cmx .rail-item:is(:hover,:focus-within)>.icon-btn,.cmx .rail-item>.icon-btn[aria-expanded=true]{opacity:1}
 .cmx .rail-note{padding:4px 8px;font-size:12px;line-height:18px;color:var(--text-2);overflow-wrap:anywhere}
-.cmx .rail-more{display:grid;justify-items:center}
+.cmx .rail-more{display:grid;justify-items:center;padding:4px 0}
 .cmx .rail .spin{width:12px;height:12px}
 .cmx .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .cmx .dot.wait{background:var(--warn)}

@@ -87,14 +87,12 @@ export function put({ assistant, draft: d }, files) {
   add(d, files.map(f => chip(f.name, null, { state: 'kept', again: ['files.paste', f] })));
   d.held = !!noFiles(d.to ?? { id: assistant });
 }
-/** Uploads the kept ones among a message's files, before it is sent; fails when one of them can't go. One
- *  that the user takes out meanwhile (`isOut`) isn't uploaded, and can't stop the message. */
+/** Uploads the kept ones among a message's files, before it is sent; fails when one of them can't go. */
 export async function bringUp(files) {
   const s = S.chat;
   for (const c of files.filter(f => f.state === 'kept')) {
     // Another account signed in meanwhile: nothing more of this message goes up.
     if (S.chat !== s) return;
-    if (c.isOut) continue;
     c.state = 'up';
     redraw();
     try {
@@ -102,8 +100,6 @@ export async function bringUp(files) {
       const message = bad?.message || 'CodeMie didn’t take the notes';
       Object.assign(c, file ? { ...file, state: 'ready' } : { state: 'bad', message }, { again: null });
       if (!file) throw new Fault('bad', message);
-    } catch (fault) {
-      if (!c.isOut) throw fault;
     } finally {
       // Nothing came of it: the next Send tries again.
       if (c.state === 'up') c.state = 'kept';
@@ -113,8 +109,7 @@ export async function bringUp(files) {
 
 on('drop-file', el => {
   const d = draftOf();
-  for (const f of d.files) if (f.key === el.dataset.key) f.isOut = true;
-  Object.assign(d, { files: d.files.filter(f => !f.isOut), held: false, trouble: null });
+  Object.assign(d, { files: d.files.filter(f => f.key !== el.dataset.key), held: false, trouble: null });
   offerBox();
   redraw();
 });

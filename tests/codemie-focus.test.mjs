@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { go, S } from '../plugins/codemie/ui/kit.js';
-import { refreshChats } from '../plugins/codemie/ui/rail.js';
+import { refreshChats } from '../plugins/codemie/ui/chats.js';
 import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { analytics, wait, words } from './helpers/analytics-page.mjs';
@@ -118,18 +118,10 @@ test('“Show more” of the cards that fails, and fails again, and works', asyn
 
 test('the list of chats: “Show more” and “Try again” hand the keyboard on', async t => {
   const { frame, fake } = await chats(t, 120);
-  fake.fail('chat.list', 'offline');
   await press(frame, 'chats-more');
-  assert.equal(at(frame), 'find-chat', '“Show more” that failed');
-  fake.heal('chat.list');
-  const held = fake.hold('chat.list');
-  await press(frame, 'chats-more');
-  assert.equal(at(frame), 'Loading…', 'the note above it went, and the button was drawn anew');
-  held.release();
-  await settle();
   assert.equal(at(frame), 'Show more');
   await press(frame, 'chats-more');
-  assert.equal(frame.doc.activeElement.dataset.id, 'ch-100', 'the first of the last page');
+  assert.equal(frame.doc.activeElement.dataset.id, 'ch-80', 'the first of the last ones');
 
   fake.fail('chat.list', 'offline');
   await press(frame, 'chat', { id: 'ch-1' });
@@ -151,7 +143,7 @@ test('the list of chats: “Show more” and “Try again” hand the keyboard o
 
 test('“Show more” of the chats keeps the keyboard when a new day moves it', async t => {
   const now = Date.now();
-  const { frame } = await chats(t, 120, i => new Date(now - (i < 50 ? 0 : 400 * 864e5)).toISOString());
+  const { frame } = await chats(t, 120, i => new Date(now - (i < 30 ? 0 : 400 * 864e5)).toISOString());
   await press(frame, 'chats-more');
   assert.match(words(frame.main.querySelector('.rail').innerHTML), /Today.*Older/);
   assert.equal(at(frame), 'Show more');
@@ -330,6 +322,7 @@ test('a folder comes in above the one with the keyboard', async t => {
   fake.data.folders = ['Boats', 'Tides'];
   await refreshChats();
   await settle();
+  await frame.click('rail-part', { id: 'folders' });
   frame.find('folder', { name: 'Tides' }).focus();
   fake.data.folders = ['Boats', 'Knots', 'Tides'];
   await refreshChats();
@@ -342,10 +335,10 @@ test('the menu of a chat stays with its chat when another one comes on top', asy
   const news = async id => { fake.data.chats.unshift({ ...fake.data.chats[1], id, name: 'New one' }); await refreshChats(); await settle(); };
   await frame.click('chat-menu', { id: 'ch-2' });
   await news('ch-8');
-  assert.deepEqual(frame.doc.querySelectorAll('.rail [aria-expanded=true]').map(b => b.dataset.id), ['ch-2']);
+  assert.deepEqual(frame.doc.querySelectorAll('.rail [data-act=chat-menu][aria-expanded=true]').map(b => b.dataset.id), ['ch-2']);
   await frame.key('Escape');
   assert.deepEqual([frame.menu(), frame.doc.activeElement.dataset.id, frame.doc.activeElement.dataset.act], ['', 'ch-2', 'chat-menu']);
-  assert.equal(frame.doc.querySelectorAll('.rail [aria-expanded=true]').length, 0);
+  assert.equal(frame.doc.querySelectorAll('.rail [data-act=chat-menu][aria-expanded=true]').length, 0);
 
   // The button that is in its place now opens its own.
   await frame.click('chat-menu', { id: 'ch-2' });
@@ -443,12 +436,16 @@ test('the account itself says that the sign-in has ended: the notice has the key
   await settle();
 });
 
-test('the chats stay readable when the sign-in has ended: “Show more” gives the keyboard to their search', async t => {
+test('the chats stay readable when the sign-in has ended while the older ones are read', async t => {
   const { frame, fake } = await chats(t, 120);
+  await frame.show('assistants');
+  Object.assign(S.chat.rail, { more: true, page: 1 });
   fake.fail('chat.list', 'expired');
-  await press(frame, 'chats-more');
+  await frame.show('chat', 'ch-1');
+  await settle();
   assert.match(words(frame.html()), /sign-in has ended/);
-  assert.equal(at(frame), 'find-chat');
+  await press(frame, 'chats-more');
+  assert.equal(at(frame), 'Show more');
 });
 
 // ---------------------------------------------------------------- the plugin goes

@@ -129,6 +129,12 @@ const KINDS = {
     read: q => both('assistants.list', { sort: 'usage' }, q),
     row: a => item(a.name || 'Untitled', 'pick-assistant', { ic: 'chat', note: a.about, data: { id: a.id, name: a.name || 'Untitled' } }),
   },
+  /** The “+” of “Recent assistants”: a new chat with any other. */
+  begin: {
+    label: 'New chat with an assistant', find: 'Find an assistant', none: 'No assistant matches.', foot: () => '',
+    read: q => both('assistants.list', { sort: 'usage' }, q),
+    row: a => item(a.name || 'Untitled', 'new-with', { ic: 'chat', note: a.about, data: { id: a.id } }),
+  },
   model: {
     label: 'Model', find: 'Find a model', none: 'No model matches.', foot: () => '',
     here: models, load: loadModels,
@@ -204,7 +210,7 @@ function picked() {
   return true;
 }
 
-on('open-picker', el => openPicker(el.dataset.kind, el, { right: el.dataset.kind === 'model' }));
+on('open-picker', el => openPicker(el.dataset.kind, el, { right: el.dataset.kind === 'model', above: el.dataset.kind !== 'begin' }));
 function flip(list, { id, name, project }) { return list.some(x => x.id === id) ? list.filter(x => x.id !== id) : [...list, { id, name, project }]; }
 on('pick-skill', el => {
   const p = picksOf();
@@ -229,11 +235,11 @@ on('pick-assistant', el => {
   if (!picked()) closeMenu(true);
   learn(id);
   // While the first message is on its way, the choice is for the one after it.
-  if (!s.at.id && draftOf().sending === null) { takeAlong(id, name); showDraft(); go(`chat/${NEW}/${id}`, { replace: true }); return; }
+  if (!s.at.id && !draftOf().sending) { takeAlong(id, name); showDraft(); go(`chat/${NEW}/${id}`, { replace: true }); return; }
   draftOf().to = id === main()?.id ? null : { id, name };
   redraw();
 });
-on('new-with', el => { S.chat.narrow = false; letGo(); go(`chat/${NEW}/${el.dataset.id}`); });
+on('new-with', el => { closeMenu(); S.chat.narrow = false; letGo(); go(`chat/${NEW}/${el.dataset.id}`); });
 on('drop-to', () => { draftOf().to = null; offerBox(); redraw(); });
 
 // ---------------------------------------------------------------- tools

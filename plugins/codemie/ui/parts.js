@@ -138,7 +138,8 @@ export const fileIcon = name => KINDS.find(([ends]) => ends.test(String(name)))?
  *  a file, whatever its name asks for. */
 export function fileButton({ file, name, picture, size }, { isOwn = true } = {}) {
   const said = plain(name) || 'File';
-  return `<button type="button" class="file" data-act="file"${data({ file, name: said, picture: picture ? 'true' : null })}`
-    + ` title="${picture ? 'Open' : 'Save'} ${esc(said)}">`
+  // One that is still on its way to CodeMie has no number there yet.
+  const act = file ? ` data-act="file"${data({ file, name: said, picture: picture ? 'true' : null })} title="${picture ? 'Open' : 'Save'} ${esc(said)}"` : ' aria-disabled="true"';
+  return `<button type="button" class="file"${act}>`
     + `${icon(picture ? 'picture' : fileIcon(name))}<span>${esc(isOwn || !name ? said : `File: ${said}`)}</span>${size ? `<small>${esc(kb(size))}</small>` : ''}</button>`;
 }

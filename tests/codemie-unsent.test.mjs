@@ -82,7 +82,7 @@ test('a message is refused while the next one to the same assistant is on its wa
     fake.fail('chat.send', 'offline');
     one.release();
     await settle();
-    assert.equal(box(frame).value, 'Second');
+    assert.deepEqual([box(frame).value, frame.doc.querySelectorAll('.bubble').map(b => b.textContent)], ['', ['Second']]);
     assert.match(words(listed(frame)), /Not sent.*First/);
     if (second === 'taken') fake.heal('chat.send');
     two.release();
@@ -356,7 +356,7 @@ test('a message on its way is asked for again by its address: it is still that o
   await frame.show('assistants');
   await frame.show('chat', '');
   await frame.show('chat', 'new');
-  assert.deepEqual([box(frame).getAttribute('placeholder'), box(frame).value], ['Message Ledger reader', 'First']);
+  assert.deepEqual([box(frame).getAttribute('placeholder'), frame.doc.querySelector('.bubble').textContent], ['Message Ledger reader', 'First']);
   held.release();
   await settle();
   await endAll(fake);

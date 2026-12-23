@@ -24,7 +24,7 @@ function policyHtml(a, isNew) {
   const say = words => (words ? `<p>${words}</p>` : '');
   if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. That can’t be changed here.'));
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
-  const isGone = isNew && draftOf().sending !== null;
+  const isGone = isNew && !!draftOf().sending;
   const isAsked = isNew && asksAll();
   const off = isNew ? POLICIES.filter(([id]) => isGone || (id !== 'ask' && id !== a.policy)) : [];
   return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, isAsked || (isUnsure(a) && asksAll()) ? 'ask' : a.policy, { d: { assistant: a.id }, off: off.map(([id]) => id) })}

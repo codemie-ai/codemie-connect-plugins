@@ -14,6 +14,7 @@
 //   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]); await frame.paste({ files: [file] })
 //   await frame.follow('Edit in CodeMie')                 // a link by its words; frame.opened has it
 //   frame.went, frame.notices, frame.copied               // ctx.go, ctx.ui.notice, ctx.ui.copy
+//   frame.draws, frame.paints                             // how often the page, or a part of it, was drawn
 //
 // A click on something that isn't drawn fails the test. So does a page whose state has changed since
 // it was drawn: nobody called `redraw()`.
@@ -48,7 +49,7 @@ export const settle = async () => { for (let i = 0; i < 4; i += 1) await new Pro
 export async function openFrame(t, { codemie, commands = {}, settings = {} } = {}) {
   const { doc, win, install } = createPage();
   install();
-  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0 };
+  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0, paints: 0 };
   const kept = { assistant: '', steps: 'summary', notify: true, budget: true, ...settings };
   const host = {
     settings: () => ({ ...kept }), set: ({ key, value }) => { kept[key] = value; return { ...kept }; },
@@ -160,7 +161,7 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
       if (frame.activities.some(a => a.id === id) && (where.view !== `codemie:${id}` || where.route !== rest.join('/'))) setImmediate(() => place(id, rest.join('/')));
     },
     ui: {
-      esc, patch, relDay: iso => String(iso).slice(0, 10), ago: iso => `since ${String(iso).slice(0, 10)}`,
+      esc, patch: (el, html) => { frame.paints += 1; patch(el, html); }, relDay: iso => String(iso).slice(0, 10), ago: iso => `since ${String(iso).slice(0, 10)}`,
       notice: text => frame.notices.push(text), copy: text => frame.copied.push(text), style: css => frame.styles.push(css),
       sheet: (html, { label, onClose } = {}) => {
         if (!frame.sheet) {

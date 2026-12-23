@@ -11,8 +11,8 @@ export const MOST_SOURCES = 20;
 const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
 const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
 /** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
- *  is asked anew and its question, with the draft it stands in front of; `sending` the text that is on its way (null when
- *  none is). `picks` is what each message goes with; null means that the user chose nothing. `ask` is for a
+ *  is asked anew and its question, with the draft it stands in front of; `sending` the message that is on its way
+ *  (onway.js), null when none is: what is in the box then is the next one. `picks` is what each message goes with; null means that the user chose nothing. `ask` is for a
  *  new chat only: Connect makes it as one that asks before every tool, and from then on the chat has it
  *  (`one.asks`). `check`: whether the assistant takes these choices is being found out (`running`), or
  *  couldn't be (`failed`).
@@ -21,9 +21,9 @@ const blank = assistant => ({
   assistant, draft: { text: '', files: [], to: null, edit: null, trouble: null, held: false, sending: null }, picks: { ...NOTHING }, check: null, into: null,
 });
 const keyOf = assistant => `${NEW}:${assistant ?? ''}`;
-const isSending = unit => (unit?.draft.sending ?? null) !== null;
+const isSending = unit => !!unit?.draft.sending;
 const isUntouched = p => Object.keys(NOTHING).every(k => (Array.isArray(p[k]) ? !p[k].length : p[k] === NOTHING[k]));
-const isBlank = ({ draft: d, picks }) => !d.text.trim() && !d.files.length && d.sending === null && isUntouched(picks);
+const isBlank = ({ draft: d, picks }) => !d.text.trim() && !d.files.length && !d.sending && isUntouched(picks);
 /** Two texts of a message box in one. */
 export const joined = (...texts) => texts.map(t => t.trim()).filter(Boolean).join('\n\n');
 /** The unit that has this one's content now. */
@@ -235,7 +235,8 @@ export async function fit(unit, words = []) {
 export const awaitsFiles = unit => S.chat.coming.some(c => nowOf(c.unit) === unit);
 const hasContent = unit => !!unit.draft.text.trim() || unit.draft.files.length > 0 || awaitsFiles(unit);
 const all = () => [...S.chat.units.values(), ...S.chat.aside];
-export const hasUnsent = () => all().some(hasContent);
+/** Something of the user's is only here. */
+export const hasUnsent = () => all().some(unit => isSending(unit) || hasContent(unit));
 /** The messages that wait in new chats other than the one on screen, as `{assistant, words}`. */
 export function unsent() {
   const s = S.chat;
@@ -247,11 +248,11 @@ export function unsent() {
 
 /** The message that was being changed is gone, or isn't the last one any more: under its number there may
  *  be a question that was asked elsewhere. What stood in the box before comes back, and words or files of
- *  the change stay with it. A change that is on its way is looked at once CodeMie has answered. */
+ *  the change stay with it. */
 export function dropEdit(one) {
   const d = S.chat.units.get(one.id)?.draft;
   const last = one.turns.at(-1);
-  if (!d?.edit || d.sending !== null || (last && (last.was ?? last.index) === d.edit.turn && isSame(last.user, d.edit.user))) return;
+  if (!d?.edit || (last && (last.was ?? last.index) === d.edit.turn && isSame(last.user, d.edit.user))) return;
   const { before, text, files } = d.edit;
   Object.assign(d, {
     edit: null, held: false, to: before.to, text: d.text === text ? before.text : joined(before.text, d.text),

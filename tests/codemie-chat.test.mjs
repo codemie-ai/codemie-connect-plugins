@@ -231,6 +231,7 @@ test('nothing of CodeMie’s becomes a tag: names, texts, tools, files, folders'
   const clean = html => { assert.doesNotMatch(html, /<img/); assert.match(html, /&(#60|lt);img/); };
   clean(frame.html());
   assert.equal(frame.doc.querySelectorAll('img').length, 0);
+  await frame.click('rail-part', { id: 'folders' });
   await frame.click('folder');
   await frame.click('toggle-panel');
   clean(frame.html());
@@ -426,7 +427,7 @@ test('the chat answers with another assistant now: the bar, the box and the list
   frame.html();
   assert.equal(boxOf(frame).getAttribute('placeholder'), 'Message Tide planner');
   assert.match(words(frame.main.querySelector('.thread-head').innerHTML), /Tide planner and 1 other/);
-  assert.equal(frame.main.querySelector('.rail-chat[data-id=ch-1] .face').textContent, 'TP');
+  assert.equal(frame.main.querySelector('.rail [data-part=used] .face').textContent, 'TP');
 });
 test('an older answer is on screen: the calls the newest waits with can still be decided', async t => {
   const { fake, frame } = await open(t);
@@ -479,7 +480,7 @@ test('the keyboard stays in the chat: after Send, Review, Don’t allow, Answer 
   const held = fake.hold('chat.send');
   await frame.click('send');
   same(frame.doc.querySelector('.go-slot button'), slot, 'one button, whatever it says');
-  assert.equal(slot.getAttribute('aria-disabled'), 'true');
+  assert.equal(slot.dataset.act, 'stop');
   held.release();
   await settle();
   same(frame.doc.querySelector('.go-slot button'), slot);
