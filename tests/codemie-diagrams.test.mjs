@@ -240,6 +240,11 @@ test('which codes can hold an address, and which are only like it', async t => {
       `graph TD\n  linkStyle 0 mask:${css}`, `gantt\n  todayMarker mask:${css}`, `block-beta\n  A\n  STYLE A mask:${css}`,
     ]),
     'stateDiagram-v2\n  classDef bad fill:red} @im;port x',
+    // A browser reads these signs without their semicolon too.
+    'sequenceDiagram\n  A->>B: &quoticon&quot', 'graph TD\n  A[&ltimg src=x]', 'graph TD\n  A[x&GT]', 'graph TD\n  A[&ampsol]',
+    // Mermaid reads on in the next line. A code is looked at as it is, too.
+    'graph TD\n  A --> links\n---\ntitle: x', 'sequenceDiagram\n  participant A\n  properties \n  A: {"class": "x"}', 'sequenceDiagram\n  links \n\n  A: {"Site": "x"}',
+    ...['stateDiagram-v2\n  classDef bad', 'graph TD\n  classDef \n  bad', 'graph TD\n  linkStyle 0', 'gantt\n  todayMarker', 'graph TD\n  style A', 'block-beta\n  STYLE A'].map(x => `${x} \n  mask:cross-fade(x, y)`),
   ];
   const none = [
     CODE, 'graph TD\n  A["one<br>two<br/>three<BR />four</br>five"]', 'classDiagram\n  class A { <<interface>> }\n  A <|-- B\n  <<my service>> B', 'graph LR\n  A <--> B\n  A --- B', 'graph TD\n  A[one\\ntwo] --> B[R&D, 3 < 4 & 5 > 2]',
@@ -260,7 +265,7 @@ test('which codes can hold an address, and which are only like it', async t => {
   }
   // However long a code is, that is seen at once.
   const began = performance.now();
-  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ', 'style a ', 'style ', 'classDef ', ':style a ', 'links ', 'links:', ': ', 'rgb(', 'style a:rgb(1', ';', '\\n', '/ ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
+  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ', 'style a ', 'style ', 'classDef ', ':style a ', 'links ', 'links:', 'links \n', 'style a\n', 'classDef \n ', '&quo', ': ', 'rgb(', 'style a:rgb(1', ';', '\\n', '/ ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
   assert.ok(performance.now() - began < 500);
 });
 test('“Draw it” and “Try again” go with their click: the keyboard goes to the same block', async t => {

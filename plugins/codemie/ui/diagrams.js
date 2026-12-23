@@ -15,12 +15,14 @@ const HIGH = 420;
 const PNG = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const WHY = { bad: 'CodeMie can’t draw this diagram.', server: 'CodeMie can’t draw this diagram.', limit: 'This diagram is too large to draw.' };
 
-/** A code that can hold an address. CodeMie draws in a browser, or has a service on the web do it, and either may
- *  load what stands there: so that is asked for with a click only. What is only like it is taken out first: the
+/** A code that looks as if it could hold an address. CodeMie draws in a browser, or has a service on the web do it,
+ *  and either may load what stands there: so that is asked for with a click only. This is a hurdle and can't be
+ *  certain, as it has to guess how Mermaid reads a text: what protects is a server that draws without a way to the
+ *  internet. What is only like it is taken out first: the
  *  colour that ends a line of a style, a line break, and a class's <<interface>>. */
 const COLOUR = /^([ \t]*(?:style|classDef|linkStyle)\b[^\n;]*)#[0-9a-f]{3,8};?[ \t]*$/gim;
 const HARMLESS = /<\/?br\s*\/?>|<<[\w ]+>>/gi;
-const ADDRESS = /\/\/|https?:|\\(?!n)|\/\\|@\{|url\s*\(|%%\s*\{|^[^\S\n\r\u2028\u2029]*---|&#|[#&]\w+;|<[a-z/!?]|ﬂ°|¶ß/im;
+const ADDRESS = /\/\/|https?:|\\(?!n)|\/\\|@\{|url\s*\(|%%\s*\{|^[^\S\n\r\u2028\u2029]*---|&#|[#&]\w+;|<[a-z/!?]|ﬂ°|¶ß|&(?:quot|lt|gt|amp)/im;
 /** The same without what Mermaid or the browser may take out of an address, and the words that load something. */
 const APART = /\\n|[\s;\p{C}\p{Default_Ignorable_Code_Point}]/gu;
 const LOADS = /\/\/|https?:|"icon"|image-set|url\(|src\(|@import/i;
@@ -34,10 +36,13 @@ function isOdd(line) {
   const style = from >= 0 && line.includes(':', from) ? line.slice(from) : '';
   return !PLAIN.test(style.replace(COLOURS, ' ')) || (/\b(?:properties|links)\s/i.test(line) && /:\s*\{/.test(line));
 }
-function mayLoad(code) {
+/** Behind a space Mermaid reads such a line on in the next one. */
+const GOES_ON = /\b(classDef|linkStyle|todayMarker|style|properties|links)\s+(\S*)\s*/gi;
+function looksLoading(code) {
   const text = code.replace(COLOUR, '$1 ').replace(HARMLESS, ' ');
   return ADDRESS.test(text) || LOADS.test(text.replace(APART, '')) || code.split('\n').some(isOdd);
 }
+const mayLoad = code => looksLoading(code) || looksLoading(code.replace(GOES_ON, '$1 $2 '));
 
 let css = null;
 let changed = null;
