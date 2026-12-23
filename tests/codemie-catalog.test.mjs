@@ -109,7 +109,7 @@ test('details with every nullable field missing', async t => {
   codemie.data.skills = [{ ...nulls(skill('sk-bare'), ['id']), texts: {} }];
   const a = await frame.show('assistants', 'as-bare');
   clean(a);
-  assert.match(read(a), /None\. It only reads what you send\./);
+  assert.match(read(a), /Tools None listed\./);
   const s = await frame.show('skills', 'sk-bare');
   clean(s);
   assert.match(read(s), /SKILL\.md/);
@@ -145,6 +145,24 @@ test('assistant details: whether its tools ask isn’t known yet', async t => {
   assert.match(read(await frame.show('assistants', 'as-ledger')), /Tools Connect doesn’t know yet whether its tools wait\. It checks before each message\./);
   Object.assign(codemie.data.assistants[1], { unsure: true, tools: [], mcp: [] });
   assert.doesNotMatch(read(await frame.show('assistants', 'as-tides')), /its tools wait/, 'it has none');
+});
+
+test('assistant details: one without tools of its own may still run some, and says so', async t => {
+  const { codemie, frame } = await start(t);
+  const [, tides] = codemie.data.assistants;
+  const says = async more => { Object.assign(tides, { type: 'codemie', tools: [], mcp: [], skills: [], helpers: [], policy: 'smart', ...more }); await frame.show('assistants'); return read(await frame.show('assistants', 'as-tides')); };
+  const plain = await says({});
+  assert.match(plain, /Tools None listed\./);
+  assert.doesNotMatch(plain, /Asks before|without asking|only reads/, 'nothing that could ask');
+  const outside = await says({ type: 'a2a' });
+  assert.match(outside, /Tools It runs outside CodeMie\. Its tools aren’t known here and run without asking\./);
+  assert.match(outside, /Tools Uses its tools without asking/, 'and in the overview');
+  for (const more of [{ skills: [{ id: 'sk-digest', name: 'meeting-digest' }] }, { helpers: [{ id: 'as-ledger', name: 'Ledger reader' }] }]) {
+    const html = await says(more);
+    assert.match(html, /Tools None of its own\. Its skills and the assistants it can ask may bring some\./);
+    assert.match(html, /Tools Asks before tools that change something/);
+  }
+  assert.match(await says({ policy: 'auto', policyLocked: true }), /Tools Uses its tools without asking/);
 });
 
 test('assistant details: what it does, what it may do, what it needs', async t => {

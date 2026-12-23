@@ -2,7 +2,7 @@
   "id": "codemie",
   "name": "CodeMie",
   "version": "1.0.0",
-  "summary": "Your company's CodeMie inside Connect: find assistants and skills, install a skill for Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and budget on Today.",
+  "summary": "Your company's CodeMie inside Connect: chat with its assistants, find the assistants and skills your projects share, install a skill for Claude Code or GitHub Copilot, ask about a meeting, and see analytics and your budget.",
   "icon": "icon.svg",
   "main": "main.js",
   "client": "client.js",
@@ -10,7 +10,7 @@
     "codemie": { "chat": true, "files": true, "skills": true, "analytics": true },
     "echo": { "read": ["calls"] }
   },
-  "agent": { "summary": "Shows the user's CodeMie assistants, skills and budget in Connect's own pages; it has nothing for Claude to run." },
+  "agent": { "summary": "Shows the user's CodeMie in Connect's own pages: chats with its assistants, the assistants and skills of their projects, analytics and budgets. It has nothing for Claude to run." },
   "settings": [
     {
       "key": "assistant",

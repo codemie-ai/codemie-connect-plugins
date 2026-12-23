@@ -87,8 +87,9 @@ export function learn(id) {
   return reading;
 }
 const known = who => S.chat.who.get(who?.id)?.item;
-/** It runs outside CodeMie: nothing holds its tools back. */
-export const isOutside = who => !!known(who)?.type && known(who).type !== 'codemie';
+/** An assistant, as read in full, runs outside CodeMie: nothing holds its tools back. */
+export const isForeign = full => !!full?.type && full.type !== 'codemie';
+export const isOutside = who => isForeign(known(who));
 /** One of these takes words only: no files, and no model, skills or tools of a message's own. */
 export const takesWords = who => known(who)?.type === 'bedrock_agentcore_runtime';
 /** Why an assistant takes no files, or ''. */

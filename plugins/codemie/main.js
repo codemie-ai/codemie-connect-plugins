@@ -188,9 +188,9 @@ export function apply(ctx) {
   }
 
   const EMPTY = {
-    in: 'No chats yet. Start one on the CodeMie page.',
-    out: 'Sign in on the CodeMie page to see your chats and budget.',
-    expired: 'Your CodeMie sign-in has ended. Sign in again on the CodeMie page.',
+    in: 'No chats yet. Start one on CodeMie’s Chat page.',
+    out: 'Sign in on CodeMie’s Chat page to see your chats and budget.',
+    expired: 'Your CodeMie sign-in has ended. Sign in again on CodeMie’s Chat page.',
     offline: 'Can’t reach CodeMie. Check your network or VPN.',
   };
   function budgetLine(budget) {

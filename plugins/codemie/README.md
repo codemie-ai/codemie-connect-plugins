@@ -1,7 +1,7 @@
 # CodeMie
 
-Your company's CodeMie inside CodeMie Connect: find the assistants and skills your projects share, put a skill into
-Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and your budget on Today.
+Your company's CodeMie inside CodeMie Connect: chat with its assistants, find the assistants and skills your projects
+share, put a skill into Claude Code or GitHub Copilot, ask about a meeting, and see analytics and your budget.
 
 - **Assistants** in Connect's sidebar (under Plugins): the ones of your projects, the Marketplace and your favorites,
   with search and filters. Open one to read its instructions, tools, data sources and skills, or press **Chat**.
@@ -29,9 +29,10 @@ Settings → Plugins → CodeMie → Account and chat, or the Sign in button on 
 CodeMie address and opens your browser. Connect keeps the sign-in; the plugin never sees it, and has no network of its
 own: it asks Connect for a fixed list of things.
 
-Before anything is shared, deleted or installed, and before a tool that can change something runs, Connect asks you in
-its own window. A message you send can carry what the plugin can read (a meeting's notes too) to an assistant somebody
-else made.
+Before anything is shared, deleted or installed, Connect asks you in its own window. Connect asks before a tool that can
+change something runs, unless you chose “Never ask”. Some assistants and models can't be made to wait: Connect tells you
+before you write to them, and then their tools run without asking. A message you send can carry what the plugin can read
+(a meeting's notes too) to an assistant somebody else made.
 
 Skills it installed stay where they are when you remove the plugin; take them off under **On this Mac** first if you
 don't want them.

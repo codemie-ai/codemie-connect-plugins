@@ -5,7 +5,7 @@ Plugins for [CodeMie Connect](https://github.com/codemie-ai/codemie-connect). Th
 
 | Plugin | What it does |
 |---|---|
-| [CodeMie](plugins/codemie/README.md) | Your company's CodeMie in Connect: assistants, skills you can install for Claude Code or GitHub Copilot, and your last chats and budget on Today |
+| [CodeMie](plugins/codemie/README.md) | Your company's CodeMie in Connect: chat with its assistants, install skills for Claude Code or GitHub Copilot, and see analytics and your budget |
 | [Meeting Recorder](plugins/meeting-recorder/README.md) | Turns on meeting recording in CodeMie Connect: the Teams calls you choose, transcribed on this computer into transcripts, notes and tasks |
 | [Todoist](plugins/todoist/README.md) | Makes your Todoist Connect's task list: Today and Tasks show your Todoist tasks, and what you add, tick, move or edit in Connect is done in Todoist |
 

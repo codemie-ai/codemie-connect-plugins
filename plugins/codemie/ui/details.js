@@ -4,6 +4,7 @@ import {
   ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, item, kb, link, mark, more, note, on, openMenu, panel, redraw, S, tag, toast, UNSURE, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
+import { isForeign } from './chat-state.js';
 import { installButton, placesOf, placeText, stateTag } from './installed.js';
 import { newChat } from './draft.js';
 
@@ -72,11 +73,16 @@ function detail(id, draw) {
 const POLICY = {
   ask: 'Asks before every tool', smart: 'Asks before tools that change something', auto: 'Uses its tools without asking',
 };
+/** What is known about the tools of an assistant that lists none: it may still run some. */
+const noTools = (a, brings) => (isForeign(a) ? 'It runs outside CodeMie. Its tools aren’t known here and run without asking.'
+  : brings ? 'None of its own. Its skills and the assistants it can ask may bring some.' : 'None listed.');
 export const assistantDetail = () => detail('assistants', (a, full, stale) => {
   const actions = `${star('assistants', a)}${more('More', 'assistant-menu', { data: { id: a.id } })}${btn('Use in Claude Code…', 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
   const top = `${head(face(a.name, { size: 'l', key: a.id }), a, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(a)}${waiting('Loading the rest…')}</div></div>`;
   const tools = [...a.tools.map(t => [t.kit, t.tools.join(', ')]), ...a.mcp.map(name => [name, 'MCP server'])];
+  const brings = a.skills.length > 0 || a.helpers.length > 0;
+  const runs = tools.length > 0 || brings || a.type !== 'codemie' || a.policy === 'auto';
   const seen = a.global ? 'Everyone' : a.shared === null ? null : a.shared ? 'The project' : 'Only you';
   const here = placesOf('assistant', a.id);
   return `${top}<div class="detail"><div class="detail-main">
@@ -85,10 +91,10 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
       ${a.starters.length ? panel('Start with', `<div class="starters">${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
       ${a.instructions ? panel('Instructions', long(a.instructions), btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
     </div><div class="detail-side">
-      ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', tools.length ? POLICY[a.policy] ?? UNSURE : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
+      ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', runs ? POLICY[a.policy] ?? UNSURE : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
     ['Files', a.takesFiles === false ? 'Takes none' : null], ['Categories', a.categories.join(', ')], ['Likes', known(a.likes)], ['People', known(a.users)], ['Copies', known(a.copies)], ['Created', day(a.created)]]))}
       ${here.length ? onThisMac(here) : ''}
-      ${panel('Tools', tools.length ? kits(tools) : '<p class="small muted">None. It only reads what you send.</p>')}
+      ${panel('Tools', tools.length ? kits(tools) : `<p class="small muted">${noTools(a, brings)}</p>`)}
       ${a.sources.length ? panel('Data sources', kits(a.sources.map(s => [s.name, s.kind]))) : ''}
       ${a.skills.length ? panel('Skills', chips('skills', a.skills)) : ''}
       ${a.helpers.length ? panel('Assistants it can ask', chips('assistants', a.helpers)) : ''}

@@ -49,6 +49,11 @@ test('the manifest asks for exactly what the plugin uses', () => {
   assert.equal(manifest.widgets.length, 1);
 });
 
+test('the texts of the store name what the plugin is for, and fit', () => {
+  for (const text of [manifest.summary, manifest.agent.summary, readFileSync(`${PLUGIN}README.md`, 'utf8').split('\n\n')[1], readFileSync(`${PLUGIN}agent/CLAUDE.md`, 'utf8')]) for (const word of [/\bchat/i, /assistants/, /skills/, /analytics/i, /budget/]) assert.match(text, word);
+  for (const text of [manifest.summary, manifest.agent.summary]) assert.ok(text.length <= 240, `${text.length} characters`);
+});
+
 test('the page reads and sets the settings, and nothing else', async t => {
   const { commands, settings } = await load(t);
   assert.deepEqual({ ...await commands.settings({}) }, { assistant: '', steps: 'summary', notify: true, budget: true });
@@ -314,7 +319,7 @@ test('Today: the budget and the last chats, those that wait first', async t => {
 test('Today: signed out, ended, offline, and no budget', async t => {
   const out = await drawn(await load(t, { codemie: fakeCodemie(t, { state: 'out' }) }));
   assert.equal(out.items.length, 0);
-  assert.match(out.empty, /Sign in on the CodeMie page/);
+  assert.match(out.empty, /Sign in on CodeMie’s Chat page/);
   const ended = await drawn(await load(t, { codemie: fakeCodemie(t, { state: 'expired' }) }));
   assert.match(ended.empty, /sign-in has ended/);
   const codemie = fakeCodemie(t);
