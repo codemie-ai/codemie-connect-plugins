@@ -358,57 +358,28 @@ test('a message isn’t taken, and its chat was deleted meanwhile: it waits in a
     await endAll(fake);
   }
 });
-test('the chat of a refused message was deleted: the new one asks no less than that chat, and no more', async t => {
-  for (const [chat, own, ask] of [['smart', 'auto', true], ['smart', 'smart', undefined], ['auto', 'smart', undefined], ['ask', 'ask', undefined]]) {
-    const { fake, frame } = await open(t, 'ch-2', { before: f => { f.data.chats[1].policy = chat; f.data.assistants[1].policy = own; } });
-    const held = await begin(fake, frame, 'And tomorrow?');
-    await frame.click('chat-menu', { id: 'ch-2' });
-    await frame.click('delete-chat');
-    fake.fail('chat.send', 'offline');
-    held.release();
-    await settle();
-    fake.heal('chat.send');
-    await frame.click('new-with', { id: 'as-tides' });
-    await frame.key('Enter');
-    assert.equal(sent(fake).at(-1).ask, ask, `${chat}, by itself ${own}`);
-    await endAll(fake);
+test('the chat of a refused message was deleted: the new one asks before every tool if that one did, whoever was to answer', async t => {
+  for (const other of [false, true]) {
+    for (const [chat, own, ask] of [['ask', 'smart', true], ['ask', 'ask', true], ['smart', 'auto', undefined], [null, 'ask', undefined]]) {
+      const { fake, frame } = await open(t, 'ch-2', { before: f => { f.data.chats[1].policy = chat; f.data.assistants[other ? 0 : 1].policy = own; } });
+      await frame.write(`And the ledger?${other ? ' @' : ''}`);
+      if (other) await frame.click('pick-assistant', { id: 'as-ledger' });
+      const held = fake.hold('chat.send');
+      await frame.key('Enter');
+      await frame.click('chat-menu', { id: 'ch-2' });
+      await frame.click('delete-chat');
+      fake.fail('chat.send', 'offline');
+      held.release();
+      await settle();
+      fake.heal('chat.send');
+      await frame.show('chat', `new/${other ? 'as-ledger' : 'as-tides'}`);
+      assert.equal(box(frame).value.trim(), 'And the ledger?');
+      box(frame).focus();
+      await frame.key('Enter');
+      assert.equal(sent(fake).at(-1).ask, ask, `${chat}, by itself ${own}`);
+      await endAll(fake);
+    }
   }
-});
-test('the same, for an assistant that hasn’t answered in the chat yet, and in a chat that doesn’t keep “ask” yet', async t => {
-  const refused = async ({ fake, frame }, { chat, unsure }) => {
-    if (unsure) fake.data.assistants[1].unsure = true;
-    await frame.show('chat', 'ch-1');
-    await frame.show('chat', chat);
-    await frame.write('And the ledger? @');
-    await frame.click('pick-assistant', { id: chat === 'ch-2' ? 'as-ledger' : 'as-tides' });
-    const held = fake.hold('chat.send');
-    await frame.key('Enter');
-    await frame.click('chat-menu', { id: chat });
-    await frame.click('delete-chat');
-    fake.fail('chat.send', 'offline');
-    held.release();
-    await settle();
-    fake.heal('chat.send');
-    await frame.show('chat', `new/${chat === 'ch-2' ? 'as-ledger' : 'as-tides'}`);
-    assert.equal(box(frame).value.trim(), 'And the ledger?');
-    box(frame).focus();
-    await frame.key('Enter');
-    const { ask } = sent(fake).at(-1);
-    await endAll(fake);
-    return ask;
-  };
-  for (const [policy, own, ask] of [['ask', 'smart', true], ['smart', 'auto', true], ['smart', 'smart', undefined], ['ask', 'ask', undefined]]) {
-    const at = await open(t, 'ch-2', { before: f => { f.data.chats[1].policy = policy; f.data.assistants[0].policy = own; } });
-    assert.equal(await refused(at, { chat: 'ch-2' }), ask, `${policy}, by itself ${own}`);
-  }
-  assert.equal(await refused(await open(t, 'ch-2'), { chat: 'ch-2', unsure: true }), true, 'nobody knows what the chat asked');
-
-  const at = await open(t, 'new/as-ledger');
-  await choose(at.frame, { ask: true });
-  at.fake.fail('chat.policy', 'offline');
-  await send(at.fake, at.frame, 'First');
-  await endAll(at.fake);
-  assert.equal(await refused(at, { chat: 'ch-new-1' }), true, '“ask” that waited');
 });
 test('the refused message was for another assistant than the deleted chat’s: the new chat is with that one, as far as it takes the choices', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.assistants[1].type = 'bedrock_agentcore_runtime'; } });

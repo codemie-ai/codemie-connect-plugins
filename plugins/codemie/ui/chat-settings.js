@@ -2,10 +2,10 @@
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
 import { btn, closeMenu, data, esc, face, facts, ibtn, icon, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
-import { isOutside, learn, main, nameOf, takesWords } from './chat-state.js';
-import { modelName, models, projectOf, tools, unasked, unkept } from './pickers.js';
+import { learn, main, takesWords } from './chat-state.js';
+import { asksLess, modelName, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
-import { hereKey, isAskOf, picksOf } from './unsent.js';
+import { asksAll, draftOf, hereKey, picksOf } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
 const SETS = [['', 'Assistant’s own'], ['on', 'On'], ['off', 'Off']];
@@ -16,28 +16,18 @@ const choose = (label, act, list, value, { d = {}, off = [] } = {}) => `<div cla
   `<button type="button" data-act="${act}"${data({ ...d, id })} aria-pressed="${id === value}"${off.includes(id) ? ' aria-disabled="true"' : ''}><span>${esc(title)}</span><small>${esc(words)}</small></button>`).join('')}</div>`;
 const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
 
+const isUnsure = a => a?.policy === null;
 /** What an assistant asks before its tools run. */
 function policyHtml(a, isNew) {
   const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
-  if (isOutside(a)) return `${who}<p>It runs outside CodeMie: its tools run without asking.</p>`;
-  if (S.account.features?.approvals === false) return `${who}<p>Your company’s CodeMie can’t hold a tool back: they run without asking.</p>`;
-  const p = picksOf();
-  const isOwn = isAskOf(p, S.chat.one, a.id);
-  const now = isOwn ? 'ask' : a.policy;
-  const first = p.ask && !isOwn && now !== 'ask' && S.chat.one.assistants.find(x => x.id === p.ask);
-  const but = [now === null && UNSURE, unkept(a), first && `Every message here asks before every tool until this chat keeps what you chose for ${esc(first.name || nameOf(first.id) || 'another assistant')}.`].filter(Boolean).map(x => `<p>${x}</p>`).join('');
-  if (a.policyLocked) {
-    if (a.policy === null) return who + but;
-    // Not the author's doing: what applies is what its own model allows.
-    const free = a.policy === 'auto' && unasked(a, null);
-    if (a.policy === 'auto' && !free && !models()?.items) return `${who}${but || '<p>Its tools run without asking.</p>'}`;
-    if (free) return `${who}${but || `<p>With ${esc(free)} its tools run without asking.</p>`}`;
-    return `${who}<p>${esc(POLICIES.find(([id]) => id === a.policy)?.[1] ?? 'It asks as its author decided')}. The author has fixed this.</p>${but}`;
-  }
-  // A new chat can only ask for more than the assistant does by itself: each message says so.
-  const off = isNew ? POLICIES.filter(([id]) => id !== 'ask' && id !== a.policy) : [];
-  return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, now, { d: { assistant: a.id }, off: off.map(([id]) => id) })}
-    ${off.length ? `<p>${off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.</p>` : ''}${but}`;
+  const say = words => (words ? `<p>${words}</p>` : '');
+  if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. The author has fixed this.'));
+  // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
+  const isGone = isNew && draftOf().sending !== null;
+  const isAsked = isNew && asksAll();
+  const off = isNew ? POLICIES.filter(([id]) => isGone || (id !== 'ask' && id !== a.policy)) : [];
+  return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, isAsked || (isUnsure(a) && asksAll()) ? 'ask' : a.policy, { d: { assistant: a.id }, off: off.map(([id]) => id) })}
+    ${say(off.length && `${isGone ? 'These' : off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.`)}${say(isUnsure(a) && `${UNSURE}${isAsked ? ' Press “Ask before every tool” again to take it back.' : ''}`)}${say(unkept(a))}`;
 }
 const chosen = (list, act) => (list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>${ibtn('close', `Remove ${x.name}`, act, { cls: 'sm', data: { id: x.id, name: x.name } })}</li>`).join('')}</ul>` : '');
 const opens = html => html.replace(' data-act=', ' aria-haspopup="dialog" data-act=');
@@ -95,7 +85,7 @@ on('policy', el => {
   const { id: policy, assistant } = el.dataset;
   const { one } = S.chat;
   const p = picksOf();
-  // A new chat has nothing to keep it in: every message then says it itself.
-  if (!one) { p.ask = policy === 'ask'; redraw(); return undefined; }
-  return once('policy', () => setPolicy(one, p, assistant, policy));
+  // Where nobody knows what applies no other button is on, so the same one takes it back.
+  if (!one) { p.ask = policy === 'ask' && !(p.ask && isUnsure(S.chat.who.get(assistant)?.item)); redraw(); return undefined; }
+  return once('policy', () => setPolicy(one, assistant, policy));
 });

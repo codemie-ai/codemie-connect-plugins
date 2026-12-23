@@ -71,14 +71,13 @@ test('two new chats, one after the other: what is chosen for one never goes with
   held.release();
   await settle();
   assert.deepEqual([box(frame).value, frame.went], ['Second', []]);
-  assert.equal(fake.asked('chat.policy').length, 0, 'the first chat asks as it did');
   box(frame).focus();
   await frame.key('Enter');
   assert.deepEqual(sent(fake), [
     { assistant: 'as-ledger', text: 'First', files: [], model: 'deep' },
     { assistant: 'as-tides', text: 'Second', files: [], skills: ['sk-digest'], ask: true },
   ]);
-  assert.deepEqual(fake.asked('chat.policy').map(a => a.chat), [fake.data.chats[0].id]);
+  assert.deepEqual(fake.data.chats.slice(0, 2).map(c => c.policy), ['ask', null], 'the first chat asks as it did');
   await endAll(fake);
   await frame.show('chat', 'ch-new-1');
   await frame.write('More');
@@ -191,19 +190,6 @@ test('files of an assistant’s own chat go with a dialog that takes long, not w
   await frame.show('chat', 'ch-1');
   assert.equal(chips(frame).length, 1);
 });
-test('a new chat that asks before every tool keeps to it once it exists', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await frame.click('toggle-panel');
-  assert.equal(frame.find('policy', { id: 'auto' }).getAttribute('aria-disabled'), 'true');
-  await frame.click('policy', { id: 'ask' });
-  await frame.write('Hello');
-  await frame.key('Enter');
-  assert.equal(sent(fake)[0].ask, true);
-  assert.deepEqual(fake.asked('chat.policy'), [{ chat: 'ch-new-1', assistant: 'as-ledger', policy: 'ask' }]);
-  assert.equal(frame.find('policy', { id: 'ask' }).getAttribute('aria-pressed'), 'true');
-  fake.end(await last(fake));
-  await settle();
-});
 test('“ask before every tool” of a first message whose chat was opened from the list before it was taken', async t => {
   const { fake, frame } = await open(t, 'new/as-tides');
   await frame.click('toggle-panel');
@@ -220,13 +206,12 @@ test('“ask before every tool” of a first message whose chat was opened from 
   await frame.show('chat', id);
   release();
   await settle();
-  assert.deepEqual(fake.asked('chat.policy'), [{ chat: id, assistant: 'as-tides', policy: 'ask' }]);
   reading.release();
   await settle();
   await endAll(fake);
   await frame.write('And tomorrow?');
   await frame.key('Enter');
-  assert.deepEqual(sent(fake).at(-1), { chat: id, assistant: 'as-tides', text: 'And tomorrow?', files: [] }, 'the chat keeps it now, not each message');
+  assert.deepEqual(sent(fake).at(-1), { chat: id, assistant: 'as-tides', text: 'And tomorrow?', files: [] }, 'the chat has it, not each message');
   assert.equal(sent(fake).length, 2);
   await endAll(fake);
   await frame.click('policy', { id: 'smart' });
@@ -443,26 +428,4 @@ test('“Answer again” isn’t taken after the user left: no box is named, sin
   assert.match(notice(frame), /“Autumn figures”.*Can’t reach/);
   assert.doesNotMatch(notice(frame), /message box/);
   assert.equal(frame.notices.length, 1);
-});
-test('the chat doesn’t take “ask before every tool”: it is said, and each message goes on asking for it', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  fake.fail('chat.policy', 'offline');
-  await frame.write('First');
-  await frame.key('Enter');
-  assert.match(notice(frame), /Ask before every tool/);
-  await endAll(fake);
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, true);
-  await endAll(fake);
-  await frame.click('toggle-panel');
-  assert.equal(frame.find('policy', { id: 'ask' }).getAttribute('aria-pressed'), 'true');
-  fake.heal('chat.policy');
-  await frame.click('policy', { id: 'ask' });
-  await frame.write('Third');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, undefined, 'the chat keeps it now');
-  assert.equal(fake.data.chats[0].policy, 'ask');
-  await endAll(fake);
 });

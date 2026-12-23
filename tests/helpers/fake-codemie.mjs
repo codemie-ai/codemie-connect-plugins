@@ -256,9 +256,10 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const skills = () => [...data.skills, ...data.marketSkills];
   const runningIn = chat => [...live].find(([, s]) => s.chat === chat && going(s))?.[0] ?? null;
   const rank = policy => STRICT.indexOf(policy);
-  /** A chat's policy is for everybody who answers there. Fewer questions than that are Connect's own note about
-   *  one assistant, which ends when the chat asks more: `notes`, as `{policy, over}` by assistant. */
-  const usualOf = (c, who) => STRICT[Math.max(rank(c.policy), rank(who.policy))];
+  /** A chat's policy is for everybody who answers there; null: it has none of its own. Fewer questions than
+   *  that are Connect's own note about one assistant, which ends when the chat asks more: `notes`, as
+   *  `{policy, over}` by assistant. Unless somebody says less, Connect asks before changes. */
+  const usualOf = (c, who) => STRICT[Math.max(rank('smart'), rank(c.policy), rank(who.policy))];
   const policyOf = (c, who) => { const note = c.notes?.[who.id]; return note && rank(c.policy) <= rank(note.over) ? note.policy : usualOf(c, who); };
   const chatItem = c => pick(c, ['id', 'name', 'folder', 'pinned', 'updated', 'assistant']);
   const uploaded = names => {
@@ -270,8 +271,9 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   /** Whether nothing holds this assistant's tools back, with the model that would run them. */
   const runsFree = (who, model) => who.type !== 'codemie' || data.account.features.approvals === false
     || data.models.find(m => m.id === (model ?? who.model) || m.name === (model ?? who.model))?.waits === false;
-  /** What really applies to an assistant that a message is sent to with `policy`. */
-  const applied = (who, policy, model) => (runsFree(who, model) ? { policy: 'auto', policyLocked: true } : { policy: who.policyLocked ? who.policy : policy, policyLocked: who.policyLocked });
+  /** What really applies to an assistant that a message is sent to with `policy`. Where nothing is held back at
+   *  all, an assistant isn't fixed for that. */
+  const applied = (who, policy, model) => (runsFree(who, model) ? { policy: 'auto', policyLocked: who.policyLocked || data.account.features.approvals !== false } : { policy: who.policyLocked ? who.policy : policy, policyLocked: who.policyLocked });
   /** The same as `assistants.get` and `chat.get` tell it: of an assistant with `unsure` Connect couldn't find it out
    *  in time. */
   const toldOf = (who, ...more) => { const now = { ...applied(who, ...more), ...(who.unsure ? { policy: null } : {}) }; assert.ok(isPolicy(now.policy)); return now; };
@@ -291,7 +293,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
 
     'assistants.list': args => list(data.assistants, data.market, CARD, args),
     'assistants.categories': () => data.categories,
-    'assistants.get': ({ id }) => { const who = found(assistants(), id); return { ...who, ...toldOf(who, who.policy) }; },
+    'assistants.get': ({ id }) => { const who = found(assistants(), id); return { ...who, ...toldOf(who, policyOf({}, who)) }; },
     'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
     'models.list': ({ makes }) => (makes ? data.imageModels : data.models),
     'sources.list': () => data.sources,
@@ -310,7 +312,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       if (c.tooLong && turns.length) turns.at(-1).answers.push(answer(c.tooLong === true ? '' : c.tooLong, { state: 'error', error: { code: 'limit', message: TOO_LONG }, assistant: who.id, seconds: null, cost: null }));
       if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: live.get(running).assistant }));
       return {
-        ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor',
+        ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor', asks: c.policy === 'ask',
         assistants: [who, ...assistants().filter(a => a !== who && c.turns.some(x => x.answers?.some(y => y.assistant === a.id)))]
           .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters']), ...toldOf(a, policyOf(c, a), c.model) })),
         turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy && !c.tooLong,
@@ -324,12 +326,12 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       if (c && runningIn(chat)) throw failure('busy');
       if (at != null && !c?.turns[at]) throw failure('not_found');
       if (!c) {
-        c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: by.policy };
+        c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: ask ? 'ask' : null };
         data.chats.unshift(c);
       }
       if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: sent }));
       else if (text) Object.assign(c.turns[at].user, { text, files: sent });
-      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who, ask ? 'ask' : policyOf(c, by)) };
+      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who, policyOf(c, by)) };
     },
     'chat.next': next,
     'chat.join': ({ chat }) => { const c = chatOf(chat); if (c.tooLong) throw failure('limit', TOO_LONG); const stream = open(c, c.turns.length - 1); c.busy = false; return { stream }; },
@@ -342,8 +344,9 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const who = found(assistants(), id);
       const now = applied(who, policy, c.model).policy;
       const usual = usualOf(c, who);
-      if (rank(policy) > rank(usual)) c.policy = policy;
-      c.notes = { ...c.notes, [id]: rank(policy) < rank(usual) ? { policy, over: c.policy } : undefined };
+      const isLess = rank(policy) < rank(usual);
+      if (!isLess && rank(policy) > rank(c.policy)) c.policy = policy;
+      c.notes = { ...c.notes, [id]: isLess ? { policy, over: c.policy } : undefined };
       const goes = [...live.values()].filter(s => s.chat === chat && going(s) && s.assistant === id);
       return { policy: now, running: goes.some(s => s.sent === null || applied(who, s.sent, c.model).policy !== now) };
     },

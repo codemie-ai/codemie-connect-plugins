@@ -1,16 +1,29 @@
-// What a chat's tools ask before they run: “ask” that was chosen before there was a chat to keep it, and whose it is.
+// What a chat's tools ask before they run: “ask” chosen for a new chat, which Connect keeps from its first message
+// on, the settings of a chat that exists, and who asks less all the same.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { S } from '../plugins/codemie/ui/kit.js';
-import { begin, boxOf as box, choose, endAll, hint, notice, open, send, sent, words } from './helpers/chat-page.mjs';
+import { begin, boxOf as box, choose, endAll, hint, HOSTILE, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
 const STARTER = 'What changed this week?';
 const pressed = (frame, id, assistant = 'as-ledger') => frame.find('policy', { id, assistant }).getAttribute('aria-pressed') === 'true';
-const panel = frame => words(frame.doc.querySelector('.config').innerHTML);
+/** What the panel says under “Before a tool runs”. */
+const panel = frame => words(frame.doc.querySelector('.config section').innerHTML).trim();
+/** Tide planner's author has fixed how much it asks. */
+const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
 const free = f => { f.data.models[1].waits = false; };
 /** The starter on an assistant's own page. */
 const start = async (frame, id) => { await frame.show('assistants', id); await frame.click('starter'); await settle(); };
+const toTides = async (frame, text) => { await frame.write(`${text} @`); await frame.click('pick-assistant', { id: 'as-tides' }); };
+/** `chat.get` answers with what it had read, once the promise it gives is let go. */
+function late(fake) {
+  const { call } = fake;
+  let go;
+  const gate = new Promise(done => { go = done; });
+  let isFirst = true;
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get' && isFirst) { isFirst = false; await gate; } return got; };
+  return go;
+}
 
 // ---------------------------------------------------------------- starters
 test('a starter asks no less than the user did for this assistant; what else was chosen stays with its message', async t => {
@@ -50,228 +63,94 @@ test('typed and chosen before any assistant was known, then a starter: it is sen
   assert.equal(box(frame).value, 'Hello');
 });
 
-// ---------------------------------------------------------------- until the chat keeps it
-test('the page is left before the first message is taken: the chat keeps “ask” once the page is open again, and nobody hears of a missing right', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  const held = await begin(fake, frame, 'First');
-  await frame.hide();
-  fake.screen = false;
-  held.release();
-  await settle();
-  await endAll(fake);
-  assert.equal(fake.data.chats[0].policy, 'smart');
-  fake.screen = true;
-  await frame.show('chat', '');
-  assert.deepEqual(frame.notices, []);
-  assert.deepEqual(fake.asked('chat.policy').at(-1), { chat: 'ch-new-1', assistant: 'as-ledger', policy: 'ask' });
-  assert.equal(fake.data.chats[0].policy, 'ask');
-  const asked = fake.asked('chat.policy').length;
-  await frame.show('chat', 'ch-1');
-  await frame.show('chat', 'ch-new-1');
-  assert.equal(fake.asked('chat.policy').length, asked, 'once');
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, undefined, 'the chat has it now');
-  await endAll(fake);
-});
-test('the page is left while the chat is told to keep “ask”: the same; what fails then is said for its own reason', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  const held = fake.hold('chat.policy');
-  await frame.write('First');
-  await frame.key('Enter');
-  await endAll(fake);
-  await frame.hide();
-  fake.fail('chat.policy', 'permission');
-  held.release();
-  await settle();
-  fake.fail('chat.policy', 'offline');
-  await frame.show('chat', '');
-  await settle();
-  assert.equal(frame.notices.length, 1);
-  assert.match(notice(frame), /This chat doesn’t keep “Ask before every tool” yet\. Can’t reach codemie\.example\.com/);
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, true);
-  await endAll(fake);
-});
-
-test('the account may not change what a chat asks: that is the reason then', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  fake.fail('chat.policy', 'permission');
-  await send(fake, frame, 'First');
-  await endAll(fake);
-  assert.match(notice(frame), /This chat doesn’t keep “Ask before every tool” yet\. Your account can’t open this/);
-  await frame.show('assistants');
-  await frame.show('chat', '');
-  assert.equal(frame.notices.length, 1, 'and it isn’t tried again by itself');
-});
-
-// ---------------------------------------------------------------- whose it is
-test('“ask” that the chat doesn’t keep yet goes with every message, whoever answers; only its own assistant’s setting ends that', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  fake.fail('chat.policy', 'offline');
-  await send(fake, frame, 'First');
-  await endAll(fake);
-  await frame.write('How high? @');
-  await frame.click('pick-assistant', { id: 'as-tides' });
-  await frame.key('Enter');
-  await endAll(fake);
-  fake.heal('chat.policy');
-  await frame.click('toggle-panel');
-  assert.deepEqual([pressed(frame, 'ask'), pressed(frame, 'smart', 'as-tides')], [true, true], 'each shows its own');
-  await frame.click('policy', { id: 'smart', assistant: 'as-tides' });
-  assert.deepEqual([pressed(frame, 'ask'), pressed(frame, 'smart', 'as-tides')], [true, true]);
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.deepEqual([sent(fake).at(-1).assistant, sent(fake).at(-1).ask], ['as-ledger', true]);
-  await endAll(fake);
-  free(fake);
-  S.chat.lists.clear();
-  await choose(frame, { model: 'deep' });
-  assert.match(hint(frame), /can’t be kept with Deep model/);
-  await frame.write('And tomorrow? @');
-  await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.match(hint(frame), /can’t be kept with Deep model/, 'nor for this one');
-  await frame.key('Enter');
-  assert.deepEqual([sent(fake).at(-1).assistant, sent(fake).at(-1).ask], ['as-tides', true]);
-  await endAll(fake);
-  await frame.click('policy', { id: 'smart', assistant: 'as-ledger' });
-  await frame.write('Third');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, undefined);
-  await endAll(fake);
-});
-/** A chat with Ledger reader that was to ask before every tool, and that CodeMie doesn't let keep it. */
-async function unkept(t, opts) {
-  const { fake, frame } = await open(t, 'new/as-ledger', opts);
-  await choose(frame, { ask: true });
-  fake.fail('chat.policy', 'offline');
-  const held = await begin(fake, frame, 'First');
-  return { fake, frame, taken: async () => { held.release(); await settle(); await endAll(fake); } };
-}
-const toTides = async (frame, text) => { await frame.write(`${text} @`); await frame.click('pick-assistant', { id: 'as-tides' }); };
-const newest = fake => { const { assistant, text, turn, ask } = sent(fake).at(-1); return [assistant, text ?? turn, ask]; };
-test('a chat that doesn’t keep “ask” yet: a message to another assistant asks too, also chosen while the first one was under way, and so does “Answer again”', async t => {
-  for (const when of ['after', 'while']) {
-    const { fake, frame, taken } = await unkept(t);
-    if (when === 'after') await taken();
-    await toTides(frame, 'How high?');
-    if (when === 'while') await taken();
-    assert.match(notice(frame), /Each message you send goes on asking for it/);
-    await frame.key('Enter');
-    assert.deepEqual(newest(fake), ['as-tides', 'How high?', true], when);
-    await endAll(fake);
-    await frame.click('answer-again');
-    assert.deepEqual(newest(fake), ['as-tides', 1, true], when);
-    await endAll(fake);
-  }
-});
-test('CodeMie names another assistant first by now: “ask” stays with the one it was chosen for', async t => {
-  const { fake, frame, taken } = await unkept(t);
-  await taken();
-  await toTides(frame, 'How high?');
-  await frame.key('Enter');
-  await endAll(fake);
-  // The one that answers now.
-  fake.data.chats[0].assistant = { id: 'as-tides', name: 'Tide planner' };
-  await frame.show('chat', 'ch-1');
-  await frame.show('chat', 'ch-new-1');
-  assert.match(box(frame).getAttribute('placeholder'), /Tide planner/);
-  await frame.click('toggle-panel');
-  assert.ok(pressed(frame, 'ask', 'as-ledger'));
-  assert.match(panel(frame), /Tide planner.*Every message here asks before every tool until this chat keeps what you chose for Ledger reader\./);
-  await frame.write('And now? @');
-  await frame.click('pick-assistant', { id: 'as-ledger' });
-  await frame.key('Enter');
-  assert.deepEqual(newest(fake), ['as-ledger', 'And now?', true]);
-  await endAll(fake);
-  fake.heal('chat.policy');
-  await frame.click('policy', { id: 'smart', assistant: 'as-tides' });
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.deepEqual(newest(fake), ['as-tides', 'Second', true], 'another one’s setting');
-  await endAll(fake);
-  await frame.click('policy', { id: 'ask', assistant: 'as-ledger' });
-  assert.equal(fake.data.chats[0].policy, 'ask');
-  assert.ok(pressed(frame, 'ask', 'as-ledger') && pressed(frame, 'ask', 'as-tides'), 'the chat asks whoever answers');
-  assert.doesNotMatch(panel(frame), /until this chat keeps/);
-  await frame.write('Third');
-  await frame.key('Enter');
-  assert.deepEqual(newest(fake), ['as-tides', 'Third', undefined], 'the chat has it now');
-  await endAll(fake);
-});
-test('the panel says of each assistant why it is asked, when the chat doesn’t keep “ask” yet: not of one that always asks', async t => {
-  for (const [own, says] of [['smart', true], ['ask', false]]) {
-    const { fake, frame, taken } = await unkept(t, { before: f => { f.data.assistants[1].policy = own; } });
-    await taken();
-    await toTides(frame, 'How high?');
-    await frame.key('Enter');
-    await endAll(fake);
-    await frame.click('toggle-panel');
-    assert.equal(/until this chat keeps what you chose for Ledger reader/.test(panel(frame)), says, own);
-  }
-});
-test('the assistant that “ask” was chosen for isn’t in the chat any more: the setting of who is there ends it', async t => {
-  const { fake, frame, taken } = await unkept(t);
-  await taken();
-  Object.assign(fake.data.chats[0], { assistant: { id: 'as-tides', name: 'Tide planner' }, turns: [] });
-  await frame.show('chat', 'ch-1');
-  await frame.show('chat', 'ch-new-1');
-  fake.heal('chat.policy');
-  await frame.write('Second');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, true);
-  await endAll(fake);
-  await frame.click('toggle-panel');
-  assert.ok(pressed(frame, 'ask', 'as-tides'), 'as the messages go');
-  await frame.click('policy', { id: 'smart', assistant: 'as-tides' });
-  await frame.write('Third');
-  await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, undefined);
-  await endAll(fake);
-});
-test('another chat is on screen when “ask” can’t be kept: the words name the chat they are about', async t => {
-  for (const [spoil, says] of [
-    [f => f.fail('chat.policy', 'offline'), /^“First” doesn’t keep “Ask before every tool” yet\. Can’t reach codemie\.example\.com\. Each message you send there goes on asking for it\.$/],
-    [f => { f.data.assistants[0].type = 'a2a'; }, /^“Ask before every tool” can’t be kept in “First”: tools of Ledger reader run without asking\.$/],
-  ]) {
+// ---------------------------------------------------------------- a new chat
+test('“ask” goes with the first message only: from then on the chat has it, whoever answers and wherever the page was', async t => {
+  for (const isAway of [false, true]) {
     const { fake, frame } = await open(t, 'new/as-ledger');
     await choose(frame, { ask: true });
-    const held = fake.hold('chat.policy');
-    await send(fake, frame, 'First');
-    await endAll(fake);
-    await frame.show('chat', 'ch-1');
-    spoil(fake);
+    const held = await begin(fake, frame, 'First');
+    if (isAway) await frame.hide();
+    fake.screen = !isAway;
     held.release();
     await settle();
-    assert.match(notice(frame), says);
+    fake.screen = true;
+    await endAll(fake);
+    if (isAway) await frame.show('chat', '');
+    assert.equal(fake.data.chats[0].policy, 'ask');
+    await frame.click('toggle-panel');
+    assert.ok(pressed(frame, 'ask'));
+    await toTides(frame, 'How high?');
+    await frame.key('Enter');
+    await endAll(fake);
+    assert.ok(pressed(frame, 'ask', 'as-tides'));
+    await frame.click('answer-again');
+    await endAll(fake);
+    assert.deepEqual(sent(fake).map(x => x.ask), [true, undefined, undefined]);
+    assert.deepEqual([fake.asked('chat.policy'), frame.notices], [[], []]);
   }
 });
-test('“ask” goes along to an assistant whose author fixed something else: said under the box, in the panel and once the chat has begun', async t => {
-  const says = /“Ask before every tool” can’t be kept with Tide planner: its author has fixed when it asks\./;
-  const { fake, frame } = await open(t, 'new/as-ledger', { before: f => Object.assign(f.data.assistants[1], { policy: 'smart', policyLocked: true }) });
-  await choose(frame, { ask: true });
-  await toTides(frame, 'How high?');
-  assert.match(hint(frame), says);
+test('what applies shows as soon as the chat is there, before anything of it is read', async t => {
+  const says = 'Tide planner’s author has fixed “Never ask”: its tools run without asking.';
+  for (const [first, change, shows] of [['as-ledger', {}, null], ['as-tides', {}, says], ['as-ledger', { unsure: true }, 'Connect doesn’t know yet whether its tools wait']]) {
+    const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { fixed('auto')(f); Object.assign(f.data.assistants[0], change); } });
+    await choose(frame, { ask: true });
+    if (first === 'as-tides') await toTides(frame, '');
+    await frame.click('toggle-panel');
+    const held = fake.hold('chat.get');
+    await send(fake, frame, 'First');
+    await endAll(fake);
+    if (shows) assert.ok(panel(frame).includes(shows)); else assert.doesNotMatch(panel(frame), /doesn’t know/);
+    if (first === 'as-ledger') { assert.ok(pressed(frame, 'ask')); await toTides(frame, 'How high?'); }
+    assert.equal(hint(frame), says);
+    held.release();
+    await settle();
+  }
+});
+test('while the first message is on its way it can’t be chosen what its tools ask: the message has gone without that', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
   await frame.click('toggle-panel');
-  assert.match(panel(frame), says);
-  await frame.key('Enter');
-  box(frame).focus();
-  await frame.key('Enter');
+  const held = await begin(fake, frame, 'First');
+  assert.ok(['ask', 'smart', 'auto'].every(id => frame.find('policy', { id }).getAttribute('aria-disabled') === 'true'));
+  assert.match(panel(frame), /These can be chosen once the chat has begun\./);
+  held.release();
+  await settle();
   await endAll(fake);
-  assert.equal(sent(fake).at(-1).ask, true);
-  assert.match(notice(frame), /^“Ask before every tool” can’t be kept in this chat: the author of Tide planner has fixed when it asks\.$/);
+  await frame.click('policy', { id: 'ask' });
+  assert.equal(fake.data.chats[0].policy, 'ask');
+  assert.ok(pressed(frame, 'ask'));
+});
+test('an assistant Connect couldn’t find out about in time: “ask” is taken back by pressing it again', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[0].unsure = true; } });
+  await frame.click('toggle-panel');
+  await frame.click('policy', { id: 'ask' });
+  assert.ok(pressed(frame, 'ask'));
+  assert.match(panel(frame), /Connect doesn’t know yet whether its tools wait\..* Press “Ask before every tool” again to take it back\./);
+  await frame.click('policy', { id: 'ask' });
+  assert.ok(!pressed(frame, 'ask'));
+  await send(fake, frame, 'First');
+  assert.equal(sent(fake)[0].ask, undefined);
+  await endAll(fake);
+  // Where another button takes it back, a double click doesn’t.
+  await frame.show('chat', 'new/as-tides');
+  await frame.click('policy', { id: 'ask', assistant: 'as-tides' });
+  await frame.click('policy', { id: 'ask', assistant: 'as-tides' });
+  assert.ok(pressed(frame, 'ask', 'as-tides'));
+  assert.doesNotMatch(panel(frame), /take it back/);
+  await frame.click('policy', { id: 'smart', assistant: 'as-tides' });
+  assert.ok(pressed(frame, 'smart', 'as-tides'));
+});
 
-  // In a chat that has begun, for one message.
-  const { fake: other, frame: page, taken } = await unkept(t);
-  Object.assign(other.data.assistants[1], { policy: 'smart', policyLocked: true });
-  await taken();
-  await toTides(page, 'How high?');
-  assert.match(hint(page), says);
+// ---------------------------------------------------------------- a chat that exists
+test('a setting that isn’t kept is said, and changes nothing here', async t => {
+  const { fake, frame } = await open(t);
+  await frame.click('toggle-panel');
+  fake.fail('chat.policy', 'server', 'CodeMie didn’t save that this chat asks before tools run');
+  await frame.click('policy', { id: 'ask' });
+  assert.equal(frame.notices.length, 1);
+  assert.ok(pressed(frame, 'smart'));
+  await send(fake, frame);
+  assert.equal(sent(fake)[0].ask, undefined);
+  await endAll(fake);
 });
 test('two settings one after the other: what was read after the first one doesn’t bring it back, nor who else answers here', async t => {
   const { fake, frame } = await open(t);
@@ -279,64 +158,129 @@ test('two settings one after the other: what was read after the first one doesn�
   await frame.key('Enter');
   await endAll(fake);
   await frame.click('toggle-panel');
-  const { call } = fake;
-  let late;
-  const gate = new Promise(done => { late = done; });
-  let isFirst = true;
-  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get' && isFirst) { isFirst = false; await gate; } return got; };
+  const go = late(fake);
   await frame.click('policy', { id: 'ask', assistant: 'as-ledger' });
   await frame.click('policy', { id: 'smart', assistant: 'as-ledger' });
   assert.ok(pressed(frame, 'smart', 'as-ledger') && pressed(frame, 'ask', 'as-tides'));
-  late();
+  go();
   await settle();
   assert.ok(pressed(frame, 'smart', 'as-ledger') && pressed(frame, 'ask', 'as-tides'));
 });
 test('nor does what was read when the panel opened', async t => {
   const { fake, frame } = await open(t);
-  const { call } = fake;
-  let late;
-  const gate = new Promise(done => { late = done; });
-  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get') await gate; return got; };
+  const go = late(fake);
   await frame.click('toggle-panel');
   await frame.click('policy', { id: 'ask', assistant: 'as-ledger' });
-  late();
+  go();
   await settle();
   assert.ok(pressed(frame, 'ask', 'as-ledger'));
 });
-test('another setting is chosen while the chat is still told to keep “ask”: what fails then isn’t told as if “ask” went on', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await choose(frame, { ask: true });
-  const held = fake.hold('chat.policy');
-  await send(fake, frame, 'First');
-  await endAll(fake);
+test('nor what was read when the chat was opened again; what is new in the chat comes all the same', async t => {
+  const { fake, frame } = await open(t);
   await frame.click('toggle-panel');
-  await frame.click('policy', { id: 'smart' });
-  fake.fail('chat.policy', 'offline');
-  held.release();
+  await frame.show('chat', 'ch-2');
+  fake.data.chats[0].turns[0].answers[0].text = 'Worse than spring';
+  const go = late(fake);
+  await frame.show('chat', 'ch-1');
+  await frame.click('policy', { id: 'ask' });
+  assert.ok(pressed(frame, 'ask'));
+  go();
   await settle();
-  assert.deepEqual(frame.notices, []);
-  await frame.write('Second');
+  assert.ok(pressed(frame, 'ask'));
+  assert.match(words(frame.html()), /Worse than spring/);
+});
+test('a chat that was told to ask is deleted under a message before it was read again: the new chat asks', async t => {
+  const { fake, frame } = await open(t);
+  await frame.click('toggle-panel');
+  const reading = fake.hold('chat.get');
+  await frame.click('policy', { id: 'ask' });
+  assert.ok(pressed(frame, 'ask'), 'it shows at once');
+  const held = await begin(fake, frame, 'And winter?');
+  await frame.click('head-menu');
+  await frame.click('delete-chat');
+  fake.fail('chat.send', 'not_found');
+  held.release();
+  reading.release();
+  await settle();
+  fake.heal('chat.send');
+  await frame.show('chat', 'new/as-ledger');
+  box(frame).focus();
   await frame.key('Enter');
-  assert.equal(sent(fake).at(-1).ask, undefined);
+  assert.deepEqual(sent(fake).at(-1), { assistant: 'as-ledger', text: 'And winter?', files: [], ask: true });
   await endAll(fake);
 });
-test('the chat was told to keep “ask” while no page was on screen, and the answer comes when one is: it is told again, without a word about rights', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
+
+// ---------------------------------------------------------------- who asks less all the same
+const LESS = [
+  ['fixed “never”', fixed('auto'), 'Tide planner’s author has fixed “Never ask”: its tools run without asking.'],
+  ['fixed “changes”', fixed('smart'), 'Tide planner’s author has fixed “Ask before changes”: looking things up runs on its own.'],
+  ['outside', f => { f.data.assistants[1].type = 'a2a'; }, 'Tide planner runs outside CodeMie: its tools run without asking.'],
+  ['its model', f => { free(f); f.data.assistants[1].model = 'Deep model'; }, '“Ask before every tool” can’t be kept with Deep model: its tools run without asking.'],
+];
+test('an assistant that asks less, in a chat that asks: one line under the box as soon as it is the one who answers, and the same in the panel', async t => {
+  for (const [why, before, says] of LESS) {
+    // Its own new chat; one that was begun for another assistant; and a chat that asks, for one message.
+    const own = await open(t, 'new/as-ledger', { before });
+    await choose(own.frame, { ask: true });
+    await toTides(own.frame, 'How high?');
+    assert.equal(hint(own.frame), says, `${why}: along with the text`);
+    assert.deepEqual(own.frame.notices, [], why);
+    await own.frame.click('toggle-panel');
+    assert.equal(panel(own.frame), `Before a tool runs TP Tide planner ${says}`, why);
+
+    const chat = await open(t, 'ch-1', { before: f => { before(f); f.data.chats[0].policy = 'ask'; } });
+    assert.match(hint(chat.frame), /^Return sends/);
+    await toTides(chat.frame, 'How high?');
+    assert.equal(hint(chat.frame), says, `${why}: for one message`);
+    assert.equal(words(chat.frame.html()).split('without asking').length + words(chat.frame.html()).split('don’t ask you').length, why === 'fixed “changes”' ? 2 : 3, 'once');
+    await chat.frame.key('Enter');
+    await endAll(chat.fake);
+    assert.match(hint(chat.frame), /^Return sends/, 'the other one answers again');
+    await chat.frame.click('toggle-panel');
+    assert.match(panel(chat.frame), new RegExp(`Never ask.* Tide planner ${says}$`));
+
+    // A chat of its own that asks, and one that doesn’t.
+    for (const policy of ['ask', 'smart']) {
+      const { frame } = await open(t, 'ch-2', { before: f => { before(f); f.data.chats[1].policy = policy; } });
+      if (policy === 'ask') assert.equal(hint(frame), says, why); else assert.match(hint(frame), /^Return sends/, why);
+      await frame.click('toggle-panel');
+      assert.equal(panel(frame), `Before a tool runs TP Tide planner ${says}`, `${why}, ${policy}`);
+    }
+  }
+});
+test('the chat and its assistant are changed in CodeMie meanwhile: the panel reads it, and the line is there', async t => {
+  const { fake, frame } = await open(t, 'ch-2');
+  fixed('auto')(fake);
+  fake.data.chats[1].policy = 'ask';
+  await frame.click('toggle-panel');
+  assert.equal(hint(frame), LESS[0][2]);
+});
+test('the line stays when the message wasn’t taken: Return sends it once more', async t => {
+  const { fake, frame } = await open(t, 'ch-2', { before: f => { fixed('auto')(f); f.data.chats[1].policy = 'ask'; } });
+  fake.fail('chat.send', 'offline');
+  await frame.write('And tomorrow?');
+  await frame.key('Enter');
+  assert.match(hint(frame), /^Not sent\. .* Tide planner’s author has fixed “Never ask”: its tools run without asking\.$/);
+});
+test('the assistant’s own model can’t wait and another one is chosen: nobody knows what applies then, and that is said', async t => {
+  const { frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; f.data.chats[0].policy = 'ask'; } });
+  await frame.click('toggle-panel');
+  assert.match(hint(frame), /can’t be kept with Plain model/);
+  await choose(frame, { model: 'deep' });
+  assert.match(hint(frame), /^Connect doesn’t know yet whether its tools wait\. It checks before each message\.$/);
+});
+test('an assistant’s name never becomes a tag in these words', async t => {
+  const { frame } = await open(t, 'ch-2', { before: f => { fixed('auto')(f); f.data.chats[1].policy = 'ask'; f.data.assistants[1].name = HOSTILE; f.data.chats[1].assistant.name = HOSTILE; } });
+  await frame.click('toggle-panel');
+  assert.match(hint(frame), /^<img .*’s author has fixed/);
+  assert.equal(frame.doc.querySelectorAll('img').length, 0);
+});
+test('a policy that is fixed and that nobody knows, in a new chat that asks: the panel says so, and not only the name', async t => {
+  const { frame } = await open(t, 'new/as-ledger', { before: f => Object.assign(f.data.assistants[1], { unsure: true, policyLocked: true }) });
   await choose(frame, { ask: true });
-  const first = await begin(fake, frame, 'First');
-  await frame.hide();
-  fake.screen = false;
-  const held = fake.hold('chat.policy');
-  first.release();
-  await settle();
-  await endAll(fake);
-  assert.equal(fake.asked('chat.policy').length, 1);
-  fake.screen = true;
-  await frame.show('chat', '');
-  held.release();
-  await settle();
-  assert.deepEqual(frame.notices, []);
-  assert.equal(fake.data.chats[0].policy, 'ask');
+  await toTides(frame, 'How high?');
+  await frame.click('toggle-panel');
+  assert.match(panel(frame), /Tide planner Connect doesn’t know yet whether its tools wait\. It checks before each message\.$/);
 });
 
 // ---------------------------------------------------------------- an answer under way

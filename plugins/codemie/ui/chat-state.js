@@ -24,9 +24,8 @@ export const fresh = () => ({
   /** What isn't sent yet (unsent.js): by key, the text and files of each message box with what they go
    *  with; the ones that have left their place to another; and files that are being read, `{given, unit}`. */
   units: new Map(), aside: [], coming: [],
-  /** What is still to be said about them, and the chats that are still to keep “ask” (send.js), once the
-   *  page is on screen. */
-  untold: [], unkept: [],
+  /** What is still to be said about them, once the page is on screen. */
+  untold: [],
   /** Assistants as read in full, by id: `{item, fault}`. */
   who: new Map(),
   /** Rows of steps that were opened (or, at the level Full, closed), and outputs read in full. */
@@ -46,7 +45,7 @@ export const fresh = () => ({
 
 // ---------------------------------------------------------------- one chat
 export const blankOne = (id, more = {}) => ({
-  id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, assistants: [], turns: [], earlier: null,
+  id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, asks: false, assistants: [], turns: [], earlier: null,
   totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, told: '', isNew: false, checking: null, reads: guard(), counts: guard(), ...more,
 });
 export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null, error: null });

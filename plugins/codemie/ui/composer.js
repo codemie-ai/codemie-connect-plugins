@@ -28,7 +28,7 @@ function hint() {
   const { draft: d, check } = unitOf();
   const why = whyNot();
   if (why === 'sending') return ['Sending…'];
-  if (d.trouble) return [`<b>Not sent. ${esc(d.trouble.title)}.</b> Your message is still here.`, true];
+  if (d.trouble) return [`<b>Not sent. ${esc(d.trouble.title)}.</b> Your message is still here. ${unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
   const held = d.held && {
     answering: `${esc(nameOf(lastAnswer(S.chat.one)?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,
@@ -58,7 +58,7 @@ export function composerHtml() {
   const chips = d.files.map(chipHtml).join('') + (reading ? `<span class="file up"><span class="spin"></span><span class="cut">Meeting notes<small>Reading…</small></span></span>` : '');
   const model = modelName();
   // The slots are always there: Connect draws by position, and the box must stay the same element.
-  return `<div class="overs">${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
+  return `<div class="overs">${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>${btn('Cancel', 'end-edit', { cls: 'sm ghost', disabled: d.sending !== null })}</div>` : ''}${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) && !unkept() ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
     <div class="composer"><div class="files">${chips}</div><textarea rows="1" data-input="draft" aria-label="${esc(who?.name ? `Message to ${who.name}` : 'Message')}" placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${esc(d.text)}</textarea>
       <div class="composer-bar">${slot(noFiles(who) ? '' : ibtn('paperclip', picking() ? 'Choosing files…' : 'Attach files, or drop them here', 'attach', { disabled: picking() }))}
         ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() ? 'Data' : 'Data sources belong to a project, and this chat has none' })}

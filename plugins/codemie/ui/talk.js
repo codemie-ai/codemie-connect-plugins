@@ -7,7 +7,7 @@ import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats, titleOf } from './rail.js';
-import { draftOf, dropEdit, isAskOf, letGo, tell } from './unsent.js';
+import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
@@ -260,29 +260,22 @@ export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () =
 /** What the panel shows of a chat, as it is after an answer or another setting. */
 export async function readTotals(one) {
   const mine = one.counts.take();
-  const { totals, name, assistants } = await call('chat.get', { chat: one.id });
+  const { totals, name, asks, assistants } = await call('chat.get', { chat: one.id });
   if (!mine()) return;
-  Object.assign(one, { totals, name: name ?? one.name });
+  Object.assign(one, { totals, asks, name: name ?? one.name });
   for (const a of one.assistants) { const { policy, policyLocked } = assistants.find(x => x.id === a.id) ?? a; Object.assign(a, { policy, policyLocked }); }
 }
-/** A chat in a notice: another one may be on screen by then. */
-export const chatName = (one, here) => (isShown(one) ? here : `“${titleOf(one)}”`);
-/** What one of the chat's assistants asks from now on; `p` are the chat's choices, whose “ask” ends with the
- *  setting of the one it was chosen for. Asking less than now opens Connect's dialog: what it gives back is
- *  what applies. */
-export async function setPolicy(one, p, assistant, policy) {
+/** What one of the chat's assistants asks from now on. Asking less than now opens Connect's dialog: what it
+ *  gives back is what applies. “Ask before every tool” is for everybody who answers in this chat. */
+export async function setPolicy(one, assistant, policy) {
   const got = await call('chat.policy', { chat: one.id, assistant, policy });
-  // What was read before this doesn't know it.
-  one.counts.drop();
-  if (isAskOf(p, one, assistant)) p.ask = false;
+  one.asks ||= policy === 'ask';
   const a = one.assistants.find(x => x.id === assistant);
   if (a) a.policy = got.policy;
-  const name = a?.name || nameOf(assistant) || 'this assistant';
-  if (policy === 'ask' && got.policy !== 'ask') tell(`“Ask before every tool” can’t be kept in ${chatName(one, 'this chat')}: ${got.policy === 'auto' ? `tools of ${name} run without asking` : `the author of ${name} has fixed when it asks`}.`);
   if (got.running) tell('This counts from the next message on. The answer under way goes on with the old rule.');
-  redraw();
-  // Asking more is for everybody who answers in this chat.
-  if (one.assistants.length > 1) readTotals(one).then(redraw, () => {});
+  // What was read before this doesn't know it: it is dropped, and the chat read again.
+  one.counts.drop();
+  if (isShown(one)) readOne(one);
 }
 /** Reads what the service cut from a step. */
 export async function loadRest(one, { turn: index, answer: n, step, key }) {

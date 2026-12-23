@@ -1,9 +1,9 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast } from './kit.js';
+import { call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
-import { isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
-import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
+import { isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
 
 const TYPING = 250;
 
@@ -54,21 +54,29 @@ export function unasked(who, chosen) {
   const model = isOutside(who) ? null : modelOf(who, chosen);
   return model?.waits === false ? model.name || model.id : '';
 }
-/** What to say when “Ask before every tool” is on for `who` and such a model answers, or its author has fixed
- *  something else; else ''. */
-export function unkept(who = answerer()) {
-  const { one, who: known } = S.chat;
-  const { policy, policyLocked, name } = one?.assistants.find(a => a.id === who?.id) ?? known.get(who?.id)?.item ?? {};
-  if (policy !== 'ask' && !picksOf().ask) return '';
+const ruleOf = who => S.chat.one?.assistants.find(a => a.id === who?.id) ?? S.chat.who.get(who?.id)?.item ?? {};
+/** Why `who` can't be made to ask before every tool, as a sentence; '' when it can. */
+export function asksLess(who) {
+  const name = esc(who.name || nameOf(who.id) || 'This assistant');
+  if (isOutside(who)) return `${name} runs outside CodeMie: its tools run without asking.`;
+  if (S.account.features?.approvals === false) return 'Your company’s CodeMie can’t hold a tool back: they run without asking.';
+  const { policy, policyLocked } = ruleOf(who);
+  const isFree = policyLocked && policy === 'auto';
+  // Not the author's doing: what applies is what its own model allows. For another model nobody knows.
+  const isModel = isFree && unasked(who, null);
+  if (isFree && !isModel) return models()?.items ? `${name}’s author has fixed “Never ask”: its tools run without asking.` : `Tools of ${name} run without asking.`;
   const model = unasked(who);
-  const why = model ? 'its tools run without asking' : policyLocked && policy === 'smart' ? 'its author has fixed when it asks' : '';
-  return why && `“Ask before every tool” can’t be kept with ${esc(model || name || 'this assistant')}: ${why}.`;
+  if (model) return `“Ask before every tool” can’t be kept with ${esc(model)}: its tools run without asking.`;
+  if (isModel) return UNSURE;
+  return policyLocked && policy === 'smart' ? `${name}’s author has fixed “Ask before changes”: looking things up runs on its own.` : '';
 }
+/** The same when `who` is to ask before every tool; else ''. */
+export const unkept = (who = answerer()) => (who && (asksAll() || ruleOf(who).policy === 'ask') ? asksLess(who) : '');
 /** Reads the lists that what is on screen needs, once each: after a failure only a menu asks again. */
 export function wantLists() {
   if (S.account.state !== 'in') return;
   const { lists, panel } = S.chat;
-  if ((panel || picksOf().ask || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
+  if ((panel || asksAll() || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
   if (panel && !lists.has(makersKey())) loadMakers();
 }
 const TOOLS = [

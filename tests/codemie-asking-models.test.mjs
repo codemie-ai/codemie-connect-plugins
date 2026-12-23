@@ -47,15 +47,16 @@ test('“ask” goes along to an assistant whose own model is one of these: said
   await frame.click('toggle-panel');
   assert.match(panel(frame), /can’t be kept with Deep model/);
 });
-test('Connect can’t keep “ask” as it was asked to: it is said, and the panel shows what applies', async t => {
-  const { fake, frame } = await open(t);
+test('Connect can’t keep “ask” as it was asked to: it is said under the box, and the panel shows what applies', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: free });
   await frame.click('toggle-panel');
+  // Changed in CodeMie meanwhile.
   fake.data.chats[0].model = 'deep';
-  free(fake);
   await frame.click('policy', { id: 'ask' });
-  assert.match(notice(frame), /^“Ask before every tool” can’t be kept in this chat: tools of Ledger reader run without asking\.$/);
-  assert.ok(pressed(frame, 'auto'));
-  assert.equal(frame.notices.length, 1);
+  const says = /“Ask before every tool” can’t be kept with Deep model: its tools run without asking\./;
+  assert.match(hint(frame), says);
+  assert.match(panel(frame), says);
+  assert.ok(!frame.doc.querySelector('.config [data-act=policy]'));
 });
 test('a model’s name never becomes a tag, wherever these words stand', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { free(f); f.data.models[1].name = HOSTILE; } });
@@ -68,20 +69,20 @@ test('a model’s name never becomes a tag, wherever these words stand', async t
 test('an assistant whose own model is one of these: the panel gives that reason, and not the author', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; } });
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /With Plain model its tools run without asking\./);
-  assert.doesNotMatch(panel(frame), /The author has fixed this/);
+  assert.match(panel(frame), /can’t be kept with Plain model: its tools run without asking\./);
+  assert.doesNotMatch(panel(frame), /author has fixed/);
   await frame.click('open-picker', { kind: 'model' });
   assert.match(words(frame.find('pick-model', { id: '' }).innerHTML), /The assistant’s own Plain model · Its tools run without asking/);
   await frame.click('pick-model', { id: 'deep' });
-  assert.doesNotMatch(panel(frame), /The author has fixed this/, 'nor for a message to another model');
+  assert.doesNotMatch(panel(frame), /author has fixed/, 'nor for a message to another model');
 });
 test('the author fixed “never ask”: a chosen model whose tools can’t wait doesn’t read as if another one would ask', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.assistants[0], { policy: 'auto', policyLocked: true }); } });
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /Never ask\. The author has fixed this\./);
+  assert.match(panel(frame), /Ledger reader’s author has fixed “Never ask”/);
   await choose(frame, { model: 'deep' });
-  assert.match(panel(frame), /Never ask\. The author has fixed this\./);
-  assert.doesNotMatch(panel(frame), /With Deep model/);
+  assert.match(panel(frame), /Ledger reader’s author has fixed “Never ask”/);
+  assert.doesNotMatch(panel(frame), /with Deep model/);
 });
 test('Connect couldn’t find out in time what applies: the panel says that, and not that tools never ask', async t => {
   const says = /Connect doesn’t know yet whether its tools wait\. It checks before each message\./;
@@ -95,8 +96,8 @@ test('Connect couldn’t find out in time what applies: the panel says that, and
     assert.ok(all.every(b => b.getAttribute('aria-pressed') === 'false'));
     if (policyLocked) continue;
     await frame.click('policy', { id: 'ask' });
-    assert.ok(pressed(frame, 'ask'));
-    assert.doesNotMatch(panel(frame), says, 'known by now');
+    assert.ok(pressed(frame, 'ask'), 'the chat asks');
+    assert.match(panel(frame), says);
     // And before a chat has begun.
     await frame.show('chat', 'new/as-ledger');
     assert.match(panel(frame), says);
@@ -111,29 +112,21 @@ test('why tools run without asking isn’t known before the models are: no reaso
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; } });
   const held = fake.hold('models.list');
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /Ledger reader Its tools run without asking\./);
+  assert.match(panel(frame), /Tools of Ledger reader run without asking\./);
   assert.doesNotMatch(panel(frame), /author has fixed/);
   held.release();
   await settle();
-  assert.match(panel(frame), /With Plain model its tools run without asking\./);
+  assert.match(panel(frame), /can’t be kept with Plain model: its tools run without asking\./);
 });
-test('the author fixed “ask”, and the message goes to such a model: both are said', async t => {
+test('the author fixed “ask”, and the message goes to such a model: that is said, and nothing else', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.assistants[0], { policy: 'ask', policyLocked: true }); } });
   await choose(frame, { model: 'deep' });
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /Ask before every tool\. The author has fixed this\. “Ask before every tool” can’t be kept with Deep model/);
+  assert.match(panel(frame), /Ledger reader “Ask before every tool” can’t be kept with Deep model: its tools run without asking\. Model/);
   assert.match(hint(frame), /can’t be kept with Deep model/);
   fake.dropped.set('h-1', 'chart.png');
   await frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
   assert.match(hint(frame), /can’t be kept with Deep model.*Deep model can’t read pictures/);
-});
-test('an assistant that runs outside CodeMie has its own words: nothing about a model’s tools is added', async t => {
-  const { frame } = await open(t, 'new/as-ledger', { before: f => { free(f); Object.assign(f.data.assistants[1], { type: 'a2a', model: 'Deep model' }); } });
-  await choose(frame, { ask: true });
-  await frame.write('How high? @');
-  await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.match(notice(frame), /runs outside CodeMie, so its tools don’t ask you first/);
-  assert.match(hint(frame), /^Return sends/);
 });
 test('Connect asks before a message to such a model: No leaves it in the box without a word, Yes sends it', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: free });

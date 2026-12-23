@@ -3,7 +3,7 @@
 // `new:<assistant>`, so that nothing typed or chosen for one assistant is sent to another. A unit
 // moves only as a whole, and only by what is in this file.
 import { call, redraw, S, toast } from './kit.js';
-import { isGone, isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+import { isGone, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
 import { isSame } from './ends.js';
 
 export const MOST_SKILLS = 10;
@@ -11,10 +11,10 @@ const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
 const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
 /** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
  *  is asked anew and its question, with the draft it stands in front of; `sending` the text that is on its way (null when
- *  none is). `picks` is what each message goes with; null means that the user chose nothing. Its `ask` is
- *  true in a new chat; in a chat that doesn't keep “Ask before every tool” yet, the id of the assistant it was
- *  chosen for, and until then every message there says it, whoever answers. `check`:
- *  whether the assistant takes these choices is being found out (`running`), or couldn't be (`failed`).
+ *  none is). `picks` is what each message goes with; null means that the user chose nothing. `ask` is for a
+ *  new chat only: Connect makes it as one that asks before every tool, and from then on the chat has it
+ *  (`one.asks`). `check`: whether the assistant takes these choices is being found out (`running`), or
+ *  couldn't be (`failed`).
  *  `into`: this unit has become part of that one. A message holds on to its unit, not to a key. */
 const blank = assistant => ({
   assistant, draft: { text: '', files: [], to: null, edit: null, trouble: null, held: false, sending: null }, picks: { ...NOTHING }, check: null, into: null,
@@ -58,9 +58,8 @@ function newUnit(id, at) {
 }
 export const draftOf = chat => unitOf(chat).draft;
 export const picksOf = chat => unitOf(chat).picks;
-/** “Ask before every tool”, as it is in a chat's choices `p`, was chosen for this assistant; it is anyone's when
- *  that one isn't in the chat any more, since nobody could end it then. */
-export const isAskOf = (p, one, id) => p.ask === true || p.ask === id || (!!p.ask && !one.assistants.some(a => a.id === p.ask));
+/** The chat on screen asks before every tool, whoever answers, as far as an assistant allows that. */
+export const asksAll = () => (S.chat.one ? S.chat.one.asks : picksOf().ask);
 /** Who answers the message in the box. */
 export const answerer = () => draftOf().to ?? main();
 /** The new chat this unit belongs to is the one on screen (or was, when the page was left). */
@@ -157,7 +156,7 @@ export function comeBack(assistant) {
   if (back.some(u => u.into && u.check)) fit(s.units.get(keyOf(assistant)));
 }
 /** CodeMie made a chat of a first message: its unit is the chat's from now on, joined with what was
- *  typed there already if the chat was opened from the list. Gives the chat's unit. */
+ *  typed there already if the chat was opened from the list. */
 export function becomeChat(unit, chat) {
   const s = S.chat;
   const { assistant } = unit;
@@ -168,24 +167,17 @@ export function becomeChat(unit, chat) {
   const left = there && !isBlank(there) ? join(unit, there) : [];
   if (there && isBlank(there)) there.into = unit;
   s.units.set(chat, nowOf(unit));
+  nowOf(unit).picks.ask = false;
   if (left.length) tell(`Left out in this chat: ${left.join(', ')}.`);
   comeBack(assistant);
-  return nowOf(unit);
 }
-/** The more a policy asks, the later it stands here. */
-const STRICT = ['auto', 'smart', 'ask'];
 /** A message wasn't taken, and its chat was deleted meanwhile: it is one of a new chat with who should have
- *  answered it. `was` are the policies of who answered in that chat: a new one asks no less than any of them,
- *  and before every tool when one of them (null) isn't known. */
-export function startAnew(unit, assistant, was) {
+ *  answered it, which asks before every tool if that chat did. */
+export function startAnew(unit, assistant, asks) {
   const { draft: d, picks } = unit;
   if (d.edit) Object.assign(d, { text: joined(d.edit.before.text, d.text), files: [...d.edit.before.files, ...d.files], edit: null });
   d.to = null;
-  const own = S.chat.who.get(assistant)?.item;
-  const most = was.includes(null) ? 'ask' : STRICT[Math.max(0, ...was.map(x => STRICT.indexOf(x)))];
-  // “Ask before changes” is how a chat begins: it holds back nobody whose author decided otherwise.
-  const isMore = most === 'ask' || (most === 'smart' && !own?.policyLocked);
-  picks.ask = !!picks.ask || (isMore && STRICT.indexOf(most) > STRICT.indexOf(own?.policy));
+  picks.ask = asks;
   unit.assistant = assistant;
   S.chat.aside.push(unit);
   comeBack(assistant);
@@ -232,8 +224,7 @@ export async function fit(unit, words = []) {
     left.push(...strange.map(x => x.name));
     p.sources = p.sources.filter(x => !strange.includes(x));
   }
-  const name = nameFor(id);
-  tellAll([...words, ...(left.length ? [`${name} doesn’t take these, so they were left out: ${left.join(', ')}.`] : []), ...(p.ask && isOutside({ id }) ? [`${name} runs outside CodeMie, so its tools don’t ask you first.`] : [])]);
+  tellAll([...words, ...(left.length ? [`${nameFor(id)} doesn’t take these, so they were left out: ${left.join(', ')}.`] : [])]);
   redraw();
 }
 

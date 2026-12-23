@@ -112,13 +112,6 @@ test('another assistant is chosen for the next message, and the first one isn’
   assert.equal(sent(fake).at(-1).assistant, 'as-ledger');
   await endAll(fake);
 });
-test('“ask” goes along to an assistant outside CodeMie, and it says that its tools don’t ask', async t => {
-  const { frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[1].type = 'bedrock_agentcore_runtime'; } });
-  await choose(frame, { ask: true });
-  await frame.write('How high? @');
-  await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.match(notice(frame), /Tide planner runs outside CodeMie, so its tools don’t ask you first/);
-});
 test('an assistant’s project doesn’t have the chosen model: it is left out, and said', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger');
   await choose(frame, { model: 'deep' });

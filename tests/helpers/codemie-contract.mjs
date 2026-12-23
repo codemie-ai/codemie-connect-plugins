@@ -164,5 +164,6 @@ export function argProblem(op, args) {
   const wrong = (def.either ?? [def.args]).map(shape => shapeProblem(args, shape));
   if (op === 'assistants.list' && args.sort && args.scope !== 'marketplace') return '“sort” works in the marketplace only';
   if (op === 'chat.send' && args.turn == null && !words(args.text)) return '“text” is needed for a new message';
+  if (op === 'chat.send' && args.ask && args.chat) return '“ask” is for a new chat; one that exists has “chat.policy”';
   return wrong.includes('') ? '' : wrong[0];
 }

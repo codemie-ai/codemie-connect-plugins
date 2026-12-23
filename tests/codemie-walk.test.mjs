@@ -1,8 +1,8 @@
 // Unsent messages in every order: two assistants, typing, “ask before every tool”, a model and a skill,
 // sending, leaving, new chats, and answers that come as success, `offline` or `cancelled`. The page is
 // walked as a graph: in each state that differs, each step that is possible there is taken once, and
-// after every step the same few things must hold. The last walk goes on in a chat that has begun with
-// “ask before every tool” and that CodeMie doesn't let keep it.
+// after every step the same few things must hold. The last walks go on in a chat that has begun: what it asks
+// is set, for one assistant or both, while messages and older readings of the chat are on their way.
 //
 //   node --test tests/codemie-walk.test.mjs             a share of the steps, always the same one
 //   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes ten minutes
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { main } from '../plugins/codemie/ui/chat-state.js';
 import { dispatch, S } from '../plugins/codemie/ui/kit.js';
-import { boxOf, endAll, listed, open, sent, words } from './helpers/chat-page.mjs';
+import { boxOf, endAll, hint, listed, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
 const WHO = { L: { id: 'as-ledger', name: 'Ledger reader', model: 'deep', skill: 'sk-digest' }, T: { id: 'as-tides', name: 'Tide planner', model: 'plain', skill: 'sk-knots' } };
@@ -18,35 +18,38 @@ const otherOf = who => (who === 'L' ? 'T' : 'L');
 const STARTER = 'What changed this week?';
 const IS_ALL = process.env.WALK === 'all';
 const REPLIES = ['ok', 'offline', 'cancelled'];
+/** Tide planner's author has fixed how much it asks. */
+const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
+/** What stands under the box then, in a chat that asks before every tool. */
+const LESS = /Tide planner’s author has fixed “(Never ask|Ask before changes)”/;
 
 /** One walk through the page: what the user did in it, as the test remembers it by itself. */
-async function begin(t, most) {
-  const { fake, frame } = await open(t, 'new/as-ledger');
+async function begin(t, most, before) {
+  const { fake, frame } = await open(t, 'new/as-ledger', { before });
   await frame.click('toggle-panel');
   return { fake, frame, most, at: 'L', did: Object.fromEntries(Object.keys(most).filter(k => most[k] < Infinity).map(k => [k, 0])), held: [], checked: 0,
     /** By word: for whom it was typed, and whether “ask” was on in its box. By choice: for whom it was made. */
     words: new Map(), made: new Map(), flying: [] };
 }
-/** The same in a chat that was to ask before every tool. `asks`: whether the user still wants that. `both`: the
- *  other assistant has answered there too. */
-const beginUnkept = both => async (t, most) => {
-  const w = await begin(t, most);
-  w.words.set('w9', { who: 'L', ask: true });
+/** The same in a chat that has begun, with “ask” or without a policy of its own; the other assistant has answered
+ *  there too. */
+const begun = (ask, before) => async (t, most) => {
+  const w = await begin(t, most, before);
   w.made.set('ask', new Set(['L', 'T']));
-  await w.frame.click('policy', { id: 'ask' });
-  w.fake.fail('chat.policy', 'offline');
-  await w.frame.write('w9');
-  await w.frame.key('Enter');
-  await endAll(w.fake);
-  Object.assign(w, { at: 'begun', chat: S.chat.at.id, asks: true });
-  if (both) {
-    w.words.set('w8', { who: 'T', ask: true });
-    await STEPS.to.go(w);
-    await w.frame.write('w8');
-    await w.frame.key('Enter');
+  if (ask) await w.frame.click('policy', { id: 'ask' });
+  // An older reading of the chat, held back once it is read.
+  const { call } = w.fake;
+  w.fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get' && w.slow) { w.slow = false; await new Promise(go => { w.late = go; }); } return got; };
+  w.read = () => call('chat.get', { chat: w.chat });
+  for (const [word, who] of [['w9', 'L'], ['w8', 'T']]) {
+    w.words.set(word, { who, ask });
+    if (who === 'T') await STEPS.to.go(w);
+    await w.frame.write(word);
+    await press(w);
     await endAll(w.fake);
+    Object.assign(w, { at: 'begun', chat: S.chat.at.id });
   }
-  check(w);
+  await check(w);
   return w;
 };
 const units = () => [...S.chat.units.values(), ...S.chat.aside];
@@ -58,16 +61,30 @@ const begunOf = w => w.fake.data.chats.find(c => c.id === w.chat);
 /** Who answers what is in the box, as it says itself. */
 const namedAt = w => Object.keys(WHO).find(k => boxOf(w.frame).getAttribute('aria-label') === `Message to ${WHO[k].name}`);
 const isIn = (w, who) => S.chat.one.assistants.some(a => a.id === WHO[who].id);
-/** CodeMie keeps a setting for once, and then it doesn't any more. */
-async function setting(w, who, id) {
-  w.fake.heal('chat.policy');
+const policyOf = (w, who, id) => w.frame.doc.querySelector(`[data-act=policy][data-id=${id}][data-assistant=${WHO[who].id}]`);
+/** What the chat asks for one of its assistants is set. */
+const setting = (who, id) => ({ can: w => isBegun(w) && policyOf(w, who, id)?.getAttribute('aria-pressed') === 'false', async go(w) {
   await w.frame.click('policy', { id, assistant: WHO[who].id });
   await settle();
-  w.fake.fail('chat.policy', 'offline');
-}
+  assert.equal(policyOf(w, who, id).getAttribute('aria-pressed'), 'true');
+  if (id === 'ask') assert.equal(begunOf(w).policy, 'ask');
+} });
 const boxText = w => boxOf(w.frame)?.value ?? '';
 const isSending = w => w.frame.doc.querySelector('.go-slot .spin') !== null;
-const asks = w => w.frame.doc.querySelectorAll('[data-act=policy]').some(b => b.dataset.id === 'ask' && b.getAttribute('aria-pressed') === 'true');
+const asks = w => LESS.test(hint(w.frame)) || w.frame.doc.querySelectorAll('[data-act=policy]').some(b => b.dataset.id === 'ask' && b.getAttribute('aria-pressed') === 'true');
+/** Return in the box. In a chat that asks before every tool, one who asks less is named under the box before
+ *  anything goes there; and nobody else ever is. */
+async function press(w) {
+  const said = hint(w.frame);
+  const all = sent(w.fake).length;
+  boxOf(w.frame).focus();
+  await w.frame.key('Enter');
+  const args = sent(w.fake)[all];
+  if (!args) return;
+  const who = w.fake.data.assistants.find(a => a.id === args.assistant);
+  const isAsked = args.ask || w.fake.data.chats.find(c => c.id === args.chat)?.policy === 'ask';
+  assert.equal(LESS.test(said), !!isAsked && who.policyLocked, `a message to ${who.name} went with “${said}” under the box`);
+}
 
 /** The steps: `can` they be taken now, and how. */
 const STEPS = {
@@ -80,7 +97,7 @@ const STEPS = {
     await w.frame.write(`${boxText(w)} ${word}`);
   } },
   // “Ask before every tool”, a model and a skill.
-  choose: { can: w => isNewHere(w) && !isSending(w) && !asks(w), async go(w) {
+  choose: { can: w => isNewHere(w) && !isSending(w) && !asks(w) && !!policyOf(w, w.at, 'ask'), async go(w) {
     const { model, skill } = WHO[w.at];
     for (const x of ['ask', model, skill]) w.made.set(x, new Set([w.at]));
     await w.frame.click('policy', { id: 'ask' });
@@ -93,8 +110,7 @@ const STEPS = {
   send: { can: w => (isNewHere(w) || isBegun(w)) && !isSending(w) && wordsIn(boxText(w)).length > 0, async go(w) {
     if (isBegun(w)) aim(w);
     w.held.push(w.fake.hold('chat.send'));
-    boxOf(w.frame).focus();
-    await w.frame.key('Enter');
+    await press(w);
   } },
   pick: { can: w => isNewHere(w) && !isSending(w), async go(w) {
     const to = otherOf(w.at);
@@ -137,9 +153,7 @@ const STEPS = {
   again: { can: w => isBegun(w) && !isSending(w) && !!w.frame.find('answer-again'), async go(w) {
     w.held.push(w.fake.hold('chat.send'));
     await w.frame.click('answer-again');
-    const { ask, turn } = sent(w.fake).at(-1);
-    assert.equal(turn, begunOf(w).turns.length - 1);
-    if (w.asks) assert.ok(ask || begunOf(w).policy === 'ask', '“Answer again” went without “ask”');
+    assert.equal(sent(w.fake).at(-1).turn, begunOf(w).turns.length - 1);
   } },
   // The other one is the first that CodeMie names from now on.
   swap: { can: w => isBegun(w) && !w.held.length, async go(w) {
@@ -150,16 +164,16 @@ const STEPS = {
     await w.frame.show('chat', w.chat);
   } },
   back: { can: w => !!w.chat && !!begunOf(w) && !isBegun(w), async go(w) { await w.frame.show('chat', w.chat); w.at = 'begun'; } },
-  // “Ask” was chosen for Ledger reader: only its own setting ends it, once that is kept.
-  keep: { can: w => isBegun(w) && w.asks && begunOf(w).policy !== 'ask', async go(w) { await setting(w, 'L', 'ask'); assert.equal(begunOf(w).policy, 'ask'); } },
-  less: { can: w => isBegun(w) && w.asks, async go(w) {
-    await setting(w, 'L', 'smart');
-    w.asks = false;
-    for (const word of w.words.values()) word.ask = false;
-    if (begunOf(w).policy !== 'ask') w.made.set('ask', new Set());
+  // What the chat asks, set for one of them; and CodeMie doesn't take it.
+  askL: setting('L', 'ask'), askT: setting('T', 'ask'), lessL: setting('L', 'smart'), lessT: setting('T', 'smart'),
+  fails: { can: w => STEPS.askL.can(w), async go(w) { w.fake.fail('chat.policy', 'offline'); await w.frame.click('policy', { id: 'ask', assistant: 'as-ledger' }); w.fake.heal('chat.policy'); assert.ok(STEPS.askL.can(w)); } },
+  // The chat is opened again, and what is read of it then comes late.
+  reopen: { can: w => isBegun(w) && !w.held.length && !w.late, async go(w) {
+    await w.frame.show('chat', 'ch-1');
+    w.slow = true;
+    await w.frame.show('chat', w.chat);
   } },
-  lessFails: { can: w => isBegun(w) && w.asks, async go(w) { await w.frame.click('policy', { id: 'smart', assistant: 'as-ledger' }); } },
-  less2: { can: w => isBegun(w) && isIn(w, 'T'), async go(w) { await setting(w, 'T', 'smart'); } },
+  arrive: { can: w => !!w.late, async go(w) { w.late(); w.late = null; await settle(); } },
   // With nothing in the box but what is on its way: other words go with their chat.
   drop: { can: w => isBegun(w) && (!!S.chat.units.get(w.chat).draft.sending || !boxText(w).trim()), async go(w) {
     for (const x of begunOf(w).turns.flatMap(y => wordsIn(y.user.text))) w.words.delete(x);
@@ -190,10 +204,16 @@ const aim = w => { for (const x of wordsIn(boxText(w))) w.words.get(x).who = nam
 const possible = w => Object.keys(STEPS).filter(k => (w.did[k] ?? 0) < (w.most[k] ?? 0) && STEPS[k].can(w));
 
 /** What must hold after each step. */
-function check(w) {
+async function check(w) {
   // Who asked for “ask” with these words in the box has it for them, whatever becomes of them.
   if (isNewHere(w) && asks(w)) for (const x of [...wordsIn(boxText(w)), ...filesHere(w)]) w.words.get(x).ask = true;
-  if (isBegun(w) && w.asks) for (const x of wordsIn(boxText(w))) w.words.get(x).ask = true;
+  if (isBegun(w) && begunOf(w).policy === 'ask') for (const x of wordsIn(boxText(w))) w.words.get(x).ask = true;
+  // The page has no other opinion than Connect about what this chat asks.
+  if (isBegun(w)) {
+    const { asks: isAsked, assistants } = await w.read();
+    const ruleOf = list => S.chat.one.assistants.map(({ id }) => { const { policy, policyLocked } = list.find(a => a.id === id); return [id, policy, policyLocked]; });
+    assert.deepEqual([S.chat.one.asks, ruleOf(S.chat.one.assistants)], [isAsked, ruleOf(assistants)], 'the page shows another setting than the chat has');
+  }
   for (const args of sent(w.fake).slice(w.checked)) {
     const who = args.assistant === 'as-ledger' ? 'L' : 'T';
     const files = (args.files ?? []).flatMap(id => wordsIn(w.fake.data.files.find(f => f.file === id)?.name));
@@ -220,14 +240,15 @@ function signature(w) {
     left.map(({ assistant, draft: d, picks: p }) => [assistant, d.text.trim(), d.files.map(f => f.name), d.sending, p.model, p.skills.map(x => x.id), p.ask])]);
   const c = w.chat && begunOf(w);
   const { draft: d, picks: p } = (c && S.chat.units.get(c.id)) ?? {};
-  const begun = JSON.stringify([w.asks, c && [c.policy, c.notes, c.assistant.id, c.turns.length, c.turns.at(-1).answers.at(-1)?.assistant, d?.to?.id, d?.sending, d?.text.trim(), p?.ask]]);
+  const chat = JSON.stringify([!!w.late, c && [c.policy, c.notes, c.assistant.id, c.turns.length, c.turns.at(-1).answers.at(-1)?.assistant, d?.to?.id, d?.sending, d?.text.trim(), p?.ask]]);
   const names = new Map();
-  return `${text}${w.chat ? begun : ''}`.replace(/w\d/g, x => { if (!names.has(x)) names.set(x, `${w.words.get(x).who}${w.words.get(x).ask ? '!' : ''}#${names.size}`); return names.get(x); });
+  return `${text}${w.chat ? chat : ''}`.replace(/w\d/g, x => { if (!names.has(x)) names.set(x, `${w.words.get(x).who}${w.words.get(x).ask ? '!' : ''}#${names.size}`); return names.get(x); });
 }
 
 /** Everything that waits is found on the page, and goes to its assistant. */
 async function sendAll(w) {
   for (const h of w.held.splice(0)) h.release();
+  w.late?.();
   await settle();
   w.flying = [];
   await endAll(w.fake);
@@ -235,10 +256,10 @@ async function sendAll(w) {
     await w.frame.show('chat', route);
     if (!boxText(w).trim()) continue;
     if (route === w.chat) aim(w);
-    boxOf(w.frame).focus();
-    await w.frame.key('Enter');
+    await press(w);
     await endAll(w.fake);
-    check(w);
+    w.at = '-';
+    await check(w);
   }
   await w.frame.show('chat', 'ch-1');
   assert.doesNotMatch(words(listed(w.frame)), /Not sent/);
@@ -274,7 +295,7 @@ async function walkAll(t, most, enough = 700, start = begin) {
     const w = await start(own, most);
     const way = [];
     const said = async fn => { try { await fn(); } catch (e) { e.message = `${way.join(' → ')}: ${e.message}`; throw e; } };
-    const take = async k => { way.push(k); steps += 1; if (k in w.did) w.did[k] += 1; await said(async () => { await STEPS[k].go(w); check(w); }); };
+    const take = async k => { way.push(k); steps += 1; if (k in w.did) w.did[k] += 1; await said(async () => { await STEPS[k].go(w); await check(w); }); };
     const look = () => { const now = signature(w); if (!states.has(now)) states.set(now, { path: [...way], open: possible(w), led: new Map() }); return now; };
     walks += 1;
     for (const k of path) await take(k);
@@ -287,7 +308,7 @@ async function walkAll(t, most, enough = 700, start = begin) {
       states.get(now).led.set(step, now = look());
     }
     const end = signature(w);
-    if (ends.has(end)) { for (const h of w.held) h.release(); await settle(); return; }
+    if (ends.has(end)) { for (const h of w.held) h.release(); w.late?.(); await settle(); return; }
     ends.add(end);
     way.push('send all');
     await said(() => sendAll(w));
@@ -311,10 +332,11 @@ test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(
 test(`two assistants, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'offline0', 'offline1'), ...ALL, write: 2, send: 2, choose: 1 }));
 test(`another assistant chosen in the box, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }));
 test(`a starter and the page closed in between, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), ...ALL, write: 1, send: 1, choose: 1, starter: 1 }));
-const KEEPS = '“ask” stays for every message until its own assistant’s setting ends it';
-test(`a chat that doesn’t keep “ask” yet, and another assistant for a message, in whatever order: ${KEEPS}`, t => walkAll(t, {
-  ...often('ok0', 'offline0', 'back', 'leave'), write: 2, send: 2, to: 1, again: 1, keep: 1, less: 1, lessFails: 1, drop: 1,
-}, 700, beginUnkept(false)));
-test(`the same with two assistants, whoever CodeMie names first: ${KEEPS}`, t => walkAll(t, {
-  ...often('ok0', 'swap'), write: 1, send: 1, less: 1, less2: 1, ...(IS_ALL ? { to: 1, again: 1, lessFails: 1 } : {}),
-}, Infinity, beginUnkept(true)));
+test(`another assistant chosen in the box, whose author fixed that it never asks: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }, 400, (own, most) => begin(own, most, fixed('auto'))));
+const KEEPS = 'the page shows what the chat asks, no message goes with less than that, and one who asks less is named first';
+test(`a chat that has begun with “ask”, and one who never asks, in whatever order: ${KEEPS}`, t => walkAll(t, {
+  ...often('ok0', 'offline0', 'back', 'leave'), write: 2, send: 2, to: 1, again: 1, lessL: 1, askL: 1, reopen: 1, arrive: 1, drop: 1,
+}, 700, begun(true, fixed('auto'))));
+test(`a chat without a policy of its own, set for either of two, whoever CodeMie names first: ${KEEPS}`, t => walkAll(t, {
+  ...often('ok0', 'swap', 'arrive'), write: 1, send: 1, askL: 1, askT: 1, lessL: 1, lessT: 1, fails: 1, reopen: 1, drop: 1, ...(IS_ALL ? { to: 1, again: 1 } : {}),
+}, 900, begun(false)));

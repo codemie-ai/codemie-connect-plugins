@@ -280,27 +280,23 @@ test('an answer that is too long for Connect: shown as ended, with words, and th
   const { fake, frame } = await open(t, 'ch-1', { before: f => { Object.assign(f.data.chats[0], { busy: true, tooLong: 'So far.' }); } });
   const says = /This answer is longer than Connect can show\. Read it in CodeMie\./;
   assert.match(words(thread(frame)), says);
-  assert.doesNotMatch(words(thread(frame)), /ended with an error|had a problem|Thinking/);
-  assert.deepEqual(frame.doc.querySelectorAll('.msg-acts a').map(a => a.getAttribute('href')), ['https://codemie.example.com/chats/ch-1']);
+  assert.doesNotMatch(words(thread(frame)), /had a problem|Thinking/);
+  assert.ok(frame.find('answer-again'));
   assert.deepEqual([fake.asked('chat.join').length, fake.asked('chat.get').length], [0, 1]);
   await send(fake, frame);
   assert.equal(fake.asked('chat.send').length, 1);
 });
-test('an answer that failed long ago is only called too long when Connect says so; else it has its reason, if there is one', async t => {
-  const TOO_LONG = /longer than Connect can show/;
-  for (const [error, says] of [[null, /The answer ended with an error\. Answer again/], [{ code: 'slow', message: 'The model gave no answer' }, /The answer ended with an error\. The model gave no answer\. Answer again/], [{ code: 'offline', message: '' }, /The answer ended with an error\. Check your network or VPN\..* Answer again/]]) {
+test('why an answer failed is said in the service’s own words, also for a limit that isn’t its length', async t => {
+  const fails = (message, code = 'limit') => ({ code, message });
+  for (const [error, says] of [[null, /ended with an error\. Answer again/], [fails('The model gave no answer', 'slow'), /ended with an error\. The model gave no answer\. Answer again/], [fails('', 'offline'), /ended with an error\. Check your network or VPN\..* Answer again/],
+    [fails('Your budget is used up until Friday'), /ended with an error\. Your budget is used up until Friday\. Answer again/], [fails('This answer is longer than Connect can show. Read it in CodeMie'), /longer than Connect can show\. Read it in CodeMie\. Answer again/]]) {
     const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns[0].answers = [answer('Half', { state: 'error', error })]; } });
-    assert.match(words(thread(frame)), says);
-    assert.doesNotMatch(words(thread(frame)), TOO_LONG);
-    assert.equal(frame.doc.querySelectorAll('.msg-acts a').length, 0);
+    assert.match(words(thread(frame)), says, 'read');
     await frame.click('answer-again');
     assert.equal(fake.asked('chat.send').at(-1).turn, 0);
-    fake.end(await last(fake), 'error', { code: 'limit', message: 'It is too long' });
+    fake.end(await last(fake), 'error', error ?? fails('', 'offline'));
     await settle();
-    assert.match(words(thread(frame)), TOO_LONG, 'as it ends');
-    await frame.show('chat', 'ch-2');
-    await frame.show('chat', 'ch-1');
-    assert.match(words(thread(frame)), TOO_LONG, 'and read again');
+    if (error) assert.match(words(thread(frame)), says, 'as it ends');
   }
 });
 test('it proves too long when the page wants to join it: the chat is read once more, and says so', async t => {

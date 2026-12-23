@@ -8,8 +8,8 @@ import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, na
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
 import { noteChat, titleOf, watch } from './rail.js';
-import { attach, chatName, isShown, keep, noteRunning, pageOpen, readOne, setPolicy } from './talk.js';
-import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, onScreen, startAnew, tell, unitOf } from './unsent.js';
+import { attach, isShown, keep, noteRunning, pageOpen, readOne } from './talk.js';
+import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
@@ -138,7 +138,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
     if (isDeleted && !back) return;
     back?.();
     if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = fault;
-    if (isDeleted) startAnew(unit, assistant.id, one.assistants.map(a => a.policy)); else if (one) dropEdit(one);
+    if (isDeleted) startAnew(unit, assistant.id, one.asks); else if (one) dropEdit(one);
     if (!one) {
       // The chat hasn't begun, and it begins with its own assistant.
       if (d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
@@ -156,13 +156,13 @@ async function deliver({ assistant, text, files, again, taken, back }) {
   if (S.chat !== s) return;
   d.sending = null;
   taken();
-  accepted({ was: one, unit, before, assistant, text, files, again, ...got });
+  accepted({ was: one, unit, before, assistant, text, files, again, asks: !!args.ask, ...got });
   showDraft();
 }
 /** CodeMie has the message: it and the answer to come join the thread. */
-function accepted({ was, unit, before, assistant, text, files, again, chat, stream }) {
+function accepted({ was, unit, before, assistant, text, files, again, asks, chat, stream }) {
   const s = S.chat;
-  const one = s.kept.get(chat) ?? was ?? blankOne(chat, { state: 'ready', project: s.who.get(assistant.id)?.item?.project ?? null, assistants: [startOf(assistant)], isNew: true });
+  const one = s.kept.get(chat) ?? was ?? blankOne(chat, { state: 'ready', project: s.who.get(assistant.id)?.item?.project ?? null, asks, assistants: [startOf(assistant, asks)], isNew: true });
   if (one.state !== 'ready' || !join({ one, before, assistant, text, files, again, stream })) {
     // It is being read, perhaps as it was before: once more.
     one.reads.drop();
@@ -171,7 +171,7 @@ function accepted({ was, unit, before, assistant, text, files, again, chat, stre
   }
   if (again) s.variants.delete(`${one.id}:${again.index}`);
   keep(one);
-  if (!was) moveTo(one, unit, assistant);
+  if (!was) moveTo(one, unit);
   noteChat(one, { now: true });
   if (isShown(one)) { toEnd(); attach(one); } else watch();
   redraw();
@@ -201,18 +201,17 @@ function join({ one, before, assistant, text, files, again, stream }) {
   noteRunning(one);
   return true;
 }
-const startOf = ({ id, name }) => {
+const startOf = ({ id, name }, asks) => {
   const full = S.chat.who.get(id)?.item;
-  return { id, name: name || full?.name || null, hidesSteps: full ? !!full.hidesSteps : null, starters: full?.starters ?? [], policy: full?.policy ?? null, policyLocked: !!full?.policyLocked };
+  return { id, name: name || full?.name || null, hidesSteps: full ? !!full.hidesSteps : null, starters: full?.starters ?? [], policy: asks && full?.policy && !full.policyLocked ? 'ask' : full?.policy ?? null, policyLocked: !!full?.policyLocked };
 };
 /** The new chat has its id: what its message was written in goes there, and so does the user, if they
  *  are still where they wrote it. */
-function moveTo(one, unit, assistant) {
+function moveTo(one, unit) {
   const s = S.chat;
   const { at } = s;
   const wasHere = isHere(unit);
-  const { picks } = becomeChat(unit, one.id);
-  if (picks.ask) { picks.ask = assistant.id; keepAsk(one, picks, assistant.id); }
+  becomeChat(unit, one.id);
   if (!wasHere) return;
   s.at = { id: one.id, assistant: null };
   if (!pageOpen()) { s.born = { id: one.id, assistant: at.assistant }; return; }
@@ -220,21 +219,6 @@ function moveTo(one, unit, assistant) {
   showing(one.id);
   go(`chat/${one.id}`, { replace: true });
 }
-/** `ask` was for the messages before the chat could keep a setting of its own. Until it does, each message
- *  goes on saying so. Connect takes a setting only from a page on screen: it waits for that (`keepRest`). */
-async function keepAsk(one, picks, assistant) {
-  const s = S.chat;
-  const wasOn = onScreen();
-  try {
-    await setPolicy(one, picks, assistant, 'ask');
-  } catch (fault) {
-    // Something else was chosen meanwhile, or the chat was deleted.
-    if (S.chat !== s || picks.ask !== assistant) return;
-    // Nobody lacks a right: the page wasn't on screen when it was asked, or when the answer came.
-    if (fault.code === 'permission' && !(wasOn && onScreen())) { s.unkept.push([one, picks, assistant]); redraw(); } else tell(`${chatName(one, 'This chat')} doesn’t keep “Ask before every tool” yet. ${fault.title}. Each message you send ${isShown(one) ? '' : 'there '}goes on asking for it.`);
-  }
-}
-export function keepRest() { for (const x of S.chat.unkept.splice(0)) keepAsk(...x); }
 
 // ---------------------------------------------------------------- changing the last message
 /** Takes the last question back into the message box, to change it and send it again. False when there
