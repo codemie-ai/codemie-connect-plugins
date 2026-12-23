@@ -133,8 +133,8 @@ test('not taken: the text and the files stay, and only a real failure has words'
   await frame.write('And winter?');
   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
   for (const [code, says, own] of [
-    ['cancelled', /^Return sends/], ['offline', /^Not sent\. Can’t reach codemie\.example\.com\. Your message is still here/],
-    ['server', /^Not sent\. CodeMie had a problem\. Your/, ''],
+    ['cancelled', /^Return sends/], ['offline', /^It isn’t known whether CodeMie has your message\. Can’t reach codemie\.example\.com\. This chat doesn’t show it, so it is still here\./],
+    ['server', /^It isn’t known whether CodeMie has your message\. CodeMie had a problem\. This/, ''],
     // Why, in the service's own words where it has some.
     ['limit', /^Not sent\. Your budget for this month is used up\. Your/, 'Your budget for this month is used up.'],
     ['bad', /^Not sent\. This assistant can’t ask before every tool <img .*\. Your/, `This assistant can’t ask before every tool ${HOSTILE}`],
@@ -480,6 +480,56 @@ test('the refused message was for another assistant than the deleted chat’s: t
   await frame.key('Enter');
   assert.deepEqual(sent(fake).at(-1), { assistant: 'as-tides', text: 'How high?', files: [], sources: ['src-handbook'] });
   await endAll(fake);
+});
+test('a chat is deleted while “Answer again” is on its way: the words that stood in its box are in a new chat with who it named, and that is said', async t => {
+  // CodeMie says no, or has asked it by then; the box named the usual assistant or another one.
+  for (const [code, other] of [['not_found', false], ['offline', true], [null, false], [null, true]]) {
+    const { fake, frame } = await open(t, 'ch-2', { before: f => { f.data.chats[1].policy = 'ask'; } });
+    const { call } = fake;
+    let reply;
+    if (!code) fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.send') await new Promise(go => { reply = go; }); return got; };
+    await frame.write('Half a thought');
+    if (other) { await frame.write('Half a thought @'); await frame.click('pick-assistant', { id: 'as-ledger' }); }
+    await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+    const held = code ? fake.hold('chat.send') : { release: () => reply() };
+    await frame.click('answer-again');
+    if (!code) { fake.call = call; await endAll(fake); }
+    await frame.click('chat-menu', { id: 'ch-2' });
+    await frame.click('delete-chat');
+    if (code) fake.fail('chat.send', code);
+    held.release();
+    await settle();
+    fake.heal('chat.send');
+    const [id, name] = other ? ['as-ledger', 'Ledger reader'] : ['as-tides', 'Tide planner'];
+    // The new chat on screen is one with the assistant used last.
+    assert.equal(notice(frame), `The chat was deleted. What you typed in it is now in ${other ? `the message box of the new chat with ${name}` : `the new chat with ${name}, under “Not sent” in your chats`}.`);
+    assert.doesNotMatch(words(listed(frame)), /Low tide/, 'the chat stays deleted');
+    if (other) assert.equal(box(frame).value.trim(), 'Half a thought'); else assert.match(words(listed(frame)), /Not sent.*Half a thought/);
+    await frame.show('chat', `new/${id}`);
+    assert.deepEqual([box(frame).value.trim(), chips(frame).length], ['Half a thought', 1]);
+    assert.match(hint(frame), /^Return sends/);
+    box(frame).focus();
+    await frame.key('Enter');
+    assert.deepEqual([sent(fake).at(-1).assistant, sent(fake).at(-1).ask], [id, true]);
+    await endAll(fake);
+  }
+});
+test('a chat that was deleted while its message was on its way doesn’t come back with the answer', async t => {
+  const { fake, frame } = await open(t, 'ch-2');
+  const { call } = fake;
+  let reply;
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.send') await new Promise(go => { reply = go; }); return got; };
+  await frame.write('And tomorrow?');
+  await frame.key('Enter');
+  fake.call = call;
+  await endAll(fake);
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('delete-chat');
+  const said = frame.notices.length;
+  reply();
+  await settle();
+  assert.doesNotMatch(words(listed(frame)), /Low tide|Not sent/);
+  assert.equal(frame.notices.length, said);
 });
 test('the same for a changed question, in the new chat that is on screen by then; “Answer again” leaves nothing', async t => {
   const { fake, frame } = await open(t);

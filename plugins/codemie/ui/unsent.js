@@ -4,6 +4,7 @@
 // moves only as a whole, and only by what is in this file.
 import { call, redraw, S, toast } from './kit.js';
 import { isGone, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
+import { boxOf, isCopy } from './doubt.js';
 import { isSame } from './ends.js';
 
 export const MOST_SKILLS = 10;
@@ -12,13 +13,14 @@ const SWITCHES = { web: 'Web search', code: 'Run code', images: 'Make images' };
 const NOTHING = { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null };
 /** `draft` is what is in the box: `to` is another assistant for this one message; `edit` the turn that
  *  is asked anew and its question, with the draft it stands in front of; `sending` the message that is on its way
- *  (onway.js), null when none is: what is in the box then is the next one. `picks` is what each message goes with; null means that the user chose nothing. `ask` is for a
+ *  (onway.js), null when none is: what is in the box then is the next one; `doubt` a message that came back
+ *  though CodeMie may have it (doubt.js). `picks` is what each message goes with; null means that the user chose nothing. `ask` is for a
  *  new chat only: Connect makes it as one that asks before every tool, and from then on the chat has it
  *  (`one.asks`). `check`: whether the assistant takes these choices is being found out (`running`), or
  *  couldn't be (`failed`).
  *  `into`: this unit has become part of that one. A message holds on to its unit, not to a key. */
 const blank = assistant => ({
-  assistant, draft: { text: '', files: [], to: null, edit: null, trouble: null, held: false, sending: null }, picks: { ...NOTHING }, check: null, into: null,
+  assistant, draft: { text: '', files: [], to: null, edit: null, trouble: null, held: false, sending: null, doubt: null }, picks: { ...NOTHING }, check: null, into: null,
 });
 const keyOf = assistant => `${NEW}:${assistant ?? ''}`;
 const isSending = unit => !!unit?.draft.sending;
@@ -77,6 +79,13 @@ export const tellRest = () => { for (const words of S.chat.untold.splice(0)) toa
 const tellAll = words => { if (words.length) tell(words.join(' ')); };
 const modelNamed = id => [...S.chat.lists].filter(([key]) => key.startsWith('models:')).flatMap(([, list]) => list.items ?? []).find(m => m.id === id)?.name ?? id;
 const more = (list, others) => [...list, ...others.filter(x => !list.some(y => y.id === x.id))];
+/** Two boxes become one, `a` in front: a copy in either that CodeMie may have (doubt.js) can still leave it. */
+function doubtOfBoth(a, b) {
+  const { doubt } = [b, a].find(isCopy) ?? {};
+  if (!doubt) return null;
+  const [first, then] = doubt === b.doubt ? [a, doubt.was] : [doubt.was, b];
+  return Object.assign(doubt, { isJoined: true, was: { text: joined(first.text, then.text), files: [...first.files, ...then.files], to: b.to ?? a.to, edit: b.edit } });
+}
 /** Two units in one, `newer`: the older words come first, “ask” stays if either has it, and of two
  *  choices the newer one. Gives the names of what had to go. */
 function join(older, newer) {
@@ -90,7 +99,9 @@ function join(older, newer) {
   const sources = more(q.sources, p.sources);
   left.push(...[...skills.slice(MOST_SKILLS), ...sources.slice(MOST_SOURCES)].map(x => x.name));
   Object.assign(q, { skills: skills.slice(0, MOST_SKILLS), sources: sources.slice(0, MOST_SOURCES), ask: q.ask || p.ask, level: q.level ?? p.level });
-  Object.assign(b, { text: joined(a.text, b.text), files: [...a.files, ...b.files], trouble: b.trouble ?? a.trouble, to: b.to ?? a.to, held: false });
+  const doubt = doubtOfBoth(a, b);
+  Object.assign(b, { doubt, text: joined(a.text, b.text), files: [...a.files, ...b.files], trouble: b.trouble ?? a.trouble, to: b.to ?? a.to, held: false });
+  if (doubt) doubt.put = boxOf(b);
   older.into = newer;
   return left;
 }
@@ -119,6 +130,8 @@ function bring(unit, assistant, words = []) {
   const there = units.get(keyOf(assistant));
   if (isSending(there)) { units.delete(keyOf(assistant)); aside.push(there); }
   unit.assistant = assistant;
+  // For another assistant it is another message.
+  unit.draft.doubt = null;
   const left = settle(unit, false);
   fit(nowOf(unit), [...words, ...left]);
 }
@@ -233,10 +246,12 @@ export async function fit(unit, words = []) {
 // ---------------------------------------------------------------- a meeting's notes, and what waits
 /** Files are being read for this unit (draft.js): sent without them, they would come into the next message. */
 export const awaitsFiles = unit => S.chat.coming.some(c => nowOf(c.unit) === unit);
-const hasContent = unit => !!unit.draft.text.trim() || unit.draft.files.length > 0 || awaitsFiles(unit);
+export const hasContent = unit => !!unit.draft.text.trim() || unit.draft.files.length > 0 || awaitsFiles(unit);
 const all = () => [...S.chat.units.values(), ...S.chat.aside];
 /** Something of the user's is only here. */
 export const hasUnsent = () => all().some(unit => isSending(unit) || hasContent(unit));
+/** The new chats whose first message came back though CodeMie may have it. */
+export const inDoubt = () => all().filter(unit => unit.assistant && unit.draft.doubt && !unit.into);
 /** The messages that wait in new chats other than the one on screen, as `{assistant, words}`. */
 export function unsent() {
   const s = S.chat;

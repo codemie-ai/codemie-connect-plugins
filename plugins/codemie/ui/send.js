@@ -2,17 +2,17 @@
 // taken it or hasn't. A message is sent from the unit it was written in (unsent.js) and touches no other,
 // whatever is opened or chosen meanwhile. While it is on its way, onway.js shows it. The chats themselves
 // are in talk.js.
-import { call, go, redraw, S, showing, told, whyOf } from './kit.js';
+import { call, Fault, go, redraw, S, showing, told, whyOf } from './kit.js';
 import { bringUp, MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
-import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, projectWith, takesWords } from './chat-state.js';
+import { blankAnswer, blankOne, isGoing, isUnderWay, itemOf, lastAnswer, learn, main, nameOf, noFiles, pageOpen, projectWith, takesWords, titleOf } from './chat-state.js';
+import { boxOf, doubt, isLooking, leavesOpen, settle } from './doubt.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
-import { noteChat, watch } from './chats.js';
-import { arrived, askedTurn, indexOf, isNewTurn, isOwn, messageOf, questionOf, startOf } from './onway.js';
-import { titleOf } from './rail.js';
-import { attach, isShown, keep, noteRunning, pageOpen, readOne, stop } from './talk.js';
-import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, isHere, joined, startAnew, tell, unitOf } from './unsent.js';
+import { hearChats, noteChat, refreshChats, watch } from './chats.js';
+import { arrived, askedTurn, indexOf, isChatOf, isNewTurn, isOwn, messageOf, questionOf, startOf } from './onway.js';
+import { attach, isShown, keep, noteRunning, readOne, stop } from './talk.js';
+import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, hasContent, inDoubt, isHere, joined, nowOf, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
@@ -22,6 +22,7 @@ export function whyNot() {
   if (S.account.state !== 'in') return 'account';
   // The same as during the answer to it.
   if (d.sending) return 'answering';
+  if (isLooking(d)) return 'looking';
   if (one?.state === 'error') return one.fault.code === 'not_found' ? 'gone' : 'closed';
   if (isGoing(one)) return lastAnswer(one)?.state === 'waiting' ? 'waiting' : 'answering';
   // After an answer that failed, CodeMie is asked whether it has the question that is being changed.
@@ -44,14 +45,14 @@ export async function sendDraft() {
     const isIdle = !d.text.trim() && !d.files.length;
     d.held = why !== 'empty' && !(isIdle && ['answering', 'waiting'].includes(why));
     // What keeps it now is newer than why it wasn't sent before.
-    if (d.held) d.trouble = null;
+    if (d.held && why !== 'looking') d.trouble = null;
     if (unit.check === 'failed') fit(unit);
     redraw();
     return;
   }
   const { text, files, to, edit } = d;
   const assistant = answerer();
-  Object.assign(d, { trouble: null, held: false, edit: null, ...(edit?.before ?? { text: '', files: [], to: null }) });
+  Object.assign(d, { trouble: null, doubt: null, held: false, edit: null, ...(edit?.before ?? { text: '', files: [], to: null }) });
   await deliver(unit, { assistant, text: text.trim(), files, again: edit ? S.chat.one.turns.at(-1) : null }, () => {
     // What was typed and chosen since is the next message's.
     const now = { text: d.text, files: d.files, to: d.to };
@@ -67,8 +68,8 @@ export function say(text) {
   const back = () => { if (!d.text.includes(text)) d.text = joined(d.text, text); };
   // A double click: it is on its way.
   if (d.sending?.text === text) return undefined;
-  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || d.sending || awaitsFiles(unit) || unit.check) { back(); redraw(); return undefined; }
-  d.trouble = null;
+  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || d.sending || awaitsFiles(unit) || unit.check || isLooking(d)) { back(); redraw(); return undefined; }
+  Object.assign(d, { trouble: null, doubt: null });
   return deliver(unit, { assistant, text, files: [], again: null }, back);
 }
 /** Asks the last turn again, as it is: the answer becomes another variant of it. */
@@ -94,19 +95,19 @@ export function stopAnswer() {
   return undefined;
 }
 
-/** Why a message wasn't sent, for who doesn't see it at its box. */
-function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted }) {
+/** The new chat a message is in now, for a notice. */
+const newChatOf = (unit, name) => (isHere(unit) ? `the message box of the new chat with ${name}` : `the new chat with ${name}, under “Not sent” in your chats`);
+/** Why a message wasn't sent, for who doesn't see it at its box. `isOpen`: CodeMie may have it. */
+function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted, isOpen }) {
   const isSeen = !isDeleted && pageOpen() && (one ? S.chat.at.id === one.id : isHere(unit));
   // The dialog was answered with No, or the page says already that the sign-in ended.
   const isSaid = ['cancelled', 'signed_out', 'expired'].includes(fault.code);
   if (isSeen || (one && isSaid && !isDeleted)) { if (!hasBox && !isSaid) told(fault); return; }
   const why = fault.code === 'cancelled' || (isDeleted && fault.code === 'not_found') ? '' : ` ${whyOf(fault)}`;
-  if (!hasBox) { tell(`“${titleOf(one)}” didn’t get another answer.${why}`); return; }
+  if (!hasBox) { tell(isOpen ? `It isn’t known whether “${titleOf(one)}” gets another answer.${why}` : `“${titleOf(one)}” didn’t get another answer.${why}`); return; }
   const name = assistant.name || nameOf(assistant.id) || 'the assistant';
-  const here = isHere(unit);
-  const inNew = here ? `the message box of the new chat with ${name}` : `the new chat with ${name}, under “Not sent” in your chats`;
-  const where = isDeleted ? `Its chat was deleted, so now it is in ${inNew}.` : `It is back in ${one ? 'the message box of its chat' : inNew}.`;
-  tell(`Your message to ${name} wasn’t sent.${why} ${where}`);
+  const where = isDeleted ? `Its chat was deleted, so now it is in ${newChatOf(unit, name)}.` : `It is back in ${one ? 'the message box of its chat' : newChatOf(unit, name)}.`;
+  tell(`${isOpen ? `It isn’t known whether CodeMie has your message to ${name}.` : `Your message to ${name} wasn’t sent.`}${why} ${where}`);
 }
 /** Sends a message (`messageOf` in onway.js) from its unit. `back` puts one that wasn't taken into its box
  *  again; null when it never was in one. */
@@ -128,41 +129,116 @@ async function deliver(unit, what, back) {
   toEnd();
   showDraft();
   redraw();
+  // By these a chat that this message has made can be told from the others.
+  const known = !one && s.rail.at ? new Set(s.rail.items.map(c => c.id)) : null;
+  let isAsked = false;
   let got;
   try {
     await bringUp(files);
     // Another account signed in meanwhile: this message isn't its own.
     if (S.chat !== s) return;
+    // Stopped while its files went up: nothing was asked yet, and nothing is.
+    if (m.isStopped) throw new Fault('cancelled');
+    isAsked = true;
     got = await call('chat.send', { ...args, ...(text === null ? {} : { files: files.map(f => f.file) }) });
   } catch (fault) {
-    if (S.chat !== s) return;
-    const isDeleted = !!one && s.units.get(one.id) !== unit;
-    d.sending = null;
-    // Nothing was in a box, and the chat that should have had the answer is gone.
-    if (isDeleted && !back) return;
-    back?.();
-    if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = fault;
-    if (isDeleted) startAnew(unit, assistant.id, one.asks); else if (one) dropEdit(one);
-    if (!one) {
-      // The chat hasn't begun, and it begins with its own assistant.
-      if (d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
-      comeBack(unit.assistant);
-    }
-    tellRefused({ one, unit, assistant, fault, hasBox: !!back, isDeleted });
-    // At once: what is typed before the next redraw would take the place of what came back.
-    showDraft();
-    redraw();
-    // An answer may be under way that began somewhere else; or what was asked again isn't there.
-    if (one && !isDeleted && ['busy', 'not_found'].includes(fault.code)) readOne(one);
+    if (S.chat === s) refused({ one, unit, m, back, fault, known, isOpen: isAsked && leavesOpen(fault) });
     return;
   }
   // Another account signed in meanwhile: this chat isn't its own.
   if (S.chat !== s) return;
   d.sending = null;
+  // The chat doesn't come back with its answer.
+  if (isLost(one, unit)) { keepTyped(one, unit); return; }
   const now = accepted({ was: one, unit, m, asks: !!args.ask, ...got });
   showDraft();
-  if (m.isStopped) await stop(now);
+  // Return, which sends too, hears of no failure.
+  if (m.isStopped) await stop(now).catch(told);
 }
+/** The chat was deleted while a message was on its way to it. */
+const isLost = (one, unit) => !!one && S.chat.units.get(one.id) !== unit;
+/** What was typed in a chat beside an “Answer again” isn't lost with that chat: it is one of a new chat with
+ *  the assistant that its box named. */
+function keepTyped(one, unit) {
+  if (hasContent(unit)) {
+    const { id, name } = unit.draft.to ?? one.assistants[0] ?? {};
+    startAnew(unit, id ?? null, one.asks);
+    tell(`The chat was deleted. What you typed in it is now in ${newChatOf(unit, name || nameOf(id) || 'an assistant')}.`);
+    showDraft();
+  }
+  redraw();
+}
+/** CodeMie hasn't taken the message, or it isn't known whether it has. */
+function refused({ one, unit, m: { assistant }, m, back, fault, known, isOpen }) {
+  const { draft: d } = unit;
+  const isDeleted = isLost(one, unit);
+  d.sending = null;
+  // Nothing was in a box, and the chat that should have had the answer is gone.
+  if (isDeleted && !back) { keepTyped(one, unit); return; }
+  const was = boxOf(d);
+  back?.();
+  const isDoubt = isOpen && !isDeleted;
+  if (back && !['cancelled', 'signed_out', 'expired', isDeleted && 'not_found'].includes(fault.code)) d.trouble = Object.assign(fault, { isOpen: isDoubt });
+  if (isDeleted) startAnew(unit, assistant.id, one.asks); else if (one) dropEdit(one);
+  // The chat hasn't begun, and it begins with its own assistant.
+  if (!one && d.to) { tell(`${d.to.name} can answer once the chat has begun.`); d.to = null; }
+  if (isDoubt && back) d.doubt = doubt({ m, known, was, put: boxOf(d) });
+  if (!one) comeBack(unit.assistant);
+  tellRefused({ one, unit, assistant, fault, hasBox: !!back, isDeleted, isOpen: isDoubt });
+  // At once: what is typed before the next redraw would take the place of what came back.
+  showDraft();
+  redraw();
+  if (isDoubt) lookFor(one, nowOf(unit));
+  // An answer may be under way that began somewhere else; or what was asked again isn't there.
+  else if (one && !isDeleted && ['busy', 'not_found'].includes(fault.code)) readOne(one);
+}
+
+// ---------------------------------------------------------------- a message that CodeMie may have
+/** Has the chat read again, or for a new one the list: `lookIn` and `hearChats` see whether it is there. */
+async function lookFor(one, unit) {
+  const s = S.chat;
+  const mine = unit.draft.doubt;
+  if (one) await readOne(one); else await refreshChats();
+  if (S.chat !== s || !mine) return;
+  mine.look = (one ? one.state === 'ready' && !one.trouble : s.rail.state === 'ready') ? 'done' : 'failed';
+  redraw();
+}
+/** So many new chats are read for one message at most. */
+const CANDIDATES = 3;
+hearChats(async items => {
+  const s = S.chat;
+  for (const unit of inDoubt()) {
+    const { m, known } = unit.draft.doubt;
+    const some = known ? items.filter(c => !known.has(c.id) && !s.rail.gone.has(c.id) && (!c.assistant || c.assistant.id === m.assistant.id)).slice(0, CANDIDATES) : [];
+    for (const { id } of some) {
+      const one = s.kept.get(id) ?? blankOne(id);
+      await readOne(one);
+      if (S.chat !== s) return;
+      // Sent again meanwhile, or found by another reading.
+      if (unit.draft.doubt?.m !== m) break;
+      if (one.state === 'ready' && isChatOf(one, m)) { found(one, unit, m); break; }
+      if (one.state === 'ready') known.add(id);
+    }
+  }
+});
+/** The message in doubt has become the chat `one`. */
+function found(one, unit, { assistant }) {
+  const name = assistant.name || nameOf(assistant.id) || 'the assistant';
+  const { isJoined } = unit.draft.doubt;
+  const says = `CodeMie has your message to ${name}: it is in the chat “${titleOf(itemOf(one.id) ?? one)}”.`;
+  if (!settle(unit.draft)) { tell(`${says} What you changed is still in ${isHere(unit) ? 'the new chat' : newChatOf(unit, name)}.`); redraw(); return; }
+  // What is left in the box is another message for a new chat.
+  if (isJoined) { tell(says); showDraft(); redraw(); return; }
+  // It was said that the message is back in the new chat.
+  if (!isHere(unit) || !pageOpen()) tell(says); else one.isNew = true;
+  keep(one);
+  moveTo(one, unit);
+  showDraft();
+  if (isShown(one)) attach(one); else watch();
+  redraw();
+}
+
+// ---------------------------------------------------------------- CodeMie has taken it
 /** CodeMie has the message: it and the answer to come join the thread. Gives the chat. */
 function accepted({ was, unit, m, asks, chat, stream }) {
   const s = S.chat;
@@ -183,13 +259,13 @@ function accepted({ was, unit, m, asks, chat, stream }) {
   return one;
 }
 /** Puts the question and an empty answer at the end, unless a reading of the chat brought them. False
- *  when the turn that was asked again isn't there. */
+ *  when the chat has to be read again: it isn't clear which turn is this message's, or that isn't there. */
 function join(one, m, stream) {
   const { assistant, again } = m;
   const there = arrived(one, m);
   const hasIt = !!there || one.stream === stream;
-  // Read, and answered already.
-  if (there && one.stream !== stream && there.answers.length && !isUnderWay(there.answers.at(-1))) return true;
+  // Read, and answered already; or the same words were asked elsewhere. Another reading is right for both.
+  if (there && one.stream !== stream && there.answers.length && !isUnderWay(there.answers.at(-1))) return false;
   const was = askedTurn(one, m);
   if (!isNewTurn(m) && !was) return false;
   if (!hasIt) {

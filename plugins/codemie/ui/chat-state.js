@@ -1,7 +1,7 @@
 // What the chat page keeps, `S.chat`, and what can be read off it: where the user is, who answers, and
 // how an answer stands. No HTML and, but for learning about an assistant, no calls: talk.js reads and
 // follows chats, unsent.js has the message boxes, send.js sends.
-import { call, Fault, guard, redraw, S } from './kit.js';
+import { call, Fault, guard, prose, redraw, S } from './kit.js';
 
 /** A new chat, in an address and in the key of its message box. */
 export const NEW = 'new';
@@ -58,6 +58,12 @@ export const fresh = () => ({
   running: new Map(), over: new Set(), unread: new Map(),
 });
 
+// ---------------------------------------------------------------- the page
+let isOpen = false;
+/** The chat page is on screen. Only talk.js and the end of the plugin say so. */
+export const pageOpen = () => isOpen;
+export const setOpen = is => { isOpen = is; };
+
 // ---------------------------------------------------------------- one chat
 export const blankOne = (id, more = {}) => ({
   id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, asks: false, assistants: [], turns: [], earlier: null,
@@ -91,6 +97,8 @@ export function nameOf(id) {
   return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id)?.assistant.name
     ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';
 }
+/** A chat's name; one CodeMie hasn't named yet has its first words. */
+export const titleOf = c => prose(c?.name || c?.words || itemOf(c?.id)?.words) || 'New chat';
 /** The assistants that were used last, `{id, name}`, at most `n` and without `but`: those of the newest chats. */
 export function usedLately(n, but = null) {
   const found = new Map();

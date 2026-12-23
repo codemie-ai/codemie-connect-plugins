@@ -1,10 +1,10 @@
 // The list of chats beside the thread, drawn: search, what isn't sent, the pinned ones, the assistants and
 // chats used last, the folders; and what a chat's ⋯ menu does. The chats themselves are in chats.js.
 import {
-  btn, call, closeMenu, closeSheet, count, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, more, newIn, on, once, openMenu, paint, paintMenu, prose, redraw, resting, S, safe, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, count, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, more, newIn, on, once, openMenu, paint, paintMenu, redraw, resting, S, safe, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
-import { itemOf, nameOf, NEW, usedLately } from './chat-state.js';
+import { itemOf, nameOf, NEW, pageOpen, titleOf, usedLately } from './chat-state.js';
 import { change, closeChats, drawChats, forgetChat, openChats, readRest, refreshChats } from './chats.js';
 import { letGo, unsent } from './unsent.js';
 
@@ -17,24 +17,19 @@ const NEXT = 50;
 const ASSISTANTS = 3;
 const finds = guard();
 const typing = resting();
-let isOpen = false;
 
 const foundOf = id => S.chat.rail.hits?.find(c => c.id === id);
 /** A chat as the list has it, as it was found, or as it was read: an older one may not be in the list yet. */
 const anyOf = id => itemOf(id) ?? foundOf(id) ?? S.chat.kept.get(id) ?? null;
-/** A chat's name; one CodeMie hasn't named yet has its first words. */
-export const titleOf = c => prose(c?.name || c?.words || itemOf(c?.id)?.words) || 'New chat';
 
 /** The page came on screen, or a chat was opened. Ends once the list is here. */
 export async function freshen() {
-  isOpen = true;
   if (isUnasked(S.chat.rail)) find();
   await openChats();
 }
 /** What is searched for was never asked of CodeMie: the page was left before. */
 const isUnasked = ({ q, hits, failed, looking }) => q.trim().length >= SEARCH_MIN && !hits && !failed && !looking;
 export function leaveRail() {
-  isOpen = false;
   finds.drop();
   typing.drop();
   S.chat.rail.looking = false;
@@ -297,11 +292,12 @@ on('delete-chat', async el => {
   const { id } = el.dataset;
   const s = S.chat;
   closeMenu(true);
-  await once('delete', () => call('chat.remove', { chat: id }));
-  if (S.chat !== s) return;
+  // The same chat once more, while the first time is on its way: that one says what becomes of it.
+  const isDeleted = await once(`delete:${id}`, async () => { await call('chat.remove', { chat: id }); return true; });
+  if (!isDeleted || S.chat !== s) return;
   forgetChat(id);
   toast('The chat was deleted.');
   if (s.at.id !== id) { redraw(); return; }
   // The user may have left the page meanwhile: they stay where they are.
-  if (isOpen) go(`chat/${NEW}`, { replace: true }); else s.at = { id: null, assistant: null };
+  if (pageOpen()) go(`chat/${NEW}`, { replace: true }); else s.at = { id: null, assistant: null };
 });

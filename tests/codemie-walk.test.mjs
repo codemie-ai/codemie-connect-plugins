@@ -22,6 +22,8 @@ const IS_ALL = process.env.WALK === 'all';
 /** So much of each walk's steps. */
 const SHARE = process.env.CI ? 1 : 0.2;
 const REPLIES = ['ok', 'offline', 'cancelled'];
+/** `lost`: CodeMie has the message, and the page hears that this took too long. */
+const ANSWERS = [...REPLIES, 'lost'];
 /** How much Tide planner asks can't be changed. */
 const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
 /** What stands under the box then, in a chat that asks before every tool. */
@@ -31,9 +33,16 @@ const LESS = /Tools of Tide planner (run without asking|ask before changes only)
 async function begin(t, most, before) {
   const { fake, frame } = await open(t, 'new/as-ledger', { before });
   await frame.click('toggle-panel');
-  return { fake, frame, most, at: 'L', did: Object.fromEntries(Object.keys(most).filter(k => most[k] < Infinity).map(k => [k, 0])), held: [], checked: 0,
+  const { call } = fake;
+  const w = { fake, frame, most, at: 'L', did: Object.fromEntries(Object.keys(most).filter(k => most[k] < Infinity).map(k => [k, 0])), held: [], checked: 0,
     /** By word: for whom it was typed, and whether “ask” was on in its box. By choice: for whom it was made. */
-    words: new Map(), made: new Map(), flying: [] };
+    words: new Map(), made: new Map(), flying: [], isLost: false };
+  fake.call = async (op, args) => {
+    const got = await call(op, args);
+    if (op === 'chat.send' && w.isLost) throw Object.assign(new Error('CodeMie takes too long'), { code: 'slow' });
+    return got;
+  };
+  return w;
 }
 /** The same in a chat that has begun, with “ask” or without a policy of its own; the other assistant has answered
  *  there too. */
@@ -191,15 +200,17 @@ const STEPS = {
   has: { can: w => isBegun(w) && w.held.length === 1 && !w.reply, async go(w) { w.isSlow = true; w.held.shift().release(); await settle(); } },
   over: { can: w => !!w.reply, async go(w) { await endAll(w.fake); } },
   reply: { can: w => !!w.reply, async go(w) { w.reply(); w.reply = null; await settle(); await endAll(w.fake); } },
-  // With nothing in the box, or a message on its way that comes back if CodeMie doesn’t take it: other words go
-  // with their chat, and “Answer again” has none to bring back.
-  drop: { can: w => isBegun(w) && !w.reply && (!!S.chat.units.get(w.chat).draft.sending?.text || !boxText(w).trim()), async go(w) {
+  // With nothing in the box, or something on its way, a message or “Answer again”: else the words in the box go
+  // with their chat.
+  drop: { can: w => isBegun(w) && !w.reply && (!!S.chat.units.get(w.chat).draft.sending || !boxText(w).trim()), async go(w) {
     for (const x of begunOf(w).turns.flatMap(y => wordsIn(y.user.text))) w.words.delete(x);
     // Until CodeMie has said no to them they are nowhere.
     const { sending } = S.chat.units.get(w.chat).draft;
     w.flying = [...wordsIn(boxText(w)), ...wordsIn(sending?.text)];
-    // Then they come back in one box, to who the message was for; the box says so.
-    for (const x of w.flying) w.words.get(x).who = sending.assistant.id === 'as-tides' ? 'T' : 'L';
+    // Then they come back in one box: to who the message was for, and beside an “Answer again” to who the box
+    // names; the box says so.
+    const to = sending?.text ? (sending.assistant.id === 'as-tides' ? 'T' : 'L') : namedAt(w);
+    for (const x of w.flying) w.words.get(x).who = to;
     await w.frame.click('head-menu');
     await w.frame.click('delete-chat');
     await settle();
@@ -207,11 +218,13 @@ const STEPS = {
   } },
   leave: { can: w => w.at !== 'chat', async go(w) { await w.frame.show('chat', 'ch-1'); w.at = 'chat'; } },
   close: { can: w => w.at !== '-', async go(w) { await w.frame.show('assistants'); w.at = '-'; } },
-  ...Object.fromEntries([0, 1, 2].flatMap(i => REPLIES.map(how => [`${how}${i}`, { can: w => w.held.length > i, async go(w) {
-    if (how === 'ok') w.fake.heal('chat.send'); else w.fake.fail('chat.send', how);
+  ...Object.fromEntries([0, 1, 2].flatMap(i => ANSWERS.map(how => [`${how}${i}`, { can: w => w.held.length > i, async go(w) {
+    w.isLost = how === 'lost';
+    if (['ok', 'lost'].includes(how)) w.fake.heal('chat.send'); else w.fake.fail('chat.send', how);
     w.held.splice(i, 1)[0].release();
     await settle();
     w.flying = [];
+    w.isLost = false;
     w.fake.heal('chat.send');
     await endAll(w.fake);
     // Who stayed where they sent it is in the chat now.
@@ -356,6 +369,9 @@ const ALL = IS_ALL ? often('goL', 'goT', 'newL', 'newT', 'leave', ...REPLIES.fla
 const HOLDS = 'no message goes to an assistant with another one’s choices, “ask” stays, and no word or file is gone or doubled';
 // The first one is small enough to be taken whole.
 test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('newL', 'ok0', 'ok1', 'offline0', 'offline1'), write: 2, send: 2, choose: 1 }, 1_500));
+test(`a message that CodeMie has though the page hears no answer to it, in whatever order: ${HOLDS}`, t => walkAll(t, {
+  ...often('newL', 'goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), lost0: 1, lost1: 1, write: 2, send: 2, choose: 1,
+}));
 test(`two assistants, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'offline0', 'offline1'), ...ALL, write: 2, send: 2, choose: 1 }));
 test(`another assistant chosen in the box, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }));
 test(`a starter and the page closed in between, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), ...ALL, write: 1, send: 1, choose: 1, starter: 1 }));
@@ -368,5 +384,5 @@ test(`a chat without a policy of its own, set for either of two, whoever CodeMie
   ...often('ok0', 'swap', 'arrive'), write: 1, send: 1, askL: 1, askT: 1, lessL: 1, lessT: 1, fails: 1, reopen: 1, drop: 1, ...(IS_ALL ? { to: 1, again: 1 } : {}),
 }, 900, begun(false)));
 test('a message that CodeMie has while its reply is late, in whatever order with leaving, coming back and the end of the answer: it is there once', t => walkAll(t, {
-  ...often('ok0', 'offline0', 'back', 'leave', 'reply'), write: 2, send: 2, again: 1, has: 2, over: 1,
+  ...often('ok0', 'offline0', 'back', 'leave', 'reply'), lost0: 2, write: 2, send: 2, again: 1, has: 2, over: 1,
 }, 700, begun(false)));

@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { begin, boxOf as box, chips, choose, endAll, hint, last, notice, open, sent, words } from './helpers/chat-page.mjs';
+import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
-import { dispatch } from '../plugins/codemie/ui/kit.js';
+import { dispatch, S } from '../plugins/codemie/ui/kit.js';
 
 // ---------------------------------------------------------------- whose draft and choices
 test('each chat has its own draft; a new chat’s goes along when it gets its id', async t => {
@@ -173,7 +174,7 @@ test('a message that isn’t taken after the user went elsewhere: they hear of i
     held.release();
     await settle();
     fake.heal('chat.send');
-    assert.match(frame.notices.at(-1), new RegExp(`Your message to Ledger reader wasn’t sent\\. Can’t reach .* ${where}`));
+    assert.match(frame.notices.at(-1), new RegExp(`^It isn’t known whether CodeMie has your message to Ledger reader\\. Can’t reach .* ${where}`));
     await frame.show('chat', from);
     assert.equal(box(frame).value, 'Hello');
   }
@@ -532,7 +533,7 @@ test('a message that isn’t taken is in the box, whatever happened to the box m
   one.fake.fail('chat.send', 'offline');
   held.release();
   await settle();
-  assert.match(hint(one.frame), /Your message is still here/);
+  assert.match(hint(one.frame), /^It isn’t known whether CodeMie has your message\. .* it is still here\./);
   assert.equal(box(one.frame).value, 'How did winter go?');
   box(one.frame).focus();
   await one.frame.key('Escape');
@@ -547,7 +548,7 @@ test('a message that isn’t taken is in the box, whatever happened to the box m
   await settle();
   assert.equal(box(two.frame).value, 'First\n\nOther');
   assert.equal(chips(two.frame).length, 1);
-  assert.match(hint(two.frame), /Your message is still here/);
+  assert.match(hint(two.frame), /^It isn’t known whether CodeMie has your message\. .* it is still here\./);
   // The same words were typed once more: they are the next message.
   const three = await open(t);
   const cut = await begin(three.fake, three.frame, 'First of all');
@@ -581,4 +582,84 @@ test('“Answer again” isn’t taken after the user left: no box is named, sin
   assert.match(notice(frame), /“Autumn figures”.*Can’t reach/);
   assert.doesNotMatch(notice(frame), /message box/);
   assert.equal(frame.notices.length, 1);
+});
+
+// ---------------------------------------------------------------- Stop, and the same words from elsewhere
+test('Stop while a message’s files go up: nothing is asked of CodeMie, and all is back in the box', async t => {
+  for (const isAway of [false, true]) {
+    const { fake, frame } = await open(t, 'new');
+    await notesFor(frame);
+    await frame.write('What did we decide?');
+    const held = fake.hold('files.paste');
+    await frame.key('Enter');
+    await frame.click('stop');
+    if (isAway) await frame.show('chat', 'ch-2');
+    held.release();
+    await settle();
+    if (isAway) { assert.match(notice(frame), /Your message to .* wasn’t sent\. It is back in the new chat/); await frame.show('chat', 'new'); }
+    assert.deepEqual([sent(fake).length, fake.asked('chat.stop').length, box(frame).value, chips(frame).length], [0, 0, 'What did we decide?', 1]);
+    assert.match(hint(frame), /^Return sends/);
+    box(frame).focus();
+    await frame.key('Enter');
+    assert.equal(sent(fake)[0].files.length, 1);
+    await endAll(fake);
+  }
+});
+test('Stop before CodeMie was asked, with a file that is there already, and for “Answer again”: the same', async t => {
+  const { fake, frame } = await open(t);
+  await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+  await frame.write('And winter?');
+  dispatch('send');
+  dispatch('stop');
+  await settle();
+  assert.deepEqual([sent(fake).length, box(frame).value, chips(frame).length], [0, 'And winter?', 1]);
+  const { draft } = S.chat.units.get('ch-1');
+  dispatch('answer-again', frame.find('answer-again'));
+  for (let i = 0; i < 20 && !draft.sending; i += 1) await null;
+  assert.ok(draft.sending);
+  dispatch('stop');
+  await settle();
+  assert.deepEqual([sent(fake).length, box(frame).value, frame.notices, draft.sending], [0, 'And winter?', [], null]);
+  assert.match(words(frame.main.querySelector('.msgs').innerHTML), /Better than summer/);
+  assert.ok(frame.find('answer-again'));
+});
+test('Stop pressed after Return, and CodeMie doesn’t stop: that is said', async t => {
+  const { fake, frame } = await open(t);
+  const lost = [];
+  const hear = e => lost.push(e);
+  process.on('unhandledRejection', hear);
+  t.after(() => process.off('unhandledRejection', hear));
+  const held = await begin(fake, frame, 'First');
+  await frame.click('stop');
+  fake.fail('chat.stop', 'offline');
+  held.release();
+  await settle();
+  await new Promise(setImmediate);
+  assert.deepEqual([frame.notices.length, lost.length], [1, 0]);
+  assert.match(notice(frame), /Can’t reach/);
+  fake.heal('chat.stop');
+  await endAll(fake);
+});
+test('the same words were asked and answered elsewhere: the user’s own turn is there too, and its answer is followed', async t => {
+  const { fake, frame } = await open(t, 'ch-1');
+  await frame.show('chat', 'ch-2');
+  fake.data.chats[0].turns.push(turn(1, 'Continue', [answer('Elsewhere.')]));
+  const reading = fake.hold('chat.get');
+  await frame.show('chat', 'ch-1');
+  const held = fake.hold('chat.send');
+  await frame.write('Continue');
+  await frame.key('Enter');
+  reading.release();
+  await settle();
+  held.release();
+  await settle();
+  const asked = () => frame.doc.querySelectorAll('.msgs .bubble').map(b => b.textContent);
+  assert.deepEqual(asked(), ['How did autumn go?', 'Continue', 'Continue']);
+  const stream = await last(fake);
+  fake.write(stream, 'Our own answer.');
+  await settle();
+  assert.match(words(frame.main.querySelector('.msgs').innerHTML), /Elsewhere\..*Our own answer\./);
+  fake.end(stream);
+  await settle();
+  assert.deepEqual([asked().length, box(frame).value], [3, '']);
 });

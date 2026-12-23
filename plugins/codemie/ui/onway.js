@@ -3,7 +3,9 @@
 // turn it is going to be. Only send.js makes a turn of the chat out of it, once CodeMie has taken it; so no
 // reading of the chat can double it or throw it away.
 import { S } from './kit.js';
+import { showDraft } from './box.js';
 import { blankAnswer, blankOne } from './chat-state.js';
+import { settle } from './doubt.js';
 import { unitOf } from './unsent.js';
 
 /** A message: who answers it, its words and files, `again` for a turn that is asked anew (`text` null: with
@@ -25,14 +27,32 @@ export const askedTurn = (one, { again }) => one.turns.find(t => again && (isOwn
 export const questionOf = ({ text, files, date }) => (text === null ? null : { text, files: files.map(({ file, name, type, picture }) => ({ file, name, type, picture })), date });
 
 const plain = text => String(text ?? '').replace(/\s+/g, ' ').trim();
+/** The same words, whatever CodeMie did to the space between them. */
+export const isSameText = (a, b) => plain(a) === plain(b);
 /** The turn with its answer that came with a reading of the chat, before CodeMie's reply to the message did.
  *  Another turn may have come instead, of a question that was asked elsewhere: it has other words, and
  *  nothing is being answered. */
 export function arrived(one, m) {
   if (!isNewTurn(m)) { const t = askedTurn(one, m); return t && t.answers.length > m.answers ? t : null; }
   const since = one.turns.filter(t => t.index > m.turn && !isOwn(t));
-  return since.find(t => plain(t.user?.text) === plain(m.text)) ?? (one.stream ? since.at(-1) : null) ?? null;
+  return since.find(t => isSameText(t.user?.text, m.text)) ?? (one.stream ? since.at(-1) : null) ?? null;
 }
+
+/** The chat has the message, in these very words: another turn may have come from elsewhere meanwhile. */
+function hasIt(one, m) {
+  if (isNewTurn(m)) return one.turns.some(t => t.index > m.turn && !isOwn(t) && isSameText(t.user?.text, m.text));
+  const t = askedTurn(one, m);
+  return !!t && isSameText(t.user?.text, m.text) && (t.answers.length > m.answers || !!one.stream || !isSameText(m.again.user?.text, m.text));
+}
+/** A chat was read: a message to it that came back, though CodeMie may have it (doubt.js), may be there. */
+export function lookIn(one) {
+  const d = S.chat.units.get(one.id)?.draft;
+  if (!d?.doubt || !hasIt(one, d.doubt.m)) return;
+  settle(d);
+  showDraft();
+}
+/** This chat is what the first message `m` has become. */
+export const isChatOf = (one, m) => one.turns.length === 1 && !one.earlier && one.assistants[0]?.id === m.assistant.id && isSameText(one.turns[0].user?.text, m.text);
 
 /** The turn it is going to be, with the answer that is about to begin. */
 function turnOf(one, m) {

@@ -425,6 +425,37 @@ test('a chat is deleted after its page was left: the user stays where they are, 
   assert.doesNotMatch(words(thread(frame)), /This chat is gone/);
   assert.match(frame.main.querySelector('.thread-head').textContent, /New chat/);
 });
+test('a second chat is deleted while the first deletion is on its way: CodeMie is asked for each, and only what it deleted goes', async t => {
+  const { fake, frame } = await open(t, 'ch-2');
+  await frame.write('Words in the second');
+  await frame.show('chat', 'ch-1');
+  const held = [fake.hold('chat.remove'), fake.hold('chat.remove')];
+  const remove = async id => { await frame.click('chat-menu', { id }); await frame.click('delete-chat', { id }); };
+  await remove('ch-1');
+  await remove('ch-2');
+  assert.deepEqual([fake.asked('chat.remove'), frame.notices], [[{ chat: 'ch-1' }, { chat: 'ch-2' }], []]);
+  assert.match(words(listed(frame)), /Autumn figures.*Low tide/);
+  held[0].release();
+  await settle();
+  assert.deepEqual([S.chat.rail.items.map(c => c.id), frame.notices], [['ch-2'], ['The chat was deleted.']]);
+  // The user says No to the second: it and its words stay.
+  fake.answer = false;
+  held[1].release();
+  await settle();
+  assert.deepEqual([S.chat.rail.items.map(c => c.id), frame.notices.length], [['ch-2'], 1]);
+  await frame.show('chat', 'ch-2');
+  assert.equal(boxOf(frame).value, 'Words in the second');
+});
+test('the same chat is deleted twice, and the user says No: it stays', async t => {
+  const { fake, frame } = await open(t);
+  const held = fake.hold('chat.remove');
+  for (const _ of [1, 2]) { await frame.click('chat-menu', { id: 'ch-2' }); await frame.click('delete-chat', { id: 'ch-2' }); }
+  fake.answer = false;
+  held.release();
+  await settle();
+  assert.deepEqual([fake.asked('chat.remove').length, frame.notices], [1, []]);
+  assert.match(words(listed(frame)), /Low tide/);
+});
 test('a deleted chat takes along what was typed in it', async t => {
   const { frame } = await open(t, 'ch-2');
   await frame.write('And Sunday?');

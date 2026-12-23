@@ -1,7 +1,7 @@
 // The user's chats as the list beside the thread has them: read page by page, in order, changed here at
 // once, and which of them are being answered. No HTML here: rail.js draws what is in `S.chat.rail`.
 import { call, guard, redraw, S } from './kit.js';
-import { asFault, itemOf, nameOf } from './chat-state.js';
+import { asFault, itemOf, nameOf, pageOpen } from './chat-state.js';
 
 /** The newest chats are read again when they are older than this, and after so long all of them, since a
  *  chat may have been moved or deleted elsewhere. */
@@ -14,22 +14,21 @@ const LOOK = 4_000;
 const reads = guard();
 const rests = guard();
 const looks = guard();
-/** The chat page is on screen. */
-let isOpen = false;
 let looking = null;
 /** What draws the list: at once, or only when something in it has changed. rail.js says it. */
 let list = { paint() {}, renew() {} };
 export const drawChats = fns => { list = fns; };
+/** What hears of the newest chats each time they were read. send.js says it. */
+let hear = () => {};
+export const hearChats = fn => { hear = fn; };
 
 /** The page came on screen, or a chat was opened. Ends once the newest chats are here. */
 export async function openChats() {
-  isOpen = true;
   const { rail } = S.chat;
   look();
   if (rail.state !== 'ready' || Date.now() - rail.at > FRESH) await refreshChats(); else readRest();
 }
 export function closeChats() {
-  isOpen = false;
   reads.drop();
   rests.drop();
   looks.drop();
@@ -74,6 +73,7 @@ export async function refreshChats() {
   const { rail } = s;
   const mine = reads.take();
   const asked = changes;
+  let newest = [];
   Object.assign(rail, { state: rail.items.length ? 'again' : 'loading', fault: null });
   redraw();
   try {
@@ -88,19 +88,21 @@ export async function refreshChats() {
     sort(rail);
     Object.assign(rail, { folders, state: 'ready', at: Date.now(), more: more && (isDue || rail.more) });
     if (more) drop(rail, new Set(items.map(c => c.id)), Date.parse(items.at(-1)?.updated) || Infinity, asked); else done(rail);
+    newest = items;
   } catch (e) {
     if (!mine() || S.chat !== s) return;
     Object.assign(rail, { state: 'error', fault: asFault(e) });
   }
   redraw();
   readRest();
+  await hear(newest);
 }
 /** Reads the pages after the first, while the chat page is seen. What was typed, opened or scrolled stays:
  *  the list is drawn only when something in it has changed. */
 export async function readRest() {
   const s = S.chat;
   const { rail } = s;
-  if (rail.isReading || !isOpen || document.hidden || !rail.more || rail.state !== 'ready') return;
+  if (rail.isReading || !pageOpen() || document.hidden || !rail.more || rail.state !== 'ready') return;
   const mine = rests.take();
   Object.assign(rail, { isReading: true, lost: null });
   list.renew();
@@ -182,7 +184,7 @@ async function look() {
   const s = S.chat;
   const mine = looks.take();
   const running = await call('chat.running').catch(() => null);
-  if (!isOpen || !mine() || S.chat !== s) return;
+  if (!pageOpen() || !mine() || S.chat !== s) return;
   if (running) {
     const now = new Map(running.filter(r => ['running', 'waiting'].includes(r.state) && !s.over.has(r.stream)).map(r => [r.chat, { stream: r.stream, state: r.state }]));
     // The chat on screen knows more than this answer, which is on its way for a while.
@@ -196,6 +198,6 @@ async function look() {
   if ([...s.running.keys()].some(chat => chat !== s.at.id)) looking = setTimeout(look, LOOK);
 }
 /** An answer began in a chat that isn't on screen. */
-export const watch = () => { if (isOpen) look(); };
+export const watch = () => { if (pageOpen()) look(); };
 /** The window is seen again. */
-export const seenAgain = () => { if (isOpen && !document.hidden) { look(); readRest(); } };
+export const seenAgain = () => { if (pageOpen() && !document.hidden) { look(); readRest(); } };

@@ -1,6 +1,6 @@
 // The field of the message box: it shows the draft of the chat on screen, is as high as its text, and
 // takes the keyboard back when a button that had it is gone.
-import { pageOpen } from './talk.js';
+import { pageOpen } from './chat-state.js';
 import { draftOf } from './unsent.js';
 
 export const box = () => document.querySelector('.cmx .composer textarea');

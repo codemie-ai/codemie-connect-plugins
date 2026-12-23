@@ -2,11 +2,12 @@
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
 import { call, Fault, go, guard, isId, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
-import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
+import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW, pageOpen, setOpen } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, holdSight, paintAnswer, paintSides, toEnd } from './live.js';
 import { noteChat, refreshChats } from './chats.js';
+import { lookIn } from './onway.js';
 import { freshen } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
@@ -19,11 +20,8 @@ const LOSSES = 3;
 const TRIES = { not_found: LOSSES, limit: 1 };
 
 // ---------------------------------------------------------------- opening and leaving
-let isOpen = false;
-/** The chat page is on screen. */
-export const pageOpen = () => isOpen;
 const turn = guard();
-export const isShown = one => isOpen && S.chat.one === one;
+export const isShown = one => pageOpen() && S.chat.one === one;
 
 /** The place a route names; none names the one where the user was last. `isBack`: the page wasn't on
  *  screen. */
@@ -51,8 +49,8 @@ export function keep(one) {
 export async function openChat(route) {
   const s = S.chat;
   const mine = turn.take();
-  const at = placeOf(route, !isOpen);
-  isOpen = true;
+  const at = placeOf(route, !pageOpen());
+  setOpen(true);
   s.born = null;
   const was = s.one;
   if (was && was.id !== at.id) leaveOne(was);
@@ -80,7 +78,7 @@ async function openOne(one) {
 }
 /** The page left the screen. */
 export function closeChat() {
-  isOpen = false;
+  setOpen(false);
   turn.drop();
   if (S.chat.one) leaveOne(S.chat.one);
   showing(null);
@@ -123,6 +121,7 @@ function merge(one, got) {
   Object.assign(one, rest, { assistants: rest.assistants ?? [], counted: true, state: 'ready', fault: null, trouble: null, stream: running, turns: joins ? [...older, ...turns] : turns, earlier: joins ? one.earlier : earlier });
   if (!isGoing(one)) one.losses = 0;
   mend(one);
+  lookIn(one);
   dropEdit(one);
   noteRunning(one);
   noteChat(one);

@@ -263,7 +263,7 @@ test('the line stays when the message wasn’t taken: Return sends it once more'
   fake.fail('chat.send', 'offline');
   await frame.write('And tomorrow?');
   await frame.key('Enter');
-  assert.match(hint(frame), /^Not sent\. .* Tools of Tide planner run without asking, and that can’t be changed here\.$/);
+  assert.match(hint(frame), /^It isn’t known whether CodeMie has your message\. .* Tools of Tide planner run without asking, and that can’t be changed here\.$/);
 });
 test('the assistant’s own model can’t wait and another one is chosen: nobody knows what applies then, and that is said', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; f.data.chats[0].policy = 'ask'; } });

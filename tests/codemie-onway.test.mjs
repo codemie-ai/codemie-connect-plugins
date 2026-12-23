@@ -249,7 +249,7 @@ test('a question asked elsewhere comes in with a reading: both stand in the thre
 
 // ---------------------------------------------------------------- CodeMie doesn't take it
 test('not taken: the turn goes, and words, files and who should answer are back in the box', async t => {
-  for (const [code, says] of [['offline', /^Not sent\. Can’t reach/], ['cancelled', /^Return sends/], ['expired', /Sign in to send/], ['limit', /^Not sent\./]]) {
+  for (const [code, says] of [['offline', /^It isn’t known whether .* Can’t reach/], ['cancelled', /^Return sends/], ['expired', /Sign in to send/], ['limit', /^Not sent\./]]) {
     const { fake, frame } = await open(t);
     await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
     await frame.write('@');
@@ -283,7 +283,7 @@ test('it isn’t taken after its chat was left: the words are in that chat’s b
   fake.fail('chat.send', 'offline');
   held.release();
   await settle();
-  assert.match(notice(frame), /wasn’t sent\. Can’t reach .* It is back in the message box of its chat\./);
+  assert.match(notice(frame), /^It isn’t known whether CodeMie has your message to Ledger reader\. Can’t reach .* It is back in the message box of its chat\./);
   await frame.show('chat', 'ch-1');
   assert.deepEqual([box(frame).value, questions(frame)], ['First\n\nSecond', ['How did autumn go?']]);
 });

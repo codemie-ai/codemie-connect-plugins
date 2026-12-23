@@ -6,12 +6,12 @@ import {
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
 import { settingsHtml, totalsHtml } from './chat-settings.js';
-import { fresh, itemOf, main } from './chat-state.js';
+import { fresh, itemOf, main, setOpen, titleOf } from './chat-state.js';
 import { firstWords, seenAgain } from './chats.js';
 import { composerHtml, startComposer, takeDraft } from './composer.js';
 import { drawSides, newestHtml, paintSides, startLive, stay } from './live.js';
 import { projectOf, wantLists } from './pickers.js';
-import { chatItems, chatMenu, leaveRail, railHtml, titleOf } from './rail.js';
+import { chatItems, chatMenu, leaveRail, railHtml } from './rail.js';
 import { unfollowAll, wakeAll } from './stream.js';
 import { closeChat, emptied, isShown, openChat, readTotals } from './talk.js';
 import { exportAs, exportItems, threadHtml } from './thread.js';
@@ -92,7 +92,7 @@ export function addChat() {
     const act = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && event.target.dataset?.enter;
     if (act) { event.preventDefault(); document.querySelector(`.plug-sheet [data-act=${act}]`)?.click(); }
   });
-  atEnd(() => { unfollowAll(); leaveRail(); });
+  atEnd(() => { setOpen(false); unfollowAll(); leaveRail(); });
 }
 
 // ---------------------------------------------------------------- its menus

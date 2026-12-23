@@ -3,12 +3,11 @@
 import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
-import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
+import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, pageOpen, takesWords } from './chat-state.js';
 import { stay } from './live.js';
 import { seen } from './onway.js';
 import { modelName, openPicker, projectOf, sightless, unkept } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
-import { pageOpen } from './talk.js';
 import { answerer, awaitsFiles, draftOf, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
 
 // ---------------------------------------------------------------- drawing
@@ -26,13 +25,20 @@ function goButton() {
   const stopping = !!sending?.isStopped || busy(`stop:${one?.id}`);
   return go(stopping ? 'Stopping…' : 'Stop the answer', 'stop', ' stop', icon('stop'), stopping);
 }
+/** What became of the search for a message that CodeMie may have. */
+function lookedFor({ doubt }) {
+  const [chat, shows] = S.chat.at.id ? ['the chat', 'This chat doesn’t'] : ['your chats', 'Your chats don’t'];
+  return { running: 'Looking for it…', done: `${shows} show it, so it is still here.` }[doubt?.look] ?? `It is still here: look into ${chat} before you send it again.`;
+}
 /** Why the message can't go now, for a Return that did nothing, and for what is worth knowing. */
 function hint() {
   const { draft: d, check } = unitOf();
   const why = whyNot();
+  if (d.trouble?.isOpen) return [`<b>It isn’t known whether CodeMie has your message. ${esc(whyOf(d.trouble))}</b> ${lookedFor(d)} ${unkept()}`, true];
   if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
   const held = d.held && {
+    looking: 'Looking whether CodeMie has this message already. Send it in a moment.',
     answering: `${esc(nameOf(lastAnswer(seen())?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,
     waiting: 'A tool waits for your OK. Decide that first, or stop the answer; your message stays here.',
     assistant: `Choose an assistant first. ${link('Find one', 'mention')}`,

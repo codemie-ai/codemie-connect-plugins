@@ -24,7 +24,7 @@ test('a first message that isn’t taken goes back to its own assistant’s box,
       await settle();
       assert.equal(box(frame).value, typed, 'nothing of it comes here');
       assert.deepEqual(chips(frame), []);
-      assert.match(notice(frame), /Your message to Ledger reader wasn’t sent.*“Not sent”/);
+      assert.match(notice(frame), code === 'offline' ? /It isn’t known whether CodeMie has your message to Ledger reader\..*“Not sent”/ : /Your message to Ledger reader wasn’t sent.*“Not sent”/);
       fake.heal('chat.send');
       if (typed) {
         await frame.key('Enter');
@@ -37,7 +37,7 @@ test('a first message that isn’t taken goes back to its own assistant’s box,
       assert.equal(frame.went.at(-1), 'chat/new/as-ledger');
       assert.equal(box(frame).value, 'First');
       assert.equal(chips(frame).length, 1);
-      if (code === 'offline') assert.match(hint(frame), /Not sent/); else assert.doesNotMatch(hint(frame), /Not sent/);
+      if (code === 'offline') assert.match(hint(frame), /It isn’t known/); else assert.doesNotMatch(hint(frame), /Not sent/);
       assert.doesNotMatch(words(listed(frame)), /Not sent/, 'it is on screen');
       box(frame).focus();
       await frame.key('Enter');
@@ -219,7 +219,7 @@ test('Connect shows another page when a message is refused, and would drop the w
   await settle();
   assert.deepEqual(frame.notices, []);
   await frame.show('chat', '');
-  assert.match(frame.notices.join(' '), /Left out: Deep model\..*Your message to Ledger reader wasn’t sent.*message box of the new chat with Ledger reader/);
+  assert.match(frame.notices.join(' '), /Left out: Deep model\..*It isn’t known whether CodeMie has your message to Ledger reader\..*message box of the new chat with Ledger reader/);
   await frame.show('chat', 'ch-1');
   await frame.show('chat', '');
   assert.equal(frame.notices.length, 2, 'once');
