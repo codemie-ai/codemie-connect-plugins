@@ -33,7 +33,7 @@ function headHtml() {
 }
 /** The sign-in ended while something is here: it stays readable, and what was typed stays. */
 const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
-const hasSomething = () => S.chat.kept.size > 0 || S.chat.rail.items.length > 0 || hasUnsent();
+const hasSomething = () => [...S.chat.kept.values()].some(one => one.state === 'ready') || S.chat.rail.items.length > 0 || hasUnsent();
 
 function view() {
   const { panel, narrow, said } = S.chat;

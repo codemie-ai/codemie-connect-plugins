@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, signInEnded, waiting,
+  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -21,6 +21,8 @@ export function startAccount() {
   asked = null;
   owner = null;
   heard = null;
+  // Signed out elsewhere: the account itself says so, and what the pages hold of that person goes.
+  whenOut(read);
   loadSettings();
 }
 /** Reads the account when it isn't known or a minute old; true when somebody is signed in. */

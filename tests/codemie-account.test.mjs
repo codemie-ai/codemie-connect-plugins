@@ -97,6 +97,22 @@ test('the host half hears of every change of the account, whoever finds it, and 
   assert.equal(heard(), 5, 'also when only the host half can have seen that the session ended');
 });
 
+test('signed out in another window: at the next call the chats and the draft go, and nobody after that sees them', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.show('chat', 'ch-1');
+  await frame.write('about the harbor');
+  Object.assign(codemie.data.account, { state: 'out', origin: null, name: null, username: null, role: null, projects: [], features: {} });
+  const html = await frame.click('answer-again');
+  assert.match(read(html), /^Sign in to use CodeMie here/);
+  assert.doesNotMatch(html, /Autumn|harbor/);
+  Object.assign(codemie.data.account, { state: 'in', origin: ORIGIN, username: 'oskar.lind', name: 'Oskar Lind' });
+  codemie.data.chats = [];
+  await frame.hide();
+  await frame.show('chat', 'new');
+  assert.doesNotMatch(frame.html(), /Autumn|harbor/);
+  assert.equal(frame.doc.querySelector('.composer textarea').value, '');
+});
+
 test('settings: signing in and out from there', async t => {
   const { frame } = await start(t, { state: 'out' });
   assert.match(await frame.section(), /Not signed in/);

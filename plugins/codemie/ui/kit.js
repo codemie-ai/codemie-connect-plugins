@@ -307,6 +307,9 @@ export class Fault extends Error {
   }
 }
 
+/** `fn` runs when a call finds nobody signed in though somebody was. */
+export const whenOut = fn => { signedOut = fn; };
+let signedOut = () => {};
 /** Calls CodeMie through Connect; a failure is a `Fault`. A sign-in that ended shows at once. */
 export async function call(op, args = {}) {
   try {
@@ -315,7 +318,7 @@ export async function call(op, args = {}) {
     const fault = new Fault(e?.code, e?.message);
     if (fault.code === 'unknown') report(op, e);
     const state = { signed_out: 'out', expired: 'expired' }[fault.code];
-    if (state && S.account.state === 'in') { S.account = { ...S.account, state }; signInEnded(); redraw(); }
+    if (state && S.account.state === 'in') { S.account = { ...S.account, state }; signInEnded(); redraw(); if (state === 'out') signedOut(); }
     throw fault;
   }
 }

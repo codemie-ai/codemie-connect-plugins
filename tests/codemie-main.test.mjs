@@ -23,6 +23,7 @@ async function load(t, { codemie = fakeCodemie(t), settings = {}, store = new Ma
     settings: { get: key => values[key] ?? null, set: (key, value) => { assert.ok(Object.hasOwn(values, key)); values[key] = value; } },
     store: {
       read: name => store.get(name) ?? null, write: (name, text) => { store.set(name, text); return null; },
+      remove: name => { store.delete(name); return null; },
       update: (name, f) => { const next = f(store.get(name) ?? null); if (next != null) store.set(name, next); return next; },
       path: name => (root.includes('\\') ? `${root}\\${name}` : `${root}/${name}`),
     },
@@ -62,7 +63,7 @@ test('the page reads and sets the settings, and nothing else', async t => {
 test('a meeting’s notes, by its folder', async t => {
   const { commands, reads } = await load(t, { sources: { 'call:2026-12-20 Tides': { id: 'call:2026-12-20 Tides', title: 'Tides', text: '# Tides\n\nLow at two.' } } });
   assert.deepEqual({ ...await commands.notes({ folder: '2026-12-20 Tides' }) }, { title: 'Tides', text: '# Tides\n\nLow at two.' });
-  assert.deepEqual(reads[0].slice(0, 2), ['source', 'call:2026-12-20 Tides']);
+  assert.deepEqual(reads.map(r => JSON.stringify(r)), [JSON.stringify(['source', 'call:2026-12-20 Tides', { transcript: false, chat: false }])], 'the notes and no more');
   assert.throws(() => commands.notes({ folder: 'gone' }), { code: 'not_found' });
 });
 
@@ -169,6 +170,50 @@ test('a budget passing 80% tells once per reset date', async t => {
   const next = await load(t, { codemie, store });
   await next.tick();
   assert.equal(next.notices.length, 1, 'a new period tells again');
+});
+
+test('which budgets were told is kept for the one who is signed in, and for nobody after that', async t => {
+  const rows = [budget('mira.holt', 121, 150)];
+  const begin = async (store, change = () => {}) => {
+    const codemie = fakeCodemie(t);
+    codemie.data.reports.budgets.data.rows = rows;
+    change(codemie.data.account);
+    return { codemie, half: await load(t, { codemie, store }) };
+  };
+  const told = async () => { const store = new Map(); await (await begin(store)).half.tick(); assert.match([...store.values()].join(), /mira\.holt/); return store; };
+  // Signed out while the pages are here: they say so.
+  let store = await told();
+  await (await begin(store, a => Object.assign(a, { state: 'out', name: null, username: null, origin: null }))).half.commands.account({});
+  await settle();
+  assert.deepEqual([...store], []);
+  // Signed out before Connect started again: found when the budgets are looked at, or Today is drawn.
+  for (const look of [half => half.tick(), half => drawn(half)]) {
+    store = await told();
+    await look((await begin(store, a => Object.assign(a, { state: 'out', name: null, username: null, origin: null }))).half);
+    assert.deepEqual([...store], []);
+  }
+  // Somebody else, or the same name on another server.
+  for (const other of [{ username: 'oskar.lind', name: 'Oskar Lind' }, { origin: 'https://tides.example.com' }]) {
+    store = await told();
+    const { half } = await begin(store, a => Object.assign(a, other));
+    await half.commands.account({});
+    await settle();
+    assert.deepEqual([...store], [], JSON.stringify(other));
+  }
+  // An ended session is still theirs, and so is an account that can't be read.
+  store = await told();
+  await (await begin(store, a => Object.assign(a, { state: 'expired' }))).half.tick();
+  const { codemie, half } = await begin(store);
+  codemie.fail('account.get', 'offline');
+  await half.commands.account({});
+  await settle();
+  assert.equal(store.size, 1);
+  codemie.heal('account.get');
+  await half.tick();
+  assert.deepEqual(half.notices, [], 'told once');
+  // Without the notice there is nothing to keep.
+  await (await load(t, { store, settings: { budget: false, notify: false } })).tick();
+  assert.deepEqual([...store], []);
 });
 
 test('budgets: shared limits by their percent, unknown figures by silence, several in one notice', async t => {

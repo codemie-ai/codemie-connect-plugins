@@ -1,7 +1,8 @@
 // CodeMie's host half: Today's widget, two notices (an answer that is ready or waits, a budget past
 // 80%) and what the pages ask it for (the settings, a meeting's notes). Of CodeMie it may use the
 // account, the list of chats, the answers under way and the reports, and it hears Connect's own six
-// error codes only. Nothing of a chat is kept on disk: only which budgets were told.
+// error codes only. Nothing of a chat is kept on disk: only which budgets were told, as long as the same
+// person is signed in.
 
 const WIDGET = 'chats';
 /** The widget's data is read again after this long, when Today asks for it. */
@@ -112,25 +113,37 @@ export function apply(ctx) {
     }
   }
 
-  // ---------------------------------------------------------------- budgets
-  async function budgets() {
-    const account = await call('account.get');
-    return account.state === 'in' ? budgetsOf(await call('analytics.get', { report: 'budgets' }), account) : [];
+  // ---------------------------------------------------------------- the account and its budgets
+  const whoIs = ({ origin, username, name }) => `${origin} ${username ?? name}`;
+  /** Which budgets were told, and to whom, from the store's text; one that can't be read tells again once. */
+  function toldIn(text) {
+    try { const { who, budgets } = JSON.parse(text ?? '{}'); return { who, budgets: budgets ?? {} }; } catch { return { budgets: {} }; }
+  }
+  /** The account as it is now. The told budgets name people and projects: they go once nobody, or
+   *  somebody else, is signed in. */
+  async function account() {
+    const now = await call('account.get');
+    const text = ctx.store.read(TOLD);
+    if (text !== null && (now.state === 'out' || (now.state === 'in' && toldIn(text).who !== whoIs(now)))) ctx.store.remove(TOLD);
+    return now;
   }
   async function watchBudgets() {
-    if (!setting('budget')) return;
+    if (!setting('budget')) { ctx.store.remove(TOLD); return; }
+    let who;
     let past;
     try {
-      past = (await budgets()).filter(b => b.percent !== null && b.percent >= TOLD_AT);
+      const now = await account();
+      if (now.state !== 'in') return;
+      who = whoIs(now);
+      past = budgetsOf(await call('analytics.get', { report: 'budgets' }), now).filter(b => b.percent !== null && b.percent >= TOLD_AT);
     } catch {
       return;
     }
     let news = [];
     ctx.store.update(TOLD, text => {
-      let told = {};
-      try { told = JSON.parse(text ?? '{}').budgets ?? {}; } catch { /* unreadable: told again once */ }
+      const { budgets: told } = toldIn(text);
       news = past.filter(b => !Object.hasOwn(told, b.key) || told[b.key] !== b.reset);
-      return news.length ? JSON.stringify({ budgets: { ...told, ...Object.fromEntries(news.map(b => [b.key, b.reset])) } }) : null;
+      return news.length ? JSON.stringify({ who, budgets: { ...told, ...Object.fromEntries(news.map(b => [b.key, b.reset])) } }) : null;
     });
     if (!news.length) return;
     const [first] = news;
@@ -152,17 +165,17 @@ export function apply(ctx) {
     const mine = reading = {};
     const next = { at: 0, state: 'offline', chats: null, budget: null };
     try {
-      const account = await call('account.get');
-      next.state = account.state;
-      if (account.state === 'in') {
+      const now = await account();
+      next.state = now.state;
+      if (now.state === 'in') {
         const [list, report] = await Promise.all([call('chat.list').catch(() => null), call('analytics.get', { report: 'budgets' }).catch(() => null)]);
-        const own = budgetsOf(report, account).filter(b => b.mine);
+        const own = budgetsOf(report, now).filter(b => b.mine);
         next.chats = list?.items ?? null;
         next.budget = own.find(b => b.plain) ?? own[0] ?? null;
         if (!next.chats && !next.budget) {
           // The host half hears no “expired”: the account says whether the sign-in ended meanwhile.
-          const now = await call('account.get');
-          next.state = now.state === 'in' ? 'offline' : now.state;
+          const { state } = await account();
+          next.state = state === 'in' ? 'offline' : state;
         }
       }
     } catch {
@@ -215,7 +228,7 @@ export function apply(ctx) {
   });
   /** A meeting's notes, by the name of its folder. */
   ctx.command('notes', ({ folder } = {}) => {
-    const { title, text } = ctx.echo.read('source', `call:${String(folder ?? '')}`);
+    const { title, text } = ctx.echo.read('source', `call:${String(folder ?? '')}`, { transcript: false, chat: false });
     if (!text) throw new Error('This meeting has no notes yet.');
     return { title: title ?? null, text };
   });
@@ -233,7 +246,7 @@ export function apply(ctx) {
     kept = null;
     states = new Map();
     reading = null;
-    if (drawn) read();
+    if (drawn) read(); else account().catch(() => {});
     return null;
   });
 
