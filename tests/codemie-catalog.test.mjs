@@ -194,6 +194,17 @@ test('details: open and edit in CodeMie, and copy the link', async t => {
   }
 });
 
+test('details: one that runs outside CodeMie over A2A has a form of its own there', async t => {
+  const { codemie, frame } = await start(t);
+  codemie.data.assistants[1].type = 'a2a';
+  await frame.show('assistants', 'as-tides');
+  for (const [words, address] of [['Open in CodeMie', 'as-tides'], ['Edit in CodeMie', 'remote/as-tides/edit']]) {
+    await frame.click('assistant-menu');
+    await frame.follow(words);
+    assert.equal(frame.opened.at(-1), `${ORIGIN}/assistants/${address}`);
+  }
+});
+
 test('assistant details: what its card said shows at once', async t => {
   const { codemie, frame } = await start(t);
   await frame.show('assistants');

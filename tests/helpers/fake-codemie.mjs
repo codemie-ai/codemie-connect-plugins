@@ -94,7 +94,8 @@ function seed(role, state, features) {
       assistant('as-ledger', { name: 'Ledger reader', favorite: true }),
       assistant('as-tides', { name: 'Tide planner', shared: false, helpers: [], skills: [] }),
     ],
-    market: [assistant('as-lamp', { name: 'Lamp keeper', project: 'lantern', by: 'Dana Ruiz', global: true, users: 1520 })],
+    /** Of a project that only its author is in. */
+    market: [assistant('as-lamp', { name: 'Lamp keeper', project: 'orchard', by: 'Dana Ruiz', global: true, users: 1520 })],
     skills: [skill('sk-digest', { name: 'meeting-digest' }), skill('sk-knots', { name: 'knot-guide', files: [], assistants: [], kits: [], mcp: [] })],
     marketSkills: [skill('sk-lamps', { name: 'lamp-check', project: 'lantern', visibility: 'public', by: 'Dana Ruiz' })],
     categories: [{ id: 'cat-eng', name: 'Engineering' }, { id: 'cat-write', name: 'Writing' }],
@@ -291,6 +292,9 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   };
   assert.deepEqual(Object.keys(needsYes).sort(), Object.keys(OPS).filter(op => OPS[op].asks).sort(), 'the fake knows when Connect asks');
 
+  /** What a project has is for the ones in it, and for an admin. */
+  const mayRead = project => { if (project && data.account.role !== 'admin' && !data.account.projects.some(p => p.name === project)) throw failure('permission'); };
+
   const answers = {
     'account.get': () => data.account,
     'account.signIn': () => { Object.assign(data.account, seed(role, 'in', features).account, fake.person); return data.account; },
@@ -301,8 +305,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'assistants.categories': () => data.categories,
     'assistants.get': ({ id }) => { const who = found(assistants(), id); return { ...who, ...toldOf(who, policyOf({}, who)) }; },
     'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
-    'models.list': ({ makes }) => (makes ? data.imageModels : data.models),
-    'sources.list': () => data.sources,
+    'models.list': ({ project, makes }) => { mayRead(project); return makes ? data.imageModels : data.models; },
+    'sources.list': ({ project }) => { mayRead(project); return data.sources; },
 
     'chat.list': ({ page }) => ({ items: data.chats.slice((page ?? 0) * 50, ((page ?? 0) + 1) * 50).map(chatItem), more: data.chats.length > ((page ?? 0) + 1) * 50 }),
     'chat.search': ({ query }) => (query.length < 3 ? [] : data.chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => ({ ...chatItem(c), assistant: null, pinned: null }))),
@@ -318,7 +322,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       if (c.tooLong && turns.length) turns.at(-1).answers.push(answer(c.tooLong === true ? '' : c.tooLong, { state: 'error', error: { code: 'limit', message: TOO_LONG }, assistant: who.id, seconds: null, cost: null }));
       if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: live.get(running).assistant }));
       return {
-        ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor', asks: c.policy === 'ask',
+        // With an assistant of the Marketplace a chat is in no project.
+        ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: who.global ? null : who.project, asks: c.policy === 'ask',
         assistants: [who, ...assistants().filter(a => a !== who && c.turns.some(x => x.answers?.some(y => y.assistant === a.id)))]
           .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters']), ...toldOf(a, policyOf(c, a), c.model) })),
         turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy && !c.tooLong,

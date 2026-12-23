@@ -4,7 +4,7 @@
 import { call, go, redraw, S, showing, told, whyOf } from './kit.js';
 import { bringUp, MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
-import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
+import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, projectWith, takesWords } from './chat-state.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
 import { noteChat, titleOf, watch } from './rail.js';
@@ -171,7 +171,7 @@ async function deliver({ assistant, text, files, again, taken, back }) {
 /** CodeMie has the message: it and the answer to come join the thread. */
 function accepted({ was, unit, before, assistant, text, files, again, asks, chat, stream }) {
   const s = S.chat;
-  const one = s.kept.get(chat) ?? was ?? blankOne(chat, { state: 'ready', project: s.who.get(assistant.id)?.item?.project ?? null, asks, assistants: [startOf(assistant, asks)], isNew: true });
+  const one = s.kept.get(chat) ?? was ?? blankOne(chat, { state: 'ready', project: projectWith(s.who.get(assistant.id)?.item), asks, assistants: [startOf(assistant, asks)], isNew: true });
   if (one.state !== 'ready' || !join({ one, before, assistant, text, files, again, stream })) {
     // It is being read, perhaps as it was before: once more.
     one.reads.drop();

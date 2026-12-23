@@ -2,7 +2,7 @@
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
 import { call, closeMenu, cutWords, esc, go, guard, isLast, item, link, on, openMenu, paintMenu, redraw, resting, ROWS, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
-import { isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+import { isOutside, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
 import { paintSides } from './live.js';
 import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, MOST_SOURCES, picksOf, takeAlong } from './unsent.js';
 
@@ -12,7 +12,7 @@ const TYPING = 250;
 /** The project of the chat, or of the assistant a new one starts with; null when there is none. */
 export function projectOf() {
   const { one, who } = S.chat;
-  return one?.project ?? who.get(main()?.id)?.item?.project ?? null;
+  return one?.project ?? projectWith(who.get(main()?.id)?.item);
 }
 /** Reads a list once and keeps it: `{items}`, `{fault}`, or nothing while it is on its way. */
 export async function listOf(key, read) {

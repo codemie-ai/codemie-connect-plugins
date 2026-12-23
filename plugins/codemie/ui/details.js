@@ -50,8 +50,10 @@ const chips = (id, list) => `<div class="chips">`
     + `${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
 /** A long text in full view, up to a length that is still drawn at once. */
 const long = text => `<pre class="long" tabindex="0">${esc(text.slice(0, LONG_MAX))}</pre>${text.length > LONG_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
-/** A menu's rows for its page in CodeMie; none when there is no address to open. */
-const inCodeMie = (id, which) => (codemieUrl() ? `${webItem('Open in CodeMie', '', id, which)}${webItem('Edit in CodeMie', 'If you may change it', id, which, 'edit')}
+/** A menu's rows for its page in CodeMie; none when there is no address to open. An assistant that is
+ *  reached over A2A has a form of its own there. */
+const inCodeMie = (id, which, type) => (codemieUrl() ? `${webItem('Open in CodeMie', '', id, which)}
+    ${webItem('Edit in CodeMie', 'If you may change it', id, ...(type === 'a2a' ? ['remote'] : []), which, 'edit')}
     ${item('Copy link', 'copy-link', { ic: 'copy', data: { page: id, id: which } })}` : '');
 on('copy-link', el => { closeMenu(); copy(codemieUrl(el.dataset.page, el.dataset.id)); });
 const about = x => panel('What it does', `<p class="prose">${esc(x.about || 'Its author wrote nothing about it.')}</p>`);
@@ -113,7 +115,7 @@ on('assistant-menu', el => {
   const { id } = el.dataset;
   const chosen = S.settings.assistant === id;
   openMenu(el, `${item(chosen ? 'Don’t start new chats with it' : 'Start new chats with it', 'assistant-first', { ic: 'chat', data: { id: chosen ? '' : id } })}
-    ${inCodeMie('assistants', id)}`, { label: 'More', right: true, width: 270 });
+    ${inCodeMie('assistants', id, S.assistants.one?.item?.type)}`, { label: 'More', right: true, width: 270 });
 });
 on('assistant-first', async el => {
   closeMenu();

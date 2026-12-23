@@ -124,6 +124,36 @@ test('a picker whose list can’t be read says so and tries again', async t => {
   await frame.click('pick-again');
   assert.match(words(frame.menu()), /Deep model/);
 });
+test('a Marketplace assistant of a project the user isn’t in: its chat has models, belongs to no project, and never asks for that one', async t => {
+  const looks = async (frame, when) => {
+    await frame.click('toggle-panel');
+    await frame.click('open-picker', { kind: 'model' });
+    assert.match(words(frame.menu()), /Plain model.*Deep model/, when);
+    await frame.key('Escape');
+    await frame.click('tools-menu');
+    assert.match(words(frame.menu()), /Make images/, when);
+    await frame.key('Escape');
+    const [data, add] = ['.composer', '.config'].map(at => frame.doc.querySelector(`${at} [data-kind=source]`));
+    assert.deepEqual([data, add].map(el => el.getAttribute('aria-disabled')), ['true', 'true'], when);
+    assert.equal(data.getAttribute('title'), 'Data sources belong to a project, and this chat has none', when);
+    assert.doesNotMatch(frame.doc.querySelector('.under-title').textContent, /orchard/, when);
+    await frame.click('toggle-panel', { act: 'toggle-panel' });
+  };
+  const { fake, frame } = await open(t, 'new/as-lamp');
+  await looks(frame, 'a new one');
+  await frame.write('How high?');
+  await frame.key('Enter');
+  await endAll(fake);
+  await looks(frame, 'begun here');
+  assert.deepEqual(sent(fake), [{ assistant: 'as-lamp', text: 'How high?', files: [] }]);
+  const [chat] = fake.data.chats;
+  const again = await open(t, chat.id, { before: f => { f.data.chats.unshift(structuredClone(chat)); } });
+  await looks(again.frame, 'read from CodeMie');
+  for (const f of [fake, again.fake]) {
+    assert.deepEqual(f.asked('models.list').filter(a => a.project), []);
+    assert.deepEqual(f.asked('sources.list'), []);
+  }
+});
 test('Return in a picker picks from what is typed, not from the rows of before', async t => {
   const { frame } = await open(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });

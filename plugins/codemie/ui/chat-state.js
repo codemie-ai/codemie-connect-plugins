@@ -94,6 +94,9 @@ const known = who => S.chat.who.get(who?.id)?.item;
 /** An assistant, as read in full, runs outside CodeMie: nothing holds its tools back. */
 export const isForeign = full => !!full?.type && full.type !== 'codemie';
 export const isOutside = who => isForeign(known(who));
+/** The project of the chats with an assistant, as read in full; null when there is none. One of the
+ *  Marketplace brings none: the user may not be in its project. */
+export const projectWith = full => (full?.global ? null : full?.project ?? null);
 /** One of these takes words only: no files, and no model, skills or tools of a message's own. */
 export const takesWords = who => known(who)?.type === 'bedrock_agentcore_runtime';
 /** Why an assistant takes no files, or ''. */

@@ -3,7 +3,7 @@
 // `new:<assistant>`, so that nothing typed or chosen for one assistant is sent to another. A unit
 // moves only as a whole, and only by what is in this file.
 import { call, redraw, S, toast } from './kit.js';
-import { isGone, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+import { isGone, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
 import { isSame } from './ends.js';
 
 export const MOST_SKILLS = 10;
@@ -209,7 +209,7 @@ export async function fit(unit, words = []) {
   unit.check = 'running';
   if (!s.who.get(id)?.item) await learn(id);
   const full = s.who.get(id)?.item;
-  const own = p.model && full && !takesWords({ id }) ? await modelsFor(full.project) : [];
+  const own = p.model && full && !takesWords({ id }) ? await modelsFor(projectWith(full)) : [];
   if (isOff()) { if (S.chat === s) tellAll(words); return; }
   // Who is gone takes nothing, and the page says that already.
   unit.check = s.who.has(id) && own ? null : 'failed';
@@ -222,7 +222,7 @@ export async function fit(unit, words = []) {
       Object.assign(p, { skills: [], web: null, code: null, images: null });
     }
     // Data sources belong to a project.
-    const strange = p.sources.filter(x => x.project && x.project !== full.project);
+    const strange = p.sources.filter(x => x.project && x.project !== projectWith(full));
     left.push(...strange.map(x => x.name));
     p.sources = p.sources.filter(x => !strange.includes(x));
   }
