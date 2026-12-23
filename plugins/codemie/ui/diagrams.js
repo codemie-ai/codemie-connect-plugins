@@ -2,7 +2,7 @@
 // code. A picture is asked for once, when the block is on screen: CodeMie keeps a file of the user's for
 // each. It is kept here by its code, and so is that a code can't be drawn. As with the icons, a rule of a
 // style sheet holds the picture: the page's HTML, which is made anew at each redraw, stays small.
-import { btn, call, esc, Fault, link, on, onDrawn, plainText, rules, S, sheet } from './kit.js';
+import { btn, call, esc, Fault, handOn, link, on, onDrawn, plainText, rules, S, sheet } from './kit.js';
 import { isNotNow, isTooLarge, load, onSight } from './pictures.js';
 
 /** Connect takes no longer code. */
@@ -20,8 +20,24 @@ const WHY = { bad: 'CodeMie can’t draw this diagram.', server: 'CodeMie can’
  *  colour that ends a line of a style, a line break, and a class's <<interface>>. */
 const COLOUR = /^([ \t]*(?:style|classDef|linkStyle)\b[^\n;]*)#[0-9a-f]{3,8};?[ \t]*$/gim;
 const HARMLESS = /<\/?br\s*\/?>|<<[\w ]+>>/gi;
-const ADDRESS = /\/\/|https?:|\\(?!n)|\/\\|@\{|url\s*\(|%%\s*\{|^[^\S\n\r\u2028\u2029]*---|&#|[#&]\w+;|<[a-z/!?]/im;
-const mayLoad = code => ADDRESS.test(code.replace(COLOUR, '$1 ').replace(HARMLESS, ' '));
+const ADDRESS = /\/\/|https?:|\\(?!n)|\/\\|@\{|url\s*\(|%%\s*\{|^[^\S\n\r\u2028\u2029]*---|&#|[#&]\w+;|<[a-z/!?]|ﬂ°|¶ß/im;
+/** The same without what Mermaid or the browser may take out of an address, and the words that load something. */
+const APART = /\\n|[\s;\p{C}\p{Default_Ignorable_Code_Point}]/gu;
+const LOADS = /\/\/|https?:|"icon"|image-set|url\(|src\(|@import/i;
+/** CSS can load something in more ways than can be listed. So a line with CSS in it has nothing but what a plain
+ *  style needs: words, numbers, and colours. In a sequence diagram, JSON says what an icon or a link is. */
+const CSS = /classDef|linkStyle|todayMarker|\bstyle\s+\S+\s/i;
+const COLOURS = /\b(?:rgb|hsl)a?\([\w\s.,%/+-]*\)/gi;
+const PLAIN = /^[\p{L}\p{M}\p{N}\s_.,:;#%!*+-]*$/u;
+function isOdd(line) {
+  const from = line.search(CSS);
+  const style = from >= 0 && line.includes(':', from) ? line.slice(from) : '';
+  return !PLAIN.test(style.replace(COLOURS, ' ')) || (/\b(?:properties|links)\s/i.test(line) && /:\s*\{/.test(line));
+}
+function mayLoad(code) {
+  const text = code.replace(COLOUR, '$1 ').replace(HARMLESS, ' ');
+  return ADDRESS.test(text) || LOADS.test(text.replace(APART, '')) || code.split('\n').some(isOdd);
+}
 
 let css = null;
 let changed = null;
@@ -101,7 +117,13 @@ function show(d, w, h) {
 function draw() { version += 1; changed(); }
 
 on('diagram-turn', el => { const d = at(el.dataset.key); d.isCode = !d.isCode; draw(); });
-on('diagram-again', el => { Object.assign(at(el.dataset.key), { state: 'new', why: '', way: '' }); draw(); });
+on('diagram-again', el => {
+  // The link goes with its click.
+  const block = el.closest('.diagram');
+  handOn(el, () => block.querySelector('[data-act=copy-code]'));
+  Object.assign(at(el.dataset.key), { state: 'new', why: '', way: '' });
+  draw();
+});
 on('diagram-open', el => {
   const { data } = at(el.dataset.key);
   sheet('Diagram', `<div class="plate all" tabindex="0" role="group" aria-label="Diagram"><img src="${data}" alt="Diagram"></div>`, { foot: btn('Done', 'close-sheet', { cls: 'primary' }) });

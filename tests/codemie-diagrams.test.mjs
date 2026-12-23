@@ -228,10 +228,27 @@ test('which codes can hold an address, and which are only like it', async t => {
     'graph TD\n  A@{ shape: cyl }', 'graph TD\n  style A fill:url(x)', 'graph TD\n  style A fill:URL (x)', '%%{init: {"theme": "dark"}}%%\ngraph TD', '%% {init: {}}%%\ngraph TD', '---\ntitle: Tides\n---\ngraph TD', '\n --- \nconfig: {}\n---\npie',
     'graph TD\n  A[#47;#47;host]', 'graph TD\n  A[&#47&#47host]', 'graph TD\n  A[&sol;x]', 'graph TD\n  A[#quot;x#quot;]', 'graph TD\n  style A fill:#f9f;stroke:#47;', 'graph TD\n  A[#f9f;]',
     'graph TD\n  A["<b>x</b>"]', 'graph TD\n  A["<IMG src=x>"]', 'graph TD\n  A["</p>"]', 'graph TD\n  A["<!--x-->"]', 'graph TD\n  A["<?x?>"]', 'graph TD\n  A["<br onclick=x>"]', 'classDiagram\n  class A { <<img src=x>> }',
+    // Written apart: Mermaid or the browser puts it together.
+    'sequenceDiagram\n  A->>B: h\\nttps:x.example/p', 'graph TD\n  A[h\tttps:x.example]', 'graph TD\n  A[https;:x.example]', 'graph TD\n  A[http\u200bs:x.example]', 'graph TD\n  A[/\u2060/x.example]', 'graph TD\n  A[ht<br>tps:x.example]', 'graph TD\n  A[u;rl(x)]',
+    // Mermaid's own signs for `&` and `;`.
+    'graph TD\n  A[ﬂ°sol¶ßﬂ°sol¶ßx.example]', 'sequenceDiagram\n  rect urlﬂ°lpar x', 'graph TD\n  A[&sol¶ß]',
+    // A person's icon, and what else stands in JSON there.
+    'sequenceDiagram\n  properties A: {"icon": "%68ttps:x.example/p.png"}', 'sequenceDiagram\n  loop x\n  A->>A: y\n  end properties A: { "icon" : "x" }', 'sequenceDiagram\n  properties A: {"class": "x"}', 'sequenceDiagram\n  links A: {"Site": "x"}', 'sequenceDiagram\n  A->>B: {"icon": "x"}', 'graph TD\n  A[@im;port x]',
+    // CSS with more in it than a plain style needs.
+    ...['image-set("x" 1x)', 'cross-fade(x, y)', "'x'", '"x"', '\\75rl', 'a} b{c:d', 'var(--x)', 'rgb(var(--x))', 'image-setﬂ°lpar'].flatMap(css => [
+      `stateDiagram-v2\n  classDef bad fill:red,background-image:${css}`, `stateDiagram-v2\n  A --> B classDef bad mask:${css}`, `stateDiagram-v2\n  A --> B style A mask:${css}`, `graph TD\n  A --> B; style A mask:${css}`,
+      `graph TD\n  linkStyle 0 mask:${css}`, `gantt\n  todayMarker mask:${css}`, `block-beta\n  A\n  STYLE A mask:${css}`,
+    ]),
+    'stateDiagram-v2\n  classDef bad fill:red} @im;port x',
   ];
   const none = [
     CODE, 'graph TD\n  A["one<br>two<br/>three<BR />four</br>five"]', 'classDiagram\n  class A { <<interface>> }\n  A <|-- B\n  <<my service>> B', 'graph LR\n  A <--> B\n  A --- B', 'graph TD\n  A[one\\ntwo] --> B[R&D, 3 < 4 & 5 > 2]',
     'graph TD\n  style A fill:#f9f,stroke:#333333;\n  classDef x fill:#f96;\n  linkStyle 0 stroke:#ff3;', 'sequenceDiagram\n  A->>B: 50% / 2 # note', 'pie\n  "Tea": 3 %% a comment', 'gantt\n  section A\n  One :a1, 2026-12-01, 3d',
+    'sequenceDiagram\n  participant A as Ann\n  Note over A,B: 3/4 of it; more to come\n  loop Every minute\n    B-->>A: Fine\n  end\n  rect rgb(200, 220, 240)\n    A->>B: Links: see below\n  end',
+    'stateDiagram-v2\n  [*] --> Still\n  Still --> Moving : in style\n  classDef moving fill:#aaa,font-style:italic,stroke-dasharray: 5 5\n  class Moving moving', 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER { string links }',
+    'graph LR\n  A["Style guide (short)"] --> B[(Data)]\n  A -.-> C[/In/]\n  C --> D{Which style?}\n  linkStyle default stroke:rgba(20, 30, 40, .5),stroke-width:2px;\n  style D fill:hsl(120deg, 50%, 50%),color:rgb(0 0 0 / 50%) !important',
+    'gantt\n  dateFormat YYYY-MM-DD\n  todayMarker stroke-width:5px,stroke:#0f0,opacity:0.5\n  section S\n  One :a1, 2026-12-01, 30d', 'mindmap\n  root((mind))\n    Style and form (both)\n    20 °C', 'gitGraph\n  commit id: "x"\n  branch dev\n  commit',
+    'graph TD\n  A --> B\n  style A fill:#f9f\n  B --> C["three (3)"]', 'journey\n  title Day\n  section Go\n    Tea: 5: Me',
   ];
   for (const [codes, shows] of [[load, ['code', MAY_LOAD]], [none, ['picture', '']]]) {
     const { fake, frame, show } = await begin(t, codes.map(c => block(c)).join('\n\n'));
@@ -243,8 +260,22 @@ test('which codes can hold an address, and which are only like it', async t => {
   }
   // However long a code is, that is seen at once.
   const began = performance.now();
-  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
+  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ', 'style a ', 'style ', 'classDef ', ':style a ', 'links ', 'links:', ': ', 'rgb(', 'style a:rgb(1', ';', '\\n', '/ ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
   assert.ok(performance.now() - began < 500);
+});
+test('“Draw it” and “Try again” go with their click: the keyboard goes to the same block', async t => {
+  for (const code of ['graph TD\n  A[https://x.example]', CODE]) {
+    const { fake, frame, show } = await begin(t, `${block('pie')}\n\n${block(code)}`);
+    fake.fail('files.diagram', 'offline');
+    await show();
+    fake.heal('files.diagram');
+    const link = frame.doc.querySelectorAll('[data-act=diagram-again]').at(-1);
+    link.focus();
+    await frame.click('diagram-again', { key: link.dataset.key });
+    await settle();
+    const { activeElement: now } = frame.doc;
+    assert.deepEqual([now.dataset.act, now.closest('.diagram')?.dataset.key, blocks(frame).at(-1)], ['copy-code', link.dataset.key, ['picture', '']]);
+  }
 });
 test('at most 30 different diagrams of one answer are asked for by themselves; the others on a click', async t => {
   const { fake, frame, show } = await begin(t, ['pie 0', ...Array.from({ length: 32 }, (_, i) => `pie ${i}`)].map(c => block(c)).join('\n\n'));
