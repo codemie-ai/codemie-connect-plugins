@@ -4,12 +4,14 @@
 import { btn, esc, listenTo, paint, redraw, S } from './kit.js';
 import { isGoing } from './chat-state.js';
 import { growing, md } from './markdown.js';
+import { diagramHtml, diagramsAt } from './diagrams.js';
 import { seen } from './onway.js';
 
 // ---------------------------------------------------------------- an answer's text
 const texts = new WeakMap();
 /** An answer's text as HTML, in finished blocks (`past`) and the rest (`now`). While it arrives
- *  (`live`), a finished block is never parsed again; afterwards the whole text is parsed once. */
+ *  (`live`), a finished block is never parsed again; afterwards the whole text is parsed once, and again
+ *  when a diagram in it has changed (`at`). */
 export function textOf(answer, live) {
   let t = texts.get(answer);
   if (live) {
@@ -17,8 +19,11 @@ export function textOf(answer, live) {
     if (!t?.read || t.epoch !== live.epoch) texts.set(answer, t = { epoch: live.epoch, read: growing() });
     return t.read(answer.text);
   }
-  if (!t || t.read || t.text !== answer.text || t.files !== answer.files) {
-    texts.set(answer, t = { text: answer.text, files: answer.files, whole: { past: answer.text ? [md(answer.text, { files: answer.files })] : [], now: '' } });
+  if (!t || t.read || t.text !== answer.text || t.files !== answer.files || (t.at !== null && t.at !== diagramsAt())) {
+    let at = null;
+    const diagram = code => { at = diagramsAt(); return diagramHtml(code); };
+    const past = answer.text ? [md(answer.text, { files: answer.files, diagram })] : [];
+    texts.set(answer, t = { text: answer.text, files: answer.files, at, whole: { past, now: '' } });
   }
   return t.whole;
 }
@@ -134,14 +139,23 @@ export function holdSight() {
   const n = blocksOf(text).findIndex(b => b.contains(first));
   held = { first, at: topOf(first) - top, text, n, from: text ? topOf(blocksOf(text)[n] ?? text) - top : 0 };
 }
+/** A block of an answer is about to become higher or lower: the first one that begins in sight stays where it is. */
+export function holdBlock() {
+  const el = thread();
+  if (!el || stick) return;
+  const top = topOf(el);
+  const first = [...el.querySelectorAll('.answer .md')].flatMap(md => [...md.children]).find(b => topOf(b) >= top);
+  if (first && topOf(first) < top + el.clientHeight) held = { first, at: topOf(first) - top }; else holdSight();
+}
+const isDrawn = el => !!el?.isConnected && !el.closest('[hidden]');
 /** After something was drawn: at the end, or where the reader was. */
 export function stay() {
   const el = thread();
   if (!el) return;
-  // What was at the top of the view may be gone: a step that folded; or a block that was still being
+  // What was at the top of the view may be gone: a step that folded; code that has become a picture; or a block that was still being
   // written, which is drawn anew among the finished ones when the answer ends.
   const next = held?.text?.isConnected && (held.n < 0 ? held.text : blocksOf(held.text)[held.n]);
-  if (held?.first?.isConnected) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
+  if (isDrawn(held?.first)) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
   else if (next) el.scrollTop += topOf(next) - topOf(el) - held.from;
   else if (held?.height) el.scrollTop = held.top + el.scrollHeight - held.height;
   else if (!held && stick) el.scrollTop = el.scrollHeight;

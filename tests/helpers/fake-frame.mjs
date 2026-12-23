@@ -15,12 +15,14 @@
 //   await frame.follow('Edit in CodeMie')                 // a link by its words; frame.opened has it
 //   frame.went, frame.notices, frame.copied               // ctx.go, ctx.ui.notice, ctx.ui.copy
 //   frame.draws, frame.paints                             // how often the page, or a part of it, was drawn
+//   frame.sheets, frame.pictures                          // the style sheets' rules; see fake-pictures.mjs
 //
 // A click on something that isn't drawn fails the test. So does a page whose state has changed since
 // it was drawn: nobody called `redraw()`.
 import assert from 'node:assert/strict';
 import { apply } from '../../plugins/codemie/client.js';
 import { createPage, parse, patch } from './fake-dom.mjs';
+import { fakePictures, fakeSheet } from './fake-pictures.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -49,7 +51,8 @@ export const settle = async () => { for (let i = 0; i < 4; i += 1) await new Pro
 export async function openFrame(t, { codemie, commands = {}, settings = {} } = {}) {
   const { doc, win, install } = createPage();
   install();
-  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0, paints: 0 };
+  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], sheets: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0, paints: 0 };
+  frame.pictures = fakePictures(doc);
   const kept = { assistant: '', steps: 'summary', notify: true, budget: true, ...settings };
   const host = {
     settings: () => ({ ...kept }), set: ({ key, value }) => { kept[key] = value; return { ...kept }; },
@@ -162,7 +165,7 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
     },
     ui: {
       esc, patch: (el, html) => { frame.paints += 1; patch(el, html); }, relDay: iso => String(iso).slice(0, 10), ago: iso => `since ${String(iso).slice(0, 10)}`,
-      notice: text => frame.notices.push(text), copy: text => frame.copied.push(text), style: css => frame.styles.push(css),
+      notice: text => frame.notices.push(text), copy: text => frame.copied.push(text), style: css => { frame.styles.push(css); frame.sheets.push(fakeSheet()); return { sheet: frame.sheets.at(-1) }; },
       sheet: (html, { label, onClose } = {}) => {
         if (!frame.sheet) {
           const scrim = doc.createElement('div');

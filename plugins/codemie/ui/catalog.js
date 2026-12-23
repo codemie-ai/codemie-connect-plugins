@@ -106,7 +106,7 @@ const CARD = {
     const market = S.assistants.tab === 'marketplace';
     const left = market ? stat('thumb-up', a.likes, 'Likes') + stat('people', a.users, 'People who use it')
       : (a.project ? tag(projectTitle(a.project)) : '') + (a.shared === false && !a.global ? tag('Only you', '', 'lock') : '');
-    return card('assistants', a, face(a.name, { key: a.id }), `${left}<span class="grow"></span>${btn('Chat', 'chat-with', { ic: 'chat', cls: 'sm', data: { id: a.id } })}`);
+    return card('assistants', a, face(a.name, { id: a.id }), `${left}<span class="grow"></span>${btn('Chat', 'chat-with', { ic: 'chat', cls: 'sm', data: { id: a.id } })}`);
   },
   skills(s) {
     const here = placesOf('skill', s.id);

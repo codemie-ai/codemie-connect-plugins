@@ -20,7 +20,7 @@ const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
 const isUnsure = a => a?.policy === null;
 /** What an assistant asks before its tools run. */
 function policyHtml(a, isNew) {
-  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
+  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', id: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
   const say = words => (words ? `<p>${words}</p>` : '');
   if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. That can’t be changed here.'));
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
@@ -71,7 +71,7 @@ export function settingsHtml() {
     ${one ? part('Folder', `${btn(one.folder || 'No folder', 'folder-menu', { ic: 'folder', cls: 'sm wide', data: { id: one.id } })}`) : ''}
     ${full?.helpers?.length ? part('Assistants it can ask', `<div class="chips">`
       + `${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${esc(h.id)}">`
-        + `${face(h.name, { size: 's', key: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
+        + `${face(h.name, { size: 's', id: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
     ${one ? part('Used so far', totalsHtml(one.totals)) : ''}</aside>`;
 }
 

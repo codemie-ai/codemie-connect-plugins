@@ -64,7 +64,7 @@ export function composerHtml() {
   return `<div class="overs">`
     + `${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>`
       + `${btn('Cancel', 'end-edit', { cls: 'sm ghost' })}</div>` : ''}`
-    + `${d.to ? `<div class="over">${face(d.to.name, { size: 's', key: d.to.id })}`
+    + `${d.to ? `<div class="over">${face(d.to.name, { size: 's', id: d.to.id })}`
       + `<span class="grow"><b>${esc(d.to.name)}</b> answers this message.${isOutside(d.to) && !unkept() ? ' It runs outside CodeMie, so its tools don’t ask you first.' : ''}</span>`
       + `${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
     <div class="composer"><div class="files">${chips}</div>`

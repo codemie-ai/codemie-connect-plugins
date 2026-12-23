@@ -11,8 +11,9 @@ share, put a skill into Claude Code or GitHub Copilot, ask about a meeting, and 
 - **Chat**: your chats with search, pins and folders, and a message box that takes files, pasted pictures, up to ten
   skills, data sources and a model. **@** lets another assistant answer one message, **/** adds a skill. Above an answer
   you see what the assistant did, as much of it as you like: Hidden, Summary or Full. A tool that waits for your OK is
-  shown in the chat, and **Review…** opens Connect's own window with everything it would send. What you type stays until
-  CodeMie has it. **Open in CodeMie** in a chat's ⋯ menu shows the same chat in your browser.
+  shown in the chat, and **Review…** opens Connect's own window with everything it would send. A message that CodeMie
+  doesn't take comes back into the message box. A Mermaid diagram in an answer is shown as a picture, with its code one
+  click away. **Open in CodeMie** in a chat's ⋯ menu shows the same chat in your browser.
 - **Analytics**, in three tabs with one row of filters (period, project, people): **Insights** for budgets and money,
   **CLI Insights** for how coding agents are used, **AI Attribution** for what they delivered, from a project down to
   one session. You see your own numbers; those who manage a project see its people too, admins and auditors
@@ -41,6 +42,8 @@ don't want them.
 
 - The pages open on macOS only for now. On Windows the Today widget says so.
 - Connect copies 10 000 characters at most at once; the plugin tells you when a longer text was cut.
+- CodeMie draws the diagrams, and keeps each picture among your files there, as it does for its own window. The plugin
+  asks for one only when it is on screen.
 - Assistants and skills are made and changed in CodeMie, in the browser.
 
 Needs CodeMie Connect 3.2.0 or later.

@@ -11,9 +11,10 @@ const TOKEN = /^(?!\/)[A-Za-z0-9+/=._~-]{1,4096}$/;
 const FILE = 'sandbox:/v1/files/';
 
 /** Safe HTML for `text`. `files` are the answer's `File`s, for their names and kinds: a link to one
- *  is a button `data-act="file"` with `data-file`, `data-name` and, for a picture, `data-picture`. */
-export function md(text, { files = [] } = {}) {
-  const known = new Map((files ?? []).map(f => [f.file, f]));
+ *  is a button `data-act="file"` with `data-file`, `data-name` and, for a picture, `data-picture`.
+ *  `diagram(code)` gives the HTML of a Mermaid block; without it, that is code like any other. */
+export function md(text, { files = [], diagram } = {}) {
+  const known = Object.assign(new Map((files ?? []).map(f => [f.file, f])), { diagram });
   return blocks(String(text ?? '').split(LINE), known, 0).join('');
 }
 const LINE = /\r\n?|\n/;
@@ -118,8 +119,11 @@ function blocks(lines, files, depth, inItem = false, starts = []) {
       const indent = indentOf(line);
       i += 1;
       while (i < lines.length && !(lines[i].trim().startsWith(marks) && isRun(lines[i].trim(), marks[0]))) { body.push(dedent(lines[i], indent)); i += 1; }
+      // One that never ends may be half a diagram.
+      const isWhole = i < lines.length;
       i += 1;
-      add(code(body.join('\n'), lang));
+      const text = body.join('\n');
+      add((isWhole && lang.toLowerCase() === 'mermaid' && text.trim() && files.diagram?.(text)) || code(text, lang));
       continue;
     }
     if (!line.trim()) { flush(); i += 1; continue; }

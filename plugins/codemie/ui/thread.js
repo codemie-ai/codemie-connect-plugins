@@ -115,7 +115,7 @@ function answerHtml(one, turn, isLast) {
   // One that only this page has can't be rated or saved by CodeMie.
   const isStored = numberOf(turn, n) !== null;
   const spent = [answer.seconds ? took(answer.seconds) : '', answer.costPending ? 'cost follows' : answer.cost === null ? '' : usd(answer.cost)].filter(Boolean).join(' · ');
-  return `<article class="msg bot" id="cm-a-${turn.index}" aria-label="${esc(name)}"${going ? ' aria-busy="true"' : ''}>${face(name, { key: answer.assistant })}<div class="msg-in">
+  return `<article class="msg bot" id="cm-a-${turn.index}" aria-label="${esc(name)}"${going ? ' aria-busy="true"' : ''}>${face(name, { id: answer.assistant })}<div class="msg-in">
     <div class="msg-name">${esc(name)}${when(answer.date) ? `<small>${esc(when(answer.date))}</small>` : ''}</div>
     <div class="did">${did(one, turn, n)}</div>
     <div class="answer${answer.state === 'running' ? ' live' : ''}"><div class="md">${past.join('')}</div><div class="md now">${now}</div></div>
@@ -137,7 +137,7 @@ const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user'
 const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
 const chips = list => `<div class="chips">`
   + `${list.map(a => `<button type="button" class="chip" data-act="new-with" data-id="${esc(a.id)}">`
-    + `${face(a.name, { size: 's', key: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}`
+    + `${face(a.name, { size: 's', id: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}`
   + `${btn('All assistants', 'go', { cls: 'ghost sm', data: { to: 'assistants' } })}</div>`;
 /** Before the first message: the assistant and what to ask it, or the ones used lately. */
 function welcome() {
@@ -150,7 +150,7 @@ function welcome() {
   }
   const { item: full, fault } = known.get(who.id) ?? {};
   if (fault) return trouble(fault, fault.code === 'not_found' ? { title: 'This assistant is gone', back: ['All assistants', 'assistants'] } : {});
-  return `<div class="welcome">${face(who.name, { size: 'l', key: who.id })}<h2>${esc(who.name || 'New chat')}</h2>${full?.about ? `<p>${esc(full.about)}</p>` : ''}
+  return `<div class="welcome">${face(who.name, { size: 'l', id: who.id })}<h2>${esc(who.name || 'New chat')}</h2>${full?.about ? `<p>${esc(full.about)}</p>` : ''}
     ${starters(full?.starters)}
     ${full?.variables?.length ? note('warn', 'plug', `<b>It uses values of your own:</b> ${esc(full.variables.map(v => v.key).join(', '))}. Set them once in CodeMie before the first message.`) : ''}
     ${!at.assistant && recent.length ? `<p class="small">Or start with another one</p>${chips(recent)}` : ''}</div>`;
@@ -170,7 +170,7 @@ export function threadHtml() {
   if (!one || (one.state === 'loading' && !one.turns.length)) return S.account.state === 'in' ? waiting('Opening the chat…') : blank('lock', 'Sign in to read this chat', 'It hasn’t been opened here yet.');
   if (one.state === 'error') return trouble(one.fault, one.fault.code === 'not_found' ? { title: 'This chat is gone', back: ['New chat', 'chat/new'] } : {});
   const { turns, earlier, assistants } = one;
-  if (!turns.length) return `<div class="welcome">${face(assistants[0]?.name, { size: 'l', key: assistants[0]?.id })}<h2>${esc(assistants[0]?.name || 'No messages')}</h2><p>There are no messages in this chat.</p>${starters(assistants[0]?.starters)}</div>`;
+  if (!turns.length) return `<div class="welcome">${face(assistants[0]?.name, { size: 'l', id: assistants[0]?.id })}<h2>${esc(assistants[0]?.name || 'No messages')}</h2><p>There are no messages in this chat.</p>${starters(assistants[0]?.starters)}</div>`;
   const loading = busy(`earlier:${one.id}`);
   return `<div class="earlier">${earlier === null ? '' : btn(loading ? 'Loading…' : 'Show earlier messages', 'earlier', { cls: 'sm', disabled: loading })}</div>`
     + `<div class="turns">${turns.map((t, i) => turnHtml(one, t, i === turns.length - 1)).join('')}</div>`

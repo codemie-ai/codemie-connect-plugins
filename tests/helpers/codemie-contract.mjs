@@ -83,6 +83,7 @@ export const OPS = {
   },
   'assistants.categories': { args: none },
   'assistants.get': { args: { id: isId } },
+  'assistants.icon': { args: { assistant: isId }, screen: true },
   'assistants.favorite': { args: { id: isId, on: bool }, screen: true },
   'models.list': { args: { project: maybe(words), makes: maybe(oneOf('images')) } },
   'sources.list': { args: { project: words } },
@@ -121,6 +122,7 @@ export const OPS = {
   'files.upload': { args: { handles: listOf(words, 20) }, screen: true },
   'files.paste': { args: { name: words, type: text, data: v => typeof v === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(v) }, screen: true },
   'files.picture': { args: { file: isToken } },
+  'files.diagram': { args: { code: v => typeof v === 'string' && v.length > 0 && v.length <= 20_000 }, screen: true },
   'files.save': { args: { file: isToken }, screen: true },
 
   'skills.list': { args: { scope: oneOf('project', 'marketplace', 'favorites'), ...lists } },

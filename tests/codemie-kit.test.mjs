@@ -337,8 +337,10 @@ test('⌘K, a meeting’s menu and the pages: what the plugin adds to Connect', 
   for (const item of frame.palette) item.run();
   assert.deepEqual(frame.went, ['chat/new', 'assistants', 'skills', 'analytics']);
   for (const id of ['chat', 'assistants', 'skills', 'analytics']) assert.match(await frame.show(id), /<h1/, id);
-  assert.equal(frame.styles.length, 3);
-  assert.ok(frame.styles.every(css => css.includes('.cmx')), 'the base styles, the chat’s and the analytics’');
+  const own = frame.styles.filter(css => css.includes('{'));
+  assert.deepEqual([own.length, frame.styles.length], [3, 5], 'and one each for the icons and the diagrams, empty at first');
+  assert.deepEqual(frame.sheets.flatMap(x => x.cssRules), []);
+  assert.ok(own.every(css => css.includes('.cmx')), 'the base styles, the chat’s and the analytics’');
 });
 
 test('Ask CodeMie: a new chat with the meeting’s notes as a file', async t => {

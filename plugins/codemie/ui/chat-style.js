@@ -12,7 +12,8 @@ export const chatCss = `
 .cmx .rail-scroll{position:relative;flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;padding:0 10px 10px;overflow:hidden auto}
 .cmx .rail-folders{position:relative;flex:0 1 auto;min-height:36px;max-height:55%;padding:2px 10px;border-top:1px solid var(--line);overflow:hidden auto}
 .cmx .rail h2{position:sticky;top:0;z-index:1;display:flex;align-items:center;height:32px;padding-right:4px;background:var(--surface-2)}
-.cmx .rail-part{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:28px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--text-2);font:inherit;font-size:11px;font-weight:600;letter-spacing:inherit;text-align:left;cursor:pointer}
+.cmx .rail-part{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:28px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--text-2);
+  font:inherit;font-size:11px;font-weight:600;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .rail-part:hover{color:var(--text)}
 .cmx .rail h3{padding:8px 8px 3px;font-size:11px;line-height:16px;font-weight:400;color:var(--text-2)}
 .cmx .rail h2+h3{padding-top:1px}
@@ -74,6 +75,14 @@ export const chatCss = `
 .cmx .variants small{margin:0 2px;font-variant-numeric:tabular-nums}
 .cmx .files{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .cmx .file small{color:var(--text-2);font-size:11px}
+.cmx .code-acts{display:flex;gap:12px}
+.cmx .code-acts>:empty{display:none}
+.cmx .code-foot{margin:0;padding:8px 12px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11.5px;line-height:18px;color:var(--text-2)}
+/* CodeMie draws with dark lines on nothing: they need a light ground in the dark, too. */
+.cmx .plate{padding:14px;background:#fff}
+.cmx .drawing{display:block;margin:0 auto;padding:0;border:0;background:center/contain no-repeat;cursor:zoom-in}
+.cmx .plate.all{max-height:70vh;border-radius:8px;overflow:auto}
+.cmx .plate.all img{display:block;max-width:none;margin:0 auto}
 .cmx .picture{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px}
 .cmx .answer .md+.md{margin-top:10px}
 .cmx .answer .md:empty+.md{margin-top:0}

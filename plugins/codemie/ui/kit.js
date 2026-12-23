@@ -89,7 +89,7 @@ export function reopen() {
 /** Every page's state as at the start: nothing of one account stays for the next. */
 export function forget() {
   for (const [id, def] of pages) { def.close?.(); S[id] = def.state?.(S[id]) ?? {}; }
-  S.draft = null;
+  Object.assign(S, { draft: null, icons: null, diagrams: null });
 }
 /** Draws the page on screen again, soon; only what differs is changed in it. */
 export const redraw = () => ctx.render();
@@ -100,7 +100,12 @@ export function paint(selector, html) {
   ctx.ui.patch(el, html);
   moor();
   inherit();
+  tellDrawn();
 }
+/** Has `fn` called after the page, a part of it or a menu was drawn. */
+export const onDrawn = fn => drawings.push(fn);
+const drawings = [];
+const tellDrawn = () => { for (const fn of drawings) fn(); };
 /** Goes to a page and its route: `go('assistants/as-1')`. Connect does nothing when that is on
  *  screen already, so the page's `open` runs again (but not for `{replace: true}`). */
 export function go(route, opts) {
@@ -118,6 +123,7 @@ function remember() {
 function settled(main) {
   moor();
   if (!here || !hasPage()) return;
+  tellDrawn();
   const now = document.activeElement;
   if (moved) {
     moved = false;
@@ -335,7 +341,9 @@ let signedOut = () => {};
 /** Calls CodeMie through Connect; a failure is a `Fault`. A sign-in that ended shows at once. */
 export async function call(op, args = {}) {
   try {
-    return await ctx.codemie.call(op, args);
+    const answer = await ctx.codemie.call(op, args);
+    for (const fn of hearing) fn(answer);
+    return answer;
   } catch (e) {
     const fault = new Fault(e?.code, e?.message);
     if (fault.code === 'unknown') report(op, e);
@@ -344,6 +352,9 @@ export async function call(op, args = {}) {
     throw fault;
   }
 }
+/** Has `fn` hear every answer of CodeMie's before the page has it. */
+export const onAnswer = fn => hearing.push(fn);
+const hearing = [];
 /** Most of the page goes for the notice that says so: who was in it goes on from there. */
 export function signInEnded() { if (hasPage() && !heir) handOn(document.activeElement, () => null); }
 /** Runs one of the host half's commands (main.js). */
@@ -403,6 +414,11 @@ export function sheet(title, body, { foot = '', onClose } = {}) {
   if (field) { field.focus(); field.select(); }
 }
 export const closeSheet = () => ctx.ui.closeSheet();
+/** A style sheet for what is only known later: `add(rule)` at its end, `drop(n)`, `clear()`. */
+export function rules() {
+  const { sheet: css } = ctx.ui.style('/* CodeMie */');
+  return { add: rule => css.insertRule(rule, css.cssRules.length), drop: n => css.deleteRule(n), clear() { while (css.cssRules.length) css.deleteRule(0); } };
+}
 on('close-sheet', closeSheet);
 /** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
 export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
@@ -448,6 +464,7 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
   menu = { el, anchor, was: what(anchor), at: anchor.getBoundingClientRect(), right, above, onClose, find, wants: false, wheel: 0 };
   place();
+  tellDrawn();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
   return el;
@@ -461,6 +478,7 @@ export function paintMenu(el, html) {
   if (!heir) handOn(document.activeElement, inMenu);
   ctx.ui.patch(el, html);
   place();
+  tellDrawn();
   inherit();
   if (menu.wants && menu.find.state() !== 'looking') pickFirst();
 }
@@ -507,6 +525,8 @@ export function start(context) {
   pages.clear();
   running.clear();
   failed.clear();
+  drawings.length = 0;
+  hearing.length = 0;
   here = null;
   shown = null;
   menu = null;

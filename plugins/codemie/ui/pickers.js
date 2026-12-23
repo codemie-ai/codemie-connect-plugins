@@ -1,6 +1,6 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { call, closeMenu, cutWords, esc, go, guard, isLast, item, link, on, openMenu, paintMenu, redraw, resting, ROWS, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
+import { call, closeMenu, cutWords, esc, face, go, guard, isLast, item, link, on, openMenu, paintMenu, redraw, resting, ROWS, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isOutside, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
 import { paintSides } from './live.js';
@@ -127,13 +127,13 @@ const KINDS = {
   assistant: {
     label: 'Assistants', find: 'Which assistant answers?', none: 'No assistant matches.', foot: () => (!S.chat.at.id ? '' : 'It answers this one message.'),
     read: q => both('assistants.list', { sort: 'usage' }, q),
-    row: a => item(a.name || 'Untitled', 'pick-assistant', { ic: 'chat', note: a.about, data: { id: a.id, name: a.name || 'Untitled' } }),
+    row: a => item(a.name || 'Untitled', 'pick-assistant', { pic: face(a.name, { size: 's', id: a.id }), note: a.about, data: { id: a.id, name: a.name || 'Untitled' } }),
   },
   /** The “+” of “Recent assistants”: a new chat with any other. */
   begin: {
     label: 'New chat with an assistant', find: 'Find an assistant', none: 'No assistant matches.', foot: () => '',
     read: q => both('assistants.list', { sort: 'usage' }, q),
-    row: a => item(a.name || 'Untitled', 'new-with', { ic: 'chat', note: a.about, data: { id: a.id } }),
+    row: a => item(a.name || 'Untitled', 'new-with', { pic: face(a.name, { size: 's', id: a.id }), note: a.about, data: { id: a.id } }),
   },
   model: {
     label: 'Model', find: 'Find a model', none: 'No model matches.', foot: () => '',

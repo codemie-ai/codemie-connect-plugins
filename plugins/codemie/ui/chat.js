@@ -33,7 +33,7 @@ function headHtml() {
   const others = (one?.assistants.length ?? 0) - 1;
   const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : !at.id ? 'Choose an assistant to start' : '';
   const menu = (ic, label, act) => ibtn(ic, label, act, { opens: 'menu', disabled: isComing });
-  return `${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}`
+  return `${who ? face(who.name, { size: 'm', id: who.id }) : mark('chat')}`
     + `<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
     <div class="head-acts">${isReady ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}`
       + `${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: isComing || busy('share') })}`

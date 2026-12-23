@@ -38,11 +38,11 @@ const copy = v => (v === undefined ? null : structuredClone(v));
 /** An assistant in `Assistant`'s shape, with everything `assistants.get` adds. */
 export const assistant = (id, more = {}) => ({
   id, name: id, about: `What ${id} does.`, project: 'harbor', type: 'codemie', by: 'Mira Holt', users: 12, likes: 3, copies: 1,
-  shared: true, global: false, categories: ['Engineering'], favorite: false,
+  shared: true, global: false, categories: ['Engineering'], favorite: false, icon: false,
   instructions: 'Answer in short sentences.', model: 'Plain model', starters: ['What changed this week?'],
   tools: [{ kit: 'Tracker', tools: ['Find issue', 'Read issue'] }], mcp: ['tide-server'],
   sources: [{ name: 'Harbor handbook', kind: 'Wiki' }], skills: [{ id: 'sk-digest', name: 'meeting-digest' }],
-  helpers: [{ id: 'as-tides', name: 'Tide planner' }], variables: [{ key: 'TRACKER_TOKEN', about: 'Your tracker sign-in' }],
+  helpers: [{ id: 'as-tides', name: 'Tide planner', icon: false }], variables: [{ key: 'TRACKER_TOKEN', about: 'Your tracker sign-in' }],
   policy: 'smart', policyLocked: false, hidesSteps: false, takesFiles: true,
   created: '2026-09-01T08:00:00Z', updated: '2026-12-10T08:00:00Z', ...more,
 });
@@ -113,6 +113,9 @@ function seed(role, state, features) {
     ],
     files: [{ file: 'ZmlsZS0x', name: 'figures.csv', type: 'text/csv', picture: false }],
     picture: 'data:image/png;base64,iVBORw0KGgo=',
+    /** What `files.diagram` draws, and the icons by assistant; one without is `null`. */
+    diagram: 'data:image/png;base64,iVBORw0KGgo=',
+    icons: {},
     people: [{ id: 'user-2', name: 'Dana Ruiz', email: 'dana@example.com' }],
     /** What `analytics.get` answers, by report: `{data, meta, page}`, or a function of the call's
      *  arguments that gives it (or throws). Others give an empty table. */
@@ -240,7 +243,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const found = (list, id) => list.find(x => x.id === id) ?? (() => { throw failure('not_found'); })();
   const chatOf = id => found(data.chats, id);
   const pick = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k]]));
-  const CARD = ['id', 'name', 'about', 'project', 'type', 'by', 'users', 'likes', 'copies', 'shared', 'global', 'categories', 'favorite'];
+  const CARD = ['id', 'name', 'about', 'project', 'type', 'by', 'users', 'likes', 'copies', 'shared', 'global', 'categories', 'favorite', 'icon'];
   const SKILL = ['id', 'name', 'about', 'project', 'visibility', 'by', 'likes', 'usedBy', 'categories', 'updated', 'favorite'];
   function list(own, market, card, args) {
     const all = args.ids ? [...own, ...market].filter(x => args.ids.includes(x.id))
@@ -267,7 +270,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
    *  `{policy, over}` by assistant. Unless somebody says less, Connect asks before changes. */
   const usualOf = (c, who) => STRICT[Math.max(rank('smart'), rank(c.policy), rank(who.policy))];
   const policyOf = (c, who) => { const note = c.notes?.[who.id]; return note && rank(c.policy) <= rank(note.over) ? note.policy : usualOf(c, who); };
-  const chatItem = c => pick(c, ['id', 'name', 'folder', 'pinned', 'updated', 'assistant']);
+  const chatItem = c => ({ ...pick(c, ['id', 'name', 'folder', 'pinned', 'updated']), assistant: c.assistant && { icon: !!assistants().find(a => a.id === c.assistant.id)?.icon, ...c.assistant } });
   const uploaded = names => {
     const files = names.filter(name => !fake.refused.has(name)).map(name => ({ file: `ZmlsZS${++made}`, name, type: /\.png$/.test(name) ? 'image/png' : 'text/plain', picture: /\.png$/.test(name) }));
     data.files.push(...files);
@@ -304,6 +307,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'assistants.list': args => list(data.assistants, data.market, CARD, args),
     'assistants.categories': () => data.categories,
     'assistants.get': ({ id }) => { const who = found(assistants(), id); return { ...who, ...toldOf(who, policyOf({}, who)) }; },
+    'assistants.icon': ({ assistant: id }) => (data.icons[id] ? { data: data.icons[id] } : null),
     'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
     'models.list': ({ project, makes }) => { mayRead(project); return makes ? data.imageModels : data.models; },
     'sources.list': ({ project }) => { mayRead(project); return data.sources; },
@@ -325,7 +329,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
         // With an assistant of the Marketplace a chat is in no project.
         ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: who.global ? null : who.project, asks: c.policy === 'ask',
         assistants: [who, ...assistants().filter(a => a !== who && c.turns.some(x => x.answers?.some(y => y.assistant === a.id)))]
-          .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters']), ...toldOf(a, policyOf(c, a), c.model) })),
+          .map(a => ({ ...pick(a, ['id', 'name', 'icon', 'hidesSteps', 'starters']), ...toldOf(a, policyOf(c, a), c.model) })),
         turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy && !c.tooLong,
       };
     },
@@ -378,6 +382,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'files.upload': ({ handles }) => uploaded(handles.map(h => fake.dropped.get(h) ?? `${h}.txt`)),
     'files.paste': ({ name }) => uploaded([name]),
     'files.picture': () => ({ data: data.picture }),
+    'files.diagram': () => ({ data: data.diagram }),
     'files.save': ({ file }) => ({ saved: data.files.find(f => f.file === file)?.name ?? 'file' }),
 
     'skills.list': args => list(data.skills, data.marketSkills, SKILL, args),

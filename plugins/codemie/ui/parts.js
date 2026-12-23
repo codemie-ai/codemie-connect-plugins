@@ -35,10 +35,10 @@ export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, opens, disabl
 export const more = (label, act, opts = {}) => ibtn('dots', label, act, { ...opts, opens: 'menu' });
 /** Words that act like a link inside the plugin. */
 export const link = (label, act, d = {}, cls = '') => `<button type="button" class="link${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}>${esc(label)}</button>`;
-/** A row of a menu. `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
+/** A row of a menu. `pic` is HTML in the place of the icon; `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
  *  any of them; `href` makes it a web address. */
-export const item = (label, act, { ic, data: d = {}, note, on, many, danger, href } = {}) => {
-  const inner = `${ic ? icon(ic) : ''}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
+export const item = (label, act, { ic, pic, data: d = {}, note, on, many, danger, href } = {}) => {
+  const inner = `${pic ?? (ic ? icon(ic) : '')}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
   const cls = `menu-item${danger ? ' danger' : ''}`;
   if (href) return `<a class="${cls}" role="menuitem" href="${esc(href)}">${inner}</a>`;
   return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitem${many ? 'checkbox' : 'radio'}" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;
@@ -54,8 +54,9 @@ export const stat = (ic, n, what) => (n === null || n === undefined ? '' : `<spa
 const hue = text => { let h = 0; for (const c of String(text ?? '')) h = (h * 31 + c.codePointAt(0)) % 9973; return h % 6 + 1; };
 /** The first letters of a name's first two words. */
 const initials = name => String(name ?? '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join('') || '?';
-/** A square (an assistant) or, with `round`, a circle (a person) with the initials. `size`: s, m or l. */
-export const face = (name, { size = 'm', round, key = name } = {}) => `<span class="face ${size} h${hue(key)}${round ? ' round' : ''}" aria-hidden="true">${esc(initials(name))}</span>`;
+/** A square (an assistant, by its `id`) or, with `round`, a circle (a person) with the initials. `size`: s, m
+ *  or l. An assistant's icon comes over the initials once it is there: pictures.js. */
+export const face = (name, { size = 'm', round, id } = {}) => `<span class="face ${size} h${hue(id ?? name)}${round ? ' round' : ''}"${data({ icon: id })} aria-hidden="true">${esc(initials(name))}</span>`;
 /** The same square with an icon. */
 export const mark = (ic, size = 'm') => `<span class="face ${size} plain" aria-hidden="true">${icon(ic)}</span>`;
 

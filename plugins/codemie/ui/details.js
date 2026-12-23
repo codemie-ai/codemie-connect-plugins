@@ -47,7 +47,7 @@ const known = n => (n === null || n === undefined ? null : compact(n));
 const kits = rows => `<div class="kits">${rows.map(([name, what]) => `<div><b>${esc(name || 'Untitled')}</b>${what ? `<p>${esc(what)}</p>` : ''}</div>`).join('')}</div>`;
 const chips = (id, list) => `<div class="chips">`
   + `${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">`
-    + `${id === 'skills' ? icon('skill') : face(x.name, { size: 's', key: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
+    + `${id === 'skills' ? icon('skill') : face(x.name, { size: 's', id: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
 /** A long text in full view, up to a length that is still drawn at once. */
 const long = text => `<pre class="long" tabindex="0">${esc(text.slice(0, LONG_MAX))}</pre>${text.length > LONG_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
 /** A menu's rows for its page in CodeMie; none when there is no address to open. An assistant that is
@@ -84,7 +84,7 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
     + `${more('More', 'assistant-menu', { data: { id: a.id } })}`
     + `${btn(orGetting(a.id, 'Use in Claude Code…', 'assistant'), 'install-assistant', { ic: 'terminal', data: { id: a.id }, disabled: busy('install') })}`
     + `${btn('Chat', 'chat-with', { ic: 'chat', cls: 'primary', data: { id: a.id } })}`;
-  const top = `${head(face(a.name, { size: 'l', key: a.id }), a, actions)}${stale}`;
+  const top = `${head(face(a.name, { size: 'l', id: a.id }), a, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(a)}${waiting('Loading the rest…')}</div></div>`;
   const tools = [...a.tools.map(t => [t.kit, t.tools.join(', ')]), ...a.mcp.map(name => [name, 'MCP server'])];
   const brings = a.skills.length > 0 || a.helpers.length > 0;

@@ -68,7 +68,7 @@ function unsentRow({ assistant, words }) {
 function assistantRow({ id, name }) {
   const said = name || 'Untitled';
   return `<div class="rail-item"><button type="button" class="rail-chat" data-act="new-with" data-id="${esc(id)}" data-key="used" title="${esc(`New chat with ${said}`)}">`
-    + `${face(name, { size: 's', key: id })}<span class="cut grow">${esc(said)}</span></button>`
+    + `${face(name, { size: 's', id: id })}<span class="cut grow">${esc(said)}</span></button>`
     + `${more(`More for ${said}`, 'used-menu', { cls: 'sm', data: { id } })}</div>`;
 }
 const note = (text, isStatus) => `<p class="rail-note"${isStatus ? ' role="status"' : ''}>${text}</p>`;
@@ -132,7 +132,8 @@ function foldersHtml() {
     const list = inside.get(name) ?? [];
     const open = rail.open === name;
     const n = rail.whole && !rail.isCut ? `<span class="rail-n" aria-label="${count(list.length, 'chat')}">${list.length}</span>` : '';
-    return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}" title="${esc(name)}">${icon('folder')}<span class="cut grow">${esc(name)}</span>${n}${icon('chevron-right', 'chev')}</button></div>`
+    return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}" title="${esc(name)}">`
+      + `${icon('folder')}<span class="cut grow">${esc(name)}</span>${n}${icon('chevron-right', 'chev')}</button></div>`
       + `${open ? `<div class="rail-in">${list.slice(0, shownOf('folder')).map(c => row(c, 'folder')).join('')}${restOf('folder', list) || (list.length ? '' : note('No chat is in here yet.'))}</div>` : ''}`;
   };
   return foldersNow().map(folder).join('') || note('None yet.');
