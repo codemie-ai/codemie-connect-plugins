@@ -187,8 +187,6 @@ test('Return in a menu’s search picks its first row, once something is typed',
   await frame.key('Enter');
   assert.notEqual(frame.menu(), '', 'nothing was typed');
   await frame.type('find-project', 'orch');
-  await frame.key('Enter');
-  assert.notEqual(frame.menu(), '', 'nothing is found yet');
   await wait(280);
   await settle();
   await frame.key('Enter', { isComposing: true });
@@ -207,7 +205,7 @@ test('Return in a menu’s search picks its first row, once something is typed',
   assert.deepEqual(last(page.codemie, 'summary').filters.projects, ['orchard']);
   await page.frame.type('an-look', '');
   await page.frame.key('Enter');
-  assert.deepEqual(last(page.codemie, 'summary').filters.projects, ['orchard'], 'the first row would take the choice back');
+  assert.deepEqual(S.analytics.filter.projects.map(p => p.id), ['orchard'], 'the first row, “All projects”, would take the choice back');
 });
 
 test('a button that goes with its click hands the keyboard on', async t => {

@@ -7,8 +7,8 @@ export const css = `
   font-family:var(--font);font-size:13px;line-height:20px;letter-spacing:-.2px;color:var(--text);
 }
 .cmx :where(h1,h2,h3,h4,p){margin:0}
-.cmx h1:focus{outline:none}
-.cmx h1:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+.cmx h1:focus,.cmx.set:focus{outline:none}
+.cmx h1:focus-visible,.cmx.set:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
 .cmx .ic{width:16px;height:16px;flex:none}
 .cmx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cmx .muted{color:var(--text-2)}

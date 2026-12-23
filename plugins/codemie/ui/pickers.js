@@ -1,6 +1,6 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { atEnd, call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
+import { atEnd, call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isFirst, isOutside, learn, main, modelsKey, NEW, takesWords } from './chat-state.js';
 import { answerer, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
@@ -81,7 +81,7 @@ export const tools = () => TOOLS.filter(([, , , has]) => has());
  *  it was opened by a character typed in the message box, `{at, text}`, which goes once something is picked. */
 let picker = null;
 const turn = guard();
-let typing = null;
+const typing = resting();
 
 const both = (op, more, q) => Promise.allSettled([call(op, { scope: 'project', ...q }), call(op, { scope: 'marketplace', ...more, ...q })]).then(all => {
   if (all.every(r => r.status === 'rejected')) throw all[0].reason;
@@ -137,7 +137,7 @@ async function readPicker() {
   const mine = turn.take();
   if (k.here) { if (k.here()?.fault) S.chat.lists.clear(); k.load(); paintPicker(); return; }
   const q = picker.q.trim();
-  picker.fault = null;
+  Object.assign(picker, { fault: null, of: null });
   const got = await k.read(q ? { search: q } : {}).then(items => ({ items }), fault => ({ fault }));
   if (!mine() || !picker) return;
   Object.assign(picker, got, { of: q });
@@ -147,31 +147,27 @@ async function readPicker() {
 export function openPicker(kind, anchor, { box = false, ...opts } = {}) {
   picker = { kind, q: '', items: null, of: null, fault: null, box: box && { ...box, text: draftOf().text }, el: null };
   const mine = picker;
-  picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onReturn: pickFirst, onClose: () => { if (picker === mine) { picker = null; turn.drop(); clearTimeout(typing); } } });
+  picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onClose: () => { if (picker === mine) { picker = null; turn.drop(); typing.drop(); } }, find: { state: found, now: typing.now, any: !!box } });
   if (!mine.el) { picker = null; return; }
   readPicker();
 }
 on('find-pick', el => {
   if (!picker) return;
   picker.q = el.value;
-  clearTimeout(typing);
+  typing.drop();
   if (KINDS[picker.kind].here) { paintPicker(); return; }
-  typing = setTimeout(readPicker, TYPING);
+  typing.set(readPicker, TYPING);
 });
 on('pick-again', () => { if (picker) { picker.el.querySelector('input')?.focus(); readPicker(); } });
-/** Return picks the first row, of what is typed: rows of an older search are read anew before. */
-async function pickFirst() {
-  const mine = picker;
-  const q = mine.q.trim();
-  if (!KINDS[mine.kind].here && mine.of !== q) {
-    clearTimeout(typing);
-    await readPicker();
-    if (picker !== mine || mine.q.trim() !== q || mine.of !== q) return;
-  }
-  mine.el.querySelector('.pop-list .menu-item')?.click();
+/** Whether the rows are the ones of what is typed, for `openMenu`. */
+function found() {
+  const k = KINDS[picker.kind];
+  const got = k.here ? k.here() : picker;
+  if (k.here ? !got?.items && !got?.fault : got.of !== got.q.trim()) return 'looking';
+  return got.fault ? 'failed' : '';
 }
 /** Called once, when the plugin starts. */
-export const startPickers = () => atEnd(() => { clearTimeout(typing); turn.drop(); picker = null; });
+export const startPickers = () => atEnd(() => { typing.drop(); turn.drop(); picker = null; });
 
 /** The character that opened the picker goes. A message that wasn't taken may have come in front of it
  *  meanwhile, or a starter behind it: it is found by the words on its other side. */

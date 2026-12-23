@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, S, search, section, SEPARATOR, waiting,
+  ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, S, search, section, SEPARATOR, waiting,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -119,7 +119,7 @@ export const LETTERS = 2;
 /** The most `projects.search` answers. */
 export const PROJECTS_MOST = 20;
 /** Own projects first. */
-const find = { page: '', q: '', more: [], state: '', el: null, turn: guard(), timer: null };
+const find = { page: '', q: '', more: [], state: '', el: null, turn: guard(), typed: resting() };
 /** What a list lacks, or how to find what isn't in it. */
 function about(q, listed) {
   if (find.state) return '';
@@ -141,16 +141,16 @@ function projectRows() {
 const paintProjects = () => paintMenu(find.el, projectRows());
 on('pick-project', el => {
   Object.assign(find, { page: el.dataset.page, q: '', more: [], state: '' });
-  find.el = openMenu(el, projectRows(), { label: 'Project', role: 'dialog', width: 280, onClose: () => { clearTimeout(find.timer); find.turn.drop(); } });
+  find.el = openMenu(el, projectRows(), { label: 'Project', role: 'dialog', width: 280, onClose: () => { find.typed.drop(); find.turn.drop(); }, find: { state: () => find.state, now: find.typed.now } });
 });
 function look() {
-  clearTimeout(find.timer);
+  find.typed.drop();
   const mine = find.turn.take();
   const q = find.q.trim();
   find.state = seesAll() && q.length >= LETTERS ? 'looking' : '';
   paintProjects();
   if (!find.state) return;
-  find.timer = setTimeout(async () => {
+  find.typed.set(async () => {
     const more = await call('projects.search', { search: q }).catch(() => null);
     if (!mine()) return;
     Object.assign(find, more ? { more, state: '' } : { state: 'failed' });
@@ -225,7 +225,7 @@ export const addSettings = () => section('main', {
     const { failed } = S.main;
     const words = failed ? `${starred() ? 'Your favorites' : 'Your projects’ assistants'} couldn’t be read. ${link('Try again', 'again')}`
       : starred() ? 'Your favorite assistants are listed here.' : 'Assistants of your projects are listed here.';
-    return `<section class="cmx set">
+    return `<section class="cmx set" tabindex="-1" aria-label="Account and chat">
       <div class="panel">${accountRow()}</div>
       <div class="panel">
         <div class="set-line"><div class="grow"><b>Start a new chat with</b><p>${words}</p></div>${pick('setting', 'Start a new chat with', choices(), S.settings.assistant, { key: 'assistant' })}</div>

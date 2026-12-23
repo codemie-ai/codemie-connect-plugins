@@ -8,7 +8,7 @@ import { gate, ready } from './account.js';
 import { checkTip, hideTip, startTips } from './charts.js';
 import { dayName } from './figures.js';
 import { closeLook, daysShown, during, filterRow, narrowed, noFilter, overMost, seesOthers, widen, wrongDates } from './filters.js';
-import { afterMore, rewind, startGrids, stopTyping } from './grid.js';
+import { rewind, startGrids, stopTyping } from './grid.js';
 import { answerTo, drawPart, need, noReports, progress, pump, rest, startReports } from './reports.js';
 import { insights, noUse } from './insights.js';
 import { cliInsights, noSessions } from './cli.js';
@@ -113,6 +113,6 @@ export function addAnalytics() {
   page('analytics', {
     label: 'Analytics', state, view, open,
     close() { turns.drop(); stopTyping(); closeLook(); hideTip(); rest(); },
-    after(main) { checkTip(); afterStep(main); afterMore(main); pump(); },
+    after(main) { checkTip(); afterStep(main); pump(); },
   });
 }

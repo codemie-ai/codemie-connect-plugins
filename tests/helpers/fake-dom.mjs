@@ -87,7 +87,12 @@ class Element {
   get selectionStart() { return this.caret ?? this.value.length; }
   setSelectionRange(from) { this.caret = from; }
   getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
-  focus() { if (this.isConnected && !this.disabled && this.matches(FOCUSABLE)) this.ownerDocument.focused = this; }
+  focus() {
+    const doc = this.ownerDocument;
+    if (!this.isConnected || this.disabled || !this.matches(FOCUSABLE) || doc.activeElement === this) return;
+    doc.focused = this;
+    doc.fire('focusin', this);
+  }
   click() { if (!this.disabled) this.ownerDocument.fire('click', this); }
 }
 

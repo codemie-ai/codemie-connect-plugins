@@ -149,6 +149,8 @@ on('file-text', async el => {
   const { one } = S.skills;
   const { path } = el.dataset;
   one.path = path;
+  // “Try again” goes with its click: the file's row takes the keyboard.
+  if (!el.matches('.file-row')) [...document.querySelectorAll('.cmx .file-row')].find(r => r.dataset.path === path)?.focus({ preventScroll: true });
   const kept = one.texts.get(path);
   if (path !== 'SKILL.md' && (!kept || kept.fault)) {
     one.texts.delete(path);

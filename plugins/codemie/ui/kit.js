@@ -16,11 +16,10 @@ const handlers = new Map();
  *  shows something else. */
 let here = null;
 let moved = false;
-/** The page's title still has to get the focus: `{had, again}`, the element that had it before;
- *  `again`: the page is the same, and that element has to go first. */
+/** The new page's title still has to get the focus: `{had}`, the element that had it before. */
 let title = null;
-/** Hears of each redraw until the last “Show more” went, see `toNew`. */
-let added = null;
+/** Who gets the focus once a pressed button has gone: `{had, act, to}`, see `handOn`. */
+let heir = null;
 const scrolled = new Map();
 const hasPage = () => typeof document !== 'undefined';
 
@@ -73,16 +72,16 @@ export function leave() {
   remember();
   here = null;
   title = null;
+  heir = null;
   closeMenu();
   pages.get(left.id)?.close?.();
 }
 
 /** Runs the shown page's `open` again, after a sign-in or a “Try again”. The button that asked for
- *  it mostly goes: the keyboard goes on from the page's title then. */
+ *  it mostly goes: the keyboard goes on from the page's title then, in Settings from the section. */
 export function reopen() {
   if (here) {
-    const had = hasPage() && document.hasFocus() ? document.activeElement : null;
-    if (had && had !== document.body) title = { had, again: true };
+    if (hasPage()) handOn(document.activeElement, () => document.querySelector('.cmx h1[tabindex],.cmx.set'));
     pages.get(here.id).open?.(here.route);
   }
   redraw();
@@ -121,7 +120,7 @@ function settled(main) {
   const now = document.activeElement;
   if (moved) {
     moved = false;
-    added = null;
+    heir = null;
     here.top = scrolled.get(`${here.id}/${here.route}`) ?? 0;
     if (document.scrollingElement) document.scrollingElement.scrollTop = here.top;
     // The button that led here is gone: the keyboard goes on from the new page's title.
@@ -129,21 +128,30 @@ function settled(main) {
   }
   // The title may come with a later answer; who went on by themselves meanwhile stays there.
   if (title && now !== document.body && now !== title.had) title = null;
-  const h1 = title && !(title.again && now === title.had) && main.querySelector('h1[tabindex]');
+  const h1 = title && main.querySelector('h1[tabindex]');
   if (h1) { title = null; h1.focus({ preventScroll: true }); }
-  added?.();
+  inherit();
 }
-/** For a “Show more”, before it loads: when that button goes with the last page, the keyboard goes
- *  on from the first of `selector` that came with it. */
-export function toNew(selector) {
+/** For the button `el` on its click: once it has left the page, or has become another button, the
+ *  keyboard goes on from the element `to()` gives. Not when the button never had the keyboard (a
+ *  mouse in Safari), nor when the user clicked or went on elsewhere meanwhile. */
+export function handOn(el, to) { heir = document.activeElement === el ? { had: el, act: el.dataset.act, to } : null; }
+function inherit() {
+  // Another window's focus is not taken; it may come back.
+  if (!heir || !document.hasFocus()) return;
+  const { had, act, to } = heir;
+  if (document.activeElement !== (had.isConnected ? had : document.body)) { heir = null; return; }
+  const next = had.isConnected && had.dataset.act === act ? null : to();
+  if (!next) return;
+  // The same button drawn anew may go later.
+  heir = next.dataset.act === act ? { had: next, act, to } : null;
+  next.focus({ preventScroll: true });
+}
+/** For a “Show more”: gives the first of `selector` that isn't here now, or null. */
+export function newIn(selector) {
   const all = () => [...document.querySelectorAll(selector)];
-  const had = document.activeElement;
   const known = new Set(all().map(el => el.dataset.id));
-  added = () => {
-    if (document.activeElement === had) return;
-    added = null;
-    if (document.activeElement === document.body) all().find(el => !known.has(el.dataset.id))?.focus({ preventScroll: true });
-  };
+  return () => all().find(el => !known.has(el.dataset.id)) ?? null;
 }
 
 // ---------------------------------------------------------------- actions
@@ -176,14 +184,18 @@ export const onFiles = fn => ctx.onFileDrop(fn);
 
 const FIELD = 'select,textarea,input:not([type=button])';
 function listen() {
+  // Who clicks or goes on elsewhere has the keyboard where they want it.
+  ctx.listen('mousedown', () => { title = null; heir = null; }, true);
+  ctx.listen('focusin', event => { if (event.target !== heir?.had) heir = null; }, true);
   ctx.listen('click', event => {
+    if (menu) menu.wants = false;
     const el = event.target.closest?.('[data-act]');
     if (el && !el.matches(FIELD) && el.getAttribute('aria-disabled') !== 'true') dispatch(el.dataset.act, el, event);
   });
   // A link in a menu: Connect has its address by now, and its dialog opens over the page.
   ctx.listenWindow('click', event => { if (menu?.el.contains(event.target) && event.target.closest('a[href]')) closeMenu(); });
   ctx.listen('change', event => { const el = event.target.closest?.('[data-act]'); if (el?.matches(FIELD)) dispatch(el.dataset.act, el, event); });
-  ctx.listen('input', event => { const el = event.target.closest?.('[data-input]'); if (el) dispatch(el.dataset.input, el, event); });
+  ctx.listen('input', event => { if (menu) menu.wants = false; const el = event.target.closest?.('[data-input]'); if (el) dispatch(el.dataset.input, el, event); });
   ctx.listen('mousedown', event => { if (menu && !menu.el.contains(event.target) && !menu.anchor.contains(event.target)) closeMenu(); });
   // On the window, before Connect's own listener: Escape in a menu is not for the sheet under it.
   ctx.listenWindow('keydown', keys, true);
@@ -196,18 +208,27 @@ function listen() {
   watch.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
   ctx.onUnload(() => watch.disconnect());
 }
-/** The arrow keys: from tab to tab, and from row to row of the menu. */
+/** Return was pressed in a menu and is still down: its repeats are for nobody, also when the menu
+ *  has closed and the button under it has the focus again. */
+let held = false;
+/** The arrow keys: from tab to tab, and from row to row of the menu; and Return in its search. */
 function keys(event) {
+  // The Return that ends an input method's composition isn't one; Safari says so by its code only.
+  const isReturn = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229;
+  if (isReturn) {
+    held = !!menu || (held && event.repeat);
+    if (held && event.repeat) { event.preventDefault(); event.stopPropagation(); return; }
+  }
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
   if (menu) {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); return; }
     if (event.key === 'Tab') { closeMenu(true); return; }
-    // The Return that ends an input method's composition isn't meant for the menu; Safari says so by its code only.
-    if (event.key === 'Enter' && event.target.dataset?.input && menu.el.contains(event.target) && !event.isComposing && event.keyCode !== 229) {
+    if (isReturn && event.target.dataset?.input && menu.el.contains(event.target)) {
       event.preventDefault();
-      if (!event.repeat) menu.onReturn(event.target.value.trim());
+      if (event.target.value.trim() || menu.find.any) pickFirst();
       return;
     }
+    menu.wants = false;
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const rows = [...menu.el.querySelectorAll('input,button:not([disabled]),a[href]')];
     rows[(rows.indexOf(document.activeElement) + step + rows.length) % rows.length]?.focus();
@@ -321,15 +342,33 @@ on('close-sheet', closeSheet);
 /** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
 export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
 
-/** The open menu: `{el, anchor, right, above, onClose, onReturn}`. One at a time. */
+/** The open menu: `{el, anchor, right, above, onClose, find, wants}`; `wants`: a Return waits for
+ *  what is looked for. One at a time. */
 let menu = null;
-/** Return in a menu's search picks the first row of what was typed. */
-const pickFirst = q => { if (q) menu.el.querySelector('.pop-list .menu-item')?.click(); };
+const isTicked = row => row.getAttribute('role') === 'menuitemcheckbox' && row.getAttribute('aria-checked') === 'true';
+/** Return in a menu's search picks the first row, among several choices the first that isn't made
+ *  yet. The rows of an older search are not meant: it waits for the answer to what is typed, and
+ *  the next letter, key or click forgets it. After a search that failed it picks nothing. */
+function pickFirst() {
+  const state = menu.find.state?.() ?? '';
+  menu.wants = state === 'looking';
+  if (menu.wants) menu.find.now?.();
+  else if (!state) [...menu.el.querySelectorAll('.pop-list .menu-item')].find(row => !isTicked(row))?.click();
+}
+/** Runs a search once the typing rests, or `now()`; `drop()` forgets it. */
+export function resting() {
+  let timer = null;
+  let run = null;
+  const drop = () => { clearTimeout(timer); run = null; };
+  const now = () => { const fn = run; drop(); fn?.(); };
+  return { set(fn, ms) { drop(); run = fn; timer = setTimeout(now, ms); }, now, drop };
+}
 /** Opens a menu of `html` (rows from `item()`) at the button `anchor`; the same button closes it.
  *  `right` lines it up with the button's right edge, `above` puts it over the button, `onClose`
- *  hears that it closed, and `onReturn` a Return in its search, with what is typed there. Gives the
- *  menu's element, for `paintMenu`. */
-export function openMenu(anchor, html, { label = 'Menu', width = 240, right = false, above = false, role = 'menu', onClose, onReturn = pickFirst } = {}) {
+ *  hears that it closed. `find` is about a search in it: `state()` is 'looking' until the answer to
+ *  what is typed is in, 'failed', or '' when its rows are the ones; `now()` asks without a pause;
+ *  `any`: Return picks with nothing typed too. Gives the menu's element, for `paintMenu`. */
+export function openMenu(anchor, html, { label = 'Menu', width = 240, right = false, above = false, role = 'menu', onClose, find = {} } = {}) {
   const same = menu?.anchor === anchor;
   closeMenu();
   if (same || !hasPage()) return null;
@@ -341,14 +380,19 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
-  menu = { el, anchor, right, above, onClose, onReturn };
+  menu = { el, anchor, right, above, onClose, find, wants: false };
   place();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
   return el;
 }
 /** Draws the menu `el` anew, where it is, if it is still the open one. */
-export function paintMenu(el, html) { if (menu && menu.el === el) { ctx.ui.patch(el, html); place(); } }
+export function paintMenu(el, html) {
+  if (!menu || menu.el !== el) return;
+  ctx.ui.patch(el, html);
+  place();
+  if (menu.wants && menu.find.state() !== 'looking') pickFirst();
+}
 export function closeMenu(focus = false) {
   if (!menu) return;
   const { el, anchor, onClose } = menu;
@@ -384,6 +428,8 @@ export function start(context) {
   shown = null;
   menu = null;
   title = null;
+  heir = null;
+  held = false;
   scrolled.clear();
   listen();
   tellShown();

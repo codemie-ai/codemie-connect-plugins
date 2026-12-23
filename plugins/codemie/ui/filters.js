@@ -3,7 +3,7 @@
 // theirs; an admin or an auditor looks in all of CodeMie. The server decides again whose numbers
 // it gives. The words for a period are here too: they name what the answer covers, not more.
 import {
-  btn, call, esc, guard, icon, item, link, on, openMenu, paintMenu, pick, S, search, SEPARATOR,
+  btn, call, esc, guard, icon, item, link, on, openMenu, paintMenu, pick, resting, S, search, SEPARATOR,
 } from './kit.js';
 import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
@@ -126,7 +126,7 @@ export function only(kind, one) {
 /** The most a search answers. */
 const ANSWERS = { projects: PROJECTS_MOST, people: 50 };
 /** What the open menu offers: `found` by the search `q`; `state`: looking, failed, off or ''. */
-const menu = { kind: 'projects', q: '', found: [], state: '', el: null, turn: guard(), timer: null };
+const menu = { kind: 'projects', q: '', found: [], state: '', el: null, turn: guard(), typed: resting() };
 const same = (a, b) => a.id === b.id || (!!a.email && a.email === b.email);
 /** The server takes names in one value and parts them at commas. */
 const usable = p => p.id && !String(p.id).includes(',');
@@ -144,10 +144,14 @@ function about(kind, q, listed) {
   if (seesAll() && !looks()) return `Type two letters or more to find ${people ? 'people' : 'other projects'}.`;
   const within = people && F().projects.length ? ' in the projects you chose' : '';
   const lately = people && !seesAll() ? ` ${named(covering())}` : '';
+  // Of a project that somebody else manages the list has nobody, whoever was active there.
+  const unseen = people && S.account.role === 'project_admin' && F().projects.some(p => !S.account.projects?.find(x => x.name === p.id)?.admin);
+  const only = unseen ? 'You see people only in the projects you manage.' : '';
+  if (!listed && only) return q ? `No person matches. ${only}` : only;
   if (!listed && q) return `No ${people ? 'person' : 'project'} matches${within}${lately}.`;
   if (!listed) return people ? `Nobody was active${within}${lately}.` : 'You are in no project.';
   if (looks() && found.length >= ANSWERS[kind]) return `The first ${ANSWERS[kind]}. Type more of the name to find others.`;
-  return lately && `Active${within}${lately}.`;
+  return lately && `Active${within}${lately}.${only && ` ${only}`}`;
 }
 
 function rows() {
@@ -170,7 +174,7 @@ function rows() {
 }
 const paint = () => paintMenu(menu.el, rows());
 function look(delay) {
-  clearTimeout(menu.timer);
+  menu.typed.drop();
   const mine = menu.turn.take();
   // The list of people hangs on the feature behind the Insights tab.
   menu.state = menu.kind === 'people' && S.account.features?.insights === false ? 'off' : looks() ? 'looking' : '';
@@ -184,12 +188,12 @@ function look(delay) {
     Object.assign(menu, list ? { found: list, state: '' } : { state: 'failed' });
     paint();
   };
-  if (delay) menu.timer = setTimeout(ask, delay); else ask();
+  if (delay) menu.typed.set(ask, delay); else ask();
 }
-export const closeLook = () => { clearTimeout(menu.timer); menu.turn.drop(); };
+export const closeLook = () => { menu.typed.drop(); menu.turn.drop(); };
 on('an-choose', el => {
   Object.assign(menu, { kind: el.dataset.kind, q: '', found: [], state: '' });
-  menu.el = openMenu(el, rows(), { label: KINDS[menu.kind].label, role: 'dialog', width: 300, onClose: closeLook });
+  menu.el = openMenu(el, rows(), { label: KINDS[menu.kind].label, role: 'dialog', width: 300, onClose: closeLook, find: { state: () => menu.state, now: menu.typed.now } });
   if (menu.el) look(0);
 });
 on('an-look', el => { menu.q = el.value; look(250); });

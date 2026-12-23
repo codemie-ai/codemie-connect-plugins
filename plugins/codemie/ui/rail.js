@@ -1,7 +1,7 @@
 // The list of chats beside the thread: search, pinned, folders and days, what a chat's ⋯ menu does,
 // and the marks of answers that are under way in other chats.
 import {
-  btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, isStill, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast, toNew,
+  btn, call, closeMenu, closeSheet, esc, face, go, guard, handOn, ibtn, icon, isStill, item, link, mark, more, newIn, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
 import { asFault, itemOf, nameOf, NEW } from './chat-state.js';
@@ -211,8 +211,15 @@ function paintRail() { paint('.cmx .rail', railHtml()); holdRow(); }
 // ---------------------------------------------------------------- what a click does
 on('new-chat', () => { S.chat.narrow = false; letGo(); go(`chat/${NEW}`); });
 on('chat', el => { S.chat.narrow = false; go(`chat/${el.dataset.id}`); });
-on('chats-more', () => { toNew('.cmx .rail [data-act=chat]'); return nextPage(); });
-on('chats-again', refreshChats);
+const field = () => document.querySelector('.cmx [data-input=find-chat]');
+on('chats-more', el => {
+  // The button is drawn anew when a day or a note comes above it, and goes with the last page.
+  const fresh = newIn('.cmx .rail [data-act=chat]');
+  handOn(el, () => (S.chat.rail.state === 'error' ? null : document.querySelector('.cmx [data-act=chats-more]')) ?? fresh() ?? field());
+  return nextPage();
+});
+// These two go with their click: the search beside them takes the keyboard.
+on('chats-again', () => { field()?.focus({ preventScroll: true }); return refreshChats(); });
 on('folder', el => { const { open } = S.chat.rail; if (!open.delete(el.dataset.name)) open.add(el.dataset.name); paintRail(); });
 function find() {
   const { rail } = S.chat;
@@ -230,7 +237,7 @@ function find() {
   }, TYPING);
 }
 on('find-chat', el => { S.chat.rail.q = el.value; find(); });
-on('find-chat-again', find);
+on('find-chat-again', () => { field()?.focus({ preventScroll: true }); find(); });
 
 /** The rows every menu of a chat has. */
 export const chatItems = c => `${item(c.pinned ? 'Unpin' : 'Pin', 'pin-chat', { ic: 'pin', data: { id: c.id } })}${item('Rename…', 'rename-chat', { ic: 'edit', data: { id: c.id } })}${item('Move to a folder', 'move-chat', { ic: 'folder', data: { id: c.id } })}${webItem('Open in CodeMie', '', 'chats', c.id)}

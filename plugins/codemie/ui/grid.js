@@ -1,7 +1,7 @@
 // The tables and ranked lists of Analytics. CodeMie gives rows in one order and a page at a time,
 // so sorting and searching happen here over what is loaded, and the foot says how much that is.
 // Where the server can search or sort by itself (AI Attribution), the page asks it instead.
-import { atEnd, btn, data, esc, on, redraw, S, search } from './kit.js';
+import { atEnd, btn, data, esc, handOn, on, redraw, S, search } from './kit.js';
 import { dash, show } from './figures.js';
 import { bars } from './charts.js';
 import { update } from './reports.js';
@@ -30,17 +30,11 @@ function foot(id, { shown, found, loaded, cut, count, size, answers, sorts, sing
   const button = shown < found || (cut && !single) ? btn(waits ? 'Loading…' : failed ? 'Try again' : 'Show more', failed ? 'an-again' : 'an-more', { cls: 'sm', data: { w: id, from: shown, found }, disabled: waits }) : '';
   return `<div class="an-foot"><span>${whole}${cut && sorts ? '. Sorting and search cover the loaded rows only' : ''}${failed ? `. ${esc(next.fault.title)}` : ''}</span>${button}</div>`;
 }
-/** The list whose “Show more” had the keyboard: that button goes with the last rows, and the part
- *  takes its place. Called after each redraw. */
-let pressed = null;
-export function afterMore(main) {
-  if (!pressed || main.querySelector(`[data-w=${pressed}] .an-foot button`)) return;
-  if (document.activeElement === document.body) main.querySelector(`.an-part[data-w=${pressed}]`)?.focus({ preventScroll: true });
-  pressed = null;
-}
 on('an-more', el => {
-  pressed = el.dataset.w;
-  const l = listState(el.dataset.w);
+  const { w } = el.dataset;
+  // The button goes with the last rows, which often have nothing to focus: their part takes its place.
+  handOn(el, () => document.querySelector(`.an-part[data-w=${w}] .an-foot button`) ?? document.querySelector(`.an-part[data-w=${w}]`));
+  const l = listState(w);
   const [from, found] = [Number(el.dataset.from), Number(el.dataset.found)];
   if (from < found) { l.shown = Math.min(from + MORE, found); redraw(); return; }
   Object.assign(l, { pages: l.pages + 1, shown: from + MORE });
@@ -105,5 +99,5 @@ on('an-find', el => {
   redraw();
 });
 /** The page left the screen, or the plugin ends. */
-export const stopTyping = () => { clearTimeout(typing); pressed = null; };
+export const stopTyping = () => clearTimeout(typing);
 export const startGrids = () => atEnd(stopTyping);

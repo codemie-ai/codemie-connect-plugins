@@ -1,7 +1,7 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, heading, link, mark, note, on, once, page, pick, redraw, S, search, stat, tabs, tag, told, toNew,
+  blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, link, mark, note, newIn, on, once, page, pick, redraw, S, search, stat, tabs, tag, told,
 } from './kit.js';
 import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
@@ -180,7 +180,12 @@ on('clear', el => {
   if (field) { field.value = ''; field.focus({ preventScroll: true }); }
   return again(el.dataset.page);
 });
-on('more', el => { toNew('.cmx .card-title'); return load(el.dataset.page, { more: true }); });
+on('more', el => {
+  // The button is drawn anew under the note of a failure, and goes with the last page.
+  const fresh = newIn('.cmx .card-title');
+  handOn(el, () => document.querySelector('.cmx [data-act=more]') ?? fresh() ?? document.querySelector('.cmx [data-input=find]'));
+  return load(el.dataset.page, { more: true });
+});
 on('find', el => {
   const id = el.dataset.page;
   S[id].q = el.value;

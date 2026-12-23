@@ -50,6 +50,7 @@ on('file-again', el => {
   const c = draftOf().files.find(f => f.key === el.dataset.key);
   if (c?.state !== 'bad' || !c.again) return undefined;
   c.state = 'up';
+  offerBox();
   return upload([c], ...c.again);
 });
 on('attach', () => {
