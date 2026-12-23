@@ -1,6 +1,7 @@
 // Beside the thread: the list of chats with its menus, the bar above the thread, and the panel.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { S } from '../plugins/codemie/ui/kit.js';
 import { byDay } from '../plugins/codemie/ui/rail.js';
 import { listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
@@ -18,7 +19,7 @@ test('the list: pinned, folders and days; a folder opens; more on request', asyn
   assert.doesNotMatch(rail(), /Old chat 59/);
   await frame.click('chats-more');
   assert.match(rail(), /Old chat 59/);
-  assert.equal(frame.doc.querySelector('[data-act=chats-more]'), null);
+  assert.ok(!frame.doc.querySelector('[data-act=chats-more]'));
   assert.deepEqual(fake.asked('chat.list').map(a => a.page), [0, 1]);
 });
 test('days: today, yesterday, a week, a month, older, and no date at all', () => {
@@ -168,7 +169,7 @@ test('the panel: what a tool asks first, and how much of the steps is shown', as
   assert.equal(frame.find('policy', { id: 'ask' }).getAttribute('aria-pressed'), 'true');
   assert.match(words(thread(frame)), /Read 1 file|Read a file/);
   await frame.click('level', { id: 'hidden' });
-  assert.equal(frame.doc.querySelector('.steps'), null);
+  assert.ok(!frame.doc.querySelector('.steps'));
   await frame.click('level', { id: 'full' });
   assert.ok(frame.doc.querySelector('.steps .step-list'));
   await frame.show('chat', 'ch-2');
@@ -178,8 +179,204 @@ test('the panel: a fixed policy, and a CodeMie that can’t hold tools back, are
   const { frame } = await open(t, 'ch-1', { before: f => Object.assign(f.data.assistants[0], { policyLocked: true, policy: 'ask' }) });
   await frame.click('toggle-panel');
   assert.match(words(frame.html()), /Ask before every tool\. The author has fixed this/);
-  assert.equal(frame.doc.querySelector('[data-act=policy]'), null);
+  assert.ok(!frame.doc.querySelector('[data-act=policy]'));
   const other = await open(t, 'ch-1', { features: { approvals: false } });
   await other.frame.click('toggle-panel');
   assert.match(words(other.frame.html()), /they run without asking/);
+});
+test('the panel: a tool is on, off, or as the assistant is set', async t => {
+  const { frame } = await open(t);
+  await frame.click('toggle-panel');
+  const value = () => frame.find('tool', { key: 'web' }).value;
+  assert.equal(value(), '');
+  await frame.change('tool', 'on', { key: 'web' });
+  await frame.click('toggle-panel');
+  await frame.click('toggle-panel');
+  assert.equal(value(), 'on');
+  await frame.change('tool', '', { key: 'web' });
+  await frame.show('chat', 'ch-2');
+  assert.equal(value(), '');
+});
+
+// ---------------------------------------------------------------- what the list says is so
+test('a chat’s menus lead to its page in CodeMie', async t => {
+  const { frame } = await open(t);
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.follow('Open in CodeMie');
+  await frame.click('head-menu');
+  await frame.follow('Open in CodeMie');
+  assert.deepEqual(frame.opened, ['https://codemie.example.com/chats/ch-2', 'https://codemie.example.com/chats/ch-1']);
+});
+test('“Answering” beside a chat ends with its answer, however that ended', async t => {
+  const { fake, frame } = await open(t);
+  const answering = () => frame.main.querySelectorAll('.rail [aria-label=Answering]').length;
+  // Connect let the stream go, and CodeMie has the answer.
+  const stream = await send(fake, frame);
+  fake.write(stream, 'Colder.');
+  await settle();
+  assert.equal(answering(), 1);
+  fake.drop(stream);
+  await settle();
+  frame.html();
+  assert.equal(answering(), 0);
+  // The messages were deleted meanwhile.
+  await send(fake, frame, 'And spring?');
+  assert.equal(answering(), 1);
+  await frame.click('head-menu');
+  await frame.click('clear-chat');
+  assert.equal(answering(), 0);
+});
+test('an older look at what runs doesn’t hide an answer that has just begun', async t => {
+  const { fake, frame } = await open(t);
+  const { call } = fake;
+  let release;
+  const gate = new Promise(done => { release = done; });
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.running') await gate; return got; };
+  await frame.show('chat', 'ch-2');
+  fake.call = call;
+  const stream = await send(fake, frame);
+  release();
+  await settle();
+  assert.equal(frame.main.querySelectorAll('.rail [aria-label=Answering]').length, 1);
+  fake.end(stream);
+  await settle();
+});
+test('chats whose answer ended elsewhere don’t pile up', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => { for (let i = 0; i < 14; i += 1) f.data.chats.push({ ...f.data.chats[1], id: `ch-old-${i}`, turns: f.data.chats[1].turns.map(x => ({ ...x, answers: [...x.answers] })) }); } });
+  for (let i = 0; i < 14; i += 1) {
+    const { stream } = await fake.call('chat.send', { chat: `ch-old-${i}`, assistant: 'as-tides', text: 'And now?', files: [] });
+    await frame.show('chat', `ch-old-${i}`);
+    await frame.show('chat', 'new');
+    fake.end(stream);
+    await settle();
+  }
+  await frame.show('assistants');
+  await frame.show('chat', 'ch-1');
+  assert.ok(S.chat.kept.size <= 8, `${S.chat.kept.size} are kept`);
+});
+test('search: a deleted chat leaves it, and coming back to a search goes on with it', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    for (let i = 0; i < 60; i += 1) f.data.chats.push({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Autumn leaves' : `Old chat ${i}`, updated: '2025-01-01T09:00:00Z' });
+  } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const rail = () => words(listed(frame));
+  await frame.type('find-chat', 'autumn');
+  await frame.show('assistants');
+  await frame.show('chat', 'new');
+  assert.doesNotMatch(rail(), /No chat matches/);
+  t.mock.timers.tick(300);
+  await settle();
+  assert.match(rail(), /Autumn figures.*Autumn leaves/);
+  await frame.click('chat', { id: 'ch-old-58' });
+  await settle();
+  await frame.click('chat-menu', { id: 'ch-1' });
+  await frame.click('delete-chat');
+  assert.doesNotMatch(rail(), /Autumn figures/);
+  fake.data.chats.splice(0);
+});
+test('a name that CodeMie doesn’t take stays in its field', async t => {
+  const { fake, frame } = await open(t);
+  const field = () => frame.doc.querySelector('.plug-sheet input');
+  fake.fail('chat.rename', 'offline');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('rename-chat');
+  field().value = 'Tides';
+  await frame.click('save-name');
+  assert.equal(field()?.value, 'Tides');
+  assert.match(frame.notices.at(-1), /Can’t reach/);
+  assert.match(words(listed(frame)), /Low tide on Friday/);
+  fake.heal('chat.rename');
+  await frame.click('save-name');
+  assert.equal(frame.sheet, null);
+  assert.match(words(listed(frame)), /Tides/);
+  fake.fail('chat.newFolder', 'offline');
+  await frame.click('new-folder');
+  field().value = 'Sea';
+  await frame.click('save-folder');
+  assert.equal(field()?.value, 'Sea');
+  assert.doesNotMatch(words(listed(frame)), /Sea/);
+  fake.heal('chat.newFolder');
+  const held = fake.hold('chat.newFolder');
+  await frame.click('save-folder');
+  await frame.click('save-folder');
+  held.release();
+  await settle();
+  assert.equal(frame.sheet, null);
+  assert.deepEqual(fake.data.folders, ['Planning', 'Sea']);
+});
+test('a name saved late doesn’t close another sheet', async t => {
+  const { fake, frame } = await open(t);
+  const field = () => frame.doc.querySelector('.plug-sheet input');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('rename-chat');
+  field().value = 'Tides';
+  const held = fake.hold('chat.rename');
+  await frame.click('save-name');
+  await frame.key('Escape');
+  await frame.click('chat-menu', { id: 'ch-1' });
+  await frame.click('rename-chat');
+  field().value = 'Harvest';
+  held.release();
+  await settle();
+  assert.equal(field()?.value, 'Harvest');
+});
+test('a comment about an answer isn’t lost: not when CodeMie refuses it, nor when its chat was let go', async t => {
+  const { fake, frame } = await open(t);
+  await frame.click('rate', { mark: 'down' });
+  frame.doc.querySelector('.plug-sheet textarea').value = 'It missed two issues';
+  fake.fail('chat.rate', 'offline');
+  await frame.click('send-comment');
+  assert.equal(frame.doc.querySelector('.plug-sheet textarea')?.value, 'It missed two issues');
+  fake.heal('chat.rate');
+  S.chat.kept.delete('ch-1');
+  await frame.click('send-comment');
+  assert.deepEqual(fake.asked('chat.rate').at(-1), { chat: 'ch-1', turn: 0, answer: 0, mark: 'down', comment: 'It missed two issues' });
+  assert.equal(frame.sheet, null);
+});
+test('odd messages don’t stop the list, the files of a chat or its bar', async t => {
+  const { frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns = [{ index: 0, user: null, answers: [answer('To nobody.', { files: null })] }, { index: 1, user: { text: null, files: null, date: null }, answers: null }]; } });
+  await frame.click('chat-files');
+  assert.match(words(frame.menu()), /No files yet/);
+  assert.match(words(listed(frame)), /Autumn figures/);
+});
+test('a list that was on its way when a chat was pinned doesn’t take the pin back', async t => {
+  const { fake, frame } = await open(t);
+  const { call } = fake;
+  let release;
+  const gate = new Promise(done => { release = done; });
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.list') await gate; return got; };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 });
+  await frame.show('chat', 'ch-2');
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.pin') { release(); await settle(); } return got; };
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('pin-chat');
+  await settle();
+  assert.match(words(listed(frame)), /Pinned.*Low tide on Friday.*Folders/);
+});
+test('an answer in a shape nobody expects: said in words, in its own place', async t => {
+  const { fake, frame } = await open(t);
+  const { call } = fake;
+  fake.call = async (op, args) => (['chat.list', 'chat.get'].includes(op) ? { items: null, turns: null } : call(op, args));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 });
+  await frame.show('chat', 'ch-2');
+  assert.match(words(listed(frame)), /Low tide on Friday.*CodeMie had a problem\. Try again/);
+  assert.match(words(thread(frame)), /CodeMie had a problem/);
+  fake.call = call;
+  await frame.click('chats-again');
+  await frame.click('again');
+  assert.match(words(thread(frame)), /When is low tide\?/);
+});
+test('a chat is deleted after its page was left: the user stays where they are, and comes back to a new one', async t => {
+  const { fake, frame } = await open(t);
+  const held = fake.hold('chat.remove');
+  await frame.click('head-menu');
+  await frame.click('delete-chat');
+  await frame.show('assistants');
+  const went = frame.went.length;
+  held.release();
+  await settle();
+  assert.equal(frame.went.length, went, 'it took the user to the chats');
+  await frame.show('chat', '');
+  assert.doesNotMatch(words(thread(frame)), /This chat is gone/);
+  assert.match(frame.main.querySelector('.thread-head').textContent, /New chat/);
 });

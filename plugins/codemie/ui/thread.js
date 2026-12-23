@@ -1,13 +1,16 @@
 // The thread: what was asked and answered, as HTML from the chat's state, and what can be done with
 // a message. The answer that arrives is drawn by live.js between two redraws, from the same pieces.
 import {
-  blank, btn, busy, call, closeMenu, closeSheet, copy, day, esc, face, Fault, fileIcon, ibtn, icon, item, kb, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, usd, waiting,
+  blank, btn, busy, call, closeMenu, closeSheet, copy, day, esc, face, Fault, fileIcon, ibtn, icon, isStill, item, kb, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, usd, waiting,
 } from './kit.js';
-import { trouble } from './account.js';
+import { trouble, webLink } from './account.js';
+import { offerBox } from './box.js';
+import { draftOf, hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf, NEW, picksOf } from './chat-state.js';
+import { numberOf } from './ends.js';
 import { drawSteps, letGo, putAbove, shownOf, textOf } from './live.js';
 import { askHtml, stepsHtml, took } from './steps.js';
 import { answerAgain, say } from './send.js';
-import { answerCalls, isGoing, lastAnswer, loadEarlier, loadRest, main, nameOf, NEW, picksOf, rate, readOne, stop } from './talk.js';
+import { answerCalls, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
 
 const pad = n => String(n).padStart(2, '0');
 /** 14:20, or with its day when that isn't today. */
@@ -48,19 +51,33 @@ function did(one, turn, n = shownOf(one, turn)) {
   const answer = turn.answers[n];
   const { folds, whole, loading } = S.chat;
   return stepsHtml(answer, {
-    key: `${one.id}:${turn.index}:${n}`, level: picksOf(one.id).level ?? S.settings.steps, hidden: !!one.assistants.find(a => a.id === answer.assistant)?.hidesSteps,
-    open: folds, whole, loading, stored: !['running', 'waiting'].includes(answer.state),
+    key: `${one.id}:${turn.index}:${n}`, level: picksOf(one.id).level ?? S.settings.steps,
+    // An author's wish counts until it is known that there is none.
+    hidden: hidesSteps(one, answer.assistant ?? one.assistants[0]?.id) !== false,
+    open: folds, whole, loading, stored: !isUnderWay(answer) && numberOf(turn, n) !== null,
   });
 }
-/** The calls it waits with, under its text. */
-const asks = (one, turn, n = shownOf(one, turn)) => askHtml(turn.answers[n], { busy: busy(`calls:${one.id}`) });
+/** The calls the turn waits with, under the text: also while an older answer is looked at, since
+ *  nothing goes on before they are decided. */
+const asks = (one, turn) => askHtml(turn.answers.at(-1), { busy: busy(`calls:${one.id}`) });
 drawSteps({ did, asks });
 
+/** Draws a message, or says in its place that it can't be shown: one odd message is no reason to
+ *  lose the others. `more` is HTML for the row under it. */
+function safely(one, id, who, words, draw, more = () => '') {
+  try {
+    return draw();
+  } catch {
+    return `<article class="msg ${who}" id="${id}"><div class="msg-in"><p class="faint small">${words}</p><div class="msg-acts">${more()}${webLink('Open in CodeMie', 'Opens this chat in your browser', 'chats', one.id)}</div></div></article>`;
+  }
+}
+/** A message is on its way: the last question and answer can't be changed under it. */
+const isSending = one => draftOf(one.id).sending !== null;
 function question(one, turn, isLast) {
   const { user } = turn;
   const again = isLast && !isGoing(one);
   return `<article class="msg user" id="cm-q-${turn.index}" aria-label="You">${filesRow(user.files)}${user.text ? `<div class="bubble">${esc(user.text)}</div>` : ''}
-    <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm' }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
+    <div class="msg-acts">${when(user.date) ? `<small>${esc(when(user.date))}</small>` : ''}${again ? ibtn('edit', 'Edit and send again', 'edit-question', { cls: 'sm', disabled: isSending(one) }) : ''}${ibtn('copy', 'Copy', 'copy-question', { cls: 'sm', data: { turn: turn.index } })}</div></article>`;
 }
 /** How an answer that isn't whole ended, in words. */
 function ending(answer, isLast) {
@@ -71,26 +88,37 @@ function ending(answer, isLast) {
   }
   return answer.state === 'done' && !answer.text && !answer.files.length ? '<p class="faint small">This answer has no text.</p>' : '';
 }
+/** From one answer of a turn to the next. */
+function variantsHtml(one, turn) {
+  const n = shownOf(one, turn);
+  const all = turn.answers.length;
+  if (all < 2) return '';
+  const step = (ic, label, to, disabled) => ibtn(ic, label, 'variant', { cls: 'sm', data: { turn: turn.index, n, to }, disabled });
+  return `<span class="variants">${step('chevron-left', 'The answer before', n - 1, n === 0)}<small aria-label="Answer ${n + 1} of ${all}">${n + 1}/${all}</small>${step('chevron-right', 'The next answer', n + 1, n === all - 1)}</span>`;
+}
 function answerHtml(one, turn, isLast) {
   const n = shownOf(one, turn);
   const answer = turn.answers[n];
   if (!answer) return '';
-  const going = ['running', 'waiting'].includes(answer.state);
+  const going = isUnderWay(answer);
   const { past, now } = textOf(answer, going && one.live && answer === lastAnswer(one) ? one.live : null);
   const name = nameOf(answer.assistant) || 'Assistant';
   const d = { turn: turn.index, n };
-  const variants = turn.answers.length > 1 ? `<span class="variants">${ibtn('chevron-left', 'The answer before', 'variant', { cls: 'sm', data: { ...d, to: n - 1 }, disabled: n === 0 })}<small aria-label="Answer ${n + 1} of ${turn.answers.length}">${n + 1}/${turn.answers.length}</small>${ibtn('chevron-right', 'The next answer', 'variant', { cls: 'sm', data: { ...d, to: n + 1 }, disabled: n === turn.answers.length - 1 })}</span>` : '';
+  const variants = variantsHtml(one, turn);
+  // One that only this page has can't be rated or saved by CodeMie.
+  const isStored = numberOf(turn, n) !== null;
   const spent = [answer.seconds ? took(answer.seconds) : '', answer.cost === null ? '' : usd(answer.cost)].filter(Boolean).join(' · ');
   return `<article class="msg bot" id="cm-a-${turn.index}" aria-label="${esc(name)}"${going ? ' aria-busy="true"' : ''}>${face(name, { key: answer.assistant })}<div class="msg-in">
     <div class="msg-name">${esc(name)}${when(answer.date) ? `<small>${esc(when(answer.date))}</small>` : ''}</div>
     <div class="did">${did(one, turn, n)}</div>
     <div class="answer${answer.state === 'running' ? ' live' : ''}"><div class="md">${past.join('')}</div><div class="md now">${now}</div></div>
-    <div class="asks">${asks(one, turn, n)}</div>
+    <div class="asks">${asks(one, turn)}</div>
     ${going ? '' : `${filesRow(answer.files)}${ending(answer, isLast)}`}
-    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm' }) : ''}${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
+    ${going ? variants && `<div class="msg-acts">${variants}</div>` : `<div class="msg-acts">${variants}${answer.text ? ibtn('copy', 'Copy', 'copy-answer', { cls: 'sm', data: d }) : ''}${isLast && !isGoing(one) ? ibtn('refresh', 'Answer again', 'answer-again', { cls: 'sm', disabled: isSending(one) }) : ''}${isStored ? `${ibtn('download', 'Export this answer', 'export-answer', { cls: 'sm', data: d })}${ibtn('thumb-up', 'Good answer', 'rate', { cls: 'sm', on: answer.mark === 'up', data: { ...d, mark: 'up' } })}${ibtn('thumb-down', 'Something is wrong', 'rate', { cls: 'sm', on: answer.mark === 'down', data: { ...d, mark: 'down' } })}` : ''}${spent ? `<small>${esc(spent)}</small>` : ''}</div>`}
   </div></article>`;
 }
-const turnHtml = (one, turn, isLast) => question(one, turn, isLast) + answerHtml(one, turn, isLast);
+const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user', 'This message can’t be shown here.', () => question(one, turn, isLast))
+  + safely(one, `cm-a-${turn.index}`, 'bot', 'This answer can’t be shown here.', () => answerHtml(one, turn, isLast), () => variantsHtml(one, turn));
 
 // ---------------------------------------------------------------- the whole thread
 const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
@@ -113,8 +141,8 @@ function welcome() {
 }
 /** Something is wrong with the chat itself, under its last message. */
 function warning(one) {
-  const { fault, final } = one.trouble;
-  return `<div role="status">${note('warn', 'alert', final ? `<b>${esc(fault.title)}.</b> ${isGoing(one) ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}` : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
+  const { fault, final, isCut } = one.trouble;
+  return `<div role="status">${note('warn', 'alert', final ? `<b>${esc(fault.title)}.</b> ${isCut ? 'The answer goes on in CodeMie, and this page can’t follow it.' : 'This is what was read before.'} ${link('Try again', 'read-again')}` : '<b>The answer can’t be followed just now.</b> It goes on in CodeMie; this page keeps trying.')}</div>`;
 }
 export function threadHtml() {
   const { one, at } = S.chat;
@@ -129,24 +157,32 @@ export function threadHtml() {
 
 // ---------------------------------------------------------------- what a click does
 const turnOf = el => S.chat.one.turns.find(t => t.index === Number(el.dataset.turn));
-on('say', el => say(el.dataset.text));
-// Who asks for them is up there, whether the scrolling was heard yet or not.
-on('earlier', () => { const { one } = S.chat; letGo(); return loadEarlier(one, older => putAbove(older.map(t => turnHtml(one, t, false)).join(''))); });
-on('read-again', () => readOne(S.chat.one));
+// A button that goes away with its click hands the keyboard on: mostly to the message box.
+on('say', el => { const sent = say(el.dataset.text); offerBox(); return sent; });
+on('earlier', async () => {
+  const { one } = S.chat;
+  // Who asks for them is up there, whether the scrolling was heard yet or not.
+  letGo();
+  await loadEarlier(one, older => putAbove(older.map(t => turnHtml(one, t, false)).join('')));
+  if (one === S.chat.one && one.earlier === null) document.querySelector('.cmx .msgs')?.focus({ preventScroll: true });
+});
+on('read-again', () => { const { one } = S.chat; one.losses = 0; offerBox(); return readOne(one); });
 on('step-open', el => { const { folds } = S.chat; letGo(); if (!folds.delete(el.dataset.key)) folds.add(el.dataset.key); redraw(); });
 on('step-rest', el => {
   const { key, step } = el.dataset;
+  [...document.querySelectorAll('.cmx .step-row')].find(row => row.dataset.key === key)?.focus({ preventScroll: true });
   // The key names the answer: `chat:turn:n/step`.
   const [index, n] = key.slice(0, key.length - step.length - 1).split(':').slice(-2).map(Number);
   return loadRest(S.chat.one, { turn: index, answer: n, step, key });
 });
-on('review', () => answerCalls(S.chat.one, 'chat.review'));
-on('deny', () => answerCalls(S.chat.one, 'chat.deny'));
-on('stop', () => stop(S.chat.one));
+on('review', async () => { await answerCalls(S.chat.one, 'chat.review'); offerBox(); });
+on('deny', async () => { await answerCalls(S.chat.one, 'chat.deny'); offerBox(); });
+// Stop stands where Send was: the second click of a double click isn't meant for it.
+on('stop', (el, event) => (event?.detail > 1 ? undefined : stop(S.chat.one)));
 on('variant', el => { letGo(); S.chat.variants.set(`${S.chat.one.id}:${el.dataset.turn}`, Number(el.dataset.to)); redraw(); });
 on('copy-question', el => copy(turnOf(el)?.user.text));
 on('copy-answer', el => copy(turnOf(el)?.answers[Number(el.dataset.n)]?.text));
-on('answer-again', () => answerAgain(S.chat.one));
+on('answer-again', async () => { await answerAgain(S.chat.one); offerBox(); });
 
 /** What a chat or an answer can be saved as. */
 export const exportItems = (act, d = {}) => [['Word', 'docx'], ['PDF', 'pdf'], ...(act === 'export-chat-as' ? [['JSON', 'json']] : [])].map(([label, format]) => item(label, act, { ic: format === 'json' ? 'file-code' : 'file', data: { ...d, format } })).join('');
@@ -156,7 +192,7 @@ export function exportAs(args) {
   closeMenu(true);
   return once('export', async () => { const { saved } = await call('chat.export', { chat: S.chat.one.id, ...args }); toast(`Saved as ${saved}.`); });
 }
-on('export-answer-as', el => exportAs({ format: el.dataset.format, turn: Number(el.dataset.turn), answer: Number(el.dataset.n) }));
+on('export-answer-as', el => exportAs({ format: el.dataset.format, turn: Number(el.dataset.turn), answer: numberOf(turnOf(el), Number(el.dataset.n)) }));
 
 on('rate', async el => {
   const { one } = S.chat;
@@ -164,16 +200,18 @@ on('rate', async el => {
   const value = turnOf(el)?.answers[Number(n)]?.mark === want ? null : want;
   await rate(one, Number(turn), Number(n), value);
   if (value !== 'down') return;
+  const answer = numberOf(one.turns.find(t => t.index === Number(turn)), Number(n));
   sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
-    { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, n } }) });
+    { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, answer } }) });
 });
-on('send-comment', async el => {
+on('send-comment', el => {
   const comment = document.querySelector('.plug-sheet textarea')?.value.trim();
-  const { chat, turn, n } = el.dataset;
-  const one = S.chat.kept.get(chat);
-  if (!comment || !one) { closeSheet(); return; }
-  // The words stay in the sheet until CodeMie has them.
-  await rate(one, Number(turn), Number(n), 'down', comment);
-  closeSheet();
-  toast('Your comment was sent.');
+  const { chat, turn, answer } = el.dataset;
+  if (!comment) { closeSheet(); return undefined; }
+  return once('comment', async () => {
+    // The words stay in the sheet until CodeMie has them.
+    await call('chat.rate', { chat, turn: Number(turn), answer: Number(answer), mark: 'down', comment });
+    toast('Your comment was sent.');
+    if (isStill(el, { act: 'send-comment', chat, turn, answer })) closeSheet();
+  });
 });

@@ -106,9 +106,10 @@ const isCall = s => s.kind === 'tool';
 /** A tool as its author calls it. */
 const nameOf = s => String(s.name ?? '').trim() || 'A tool';
 export const waitingOf = steps => steps.filter(s => s.state === 'waiting');
-/** Refused, or still waiting for the user's OK when the answer went on or ended: it isn't said to
- *  have done anything. */
-const ran = s => !['denied', 'waiting'].includes(s.state);
+/** A call that didn't run isn't said to have done anything: it was refused, it still waited for the
+ *  user's OK when the answer went on or ended, or it was stopped. */
+const NOT_RUN = { denied: 'Not allowed', waiting: 'Waited for your OK', stopped: 'Stopped' };
+const ran = s => !Object.hasOwn(NOT_RUN, s.state);
 const LOOKS = new Set(['read', 'search', 'list']);
 /** Neighbours that do the same kind of work, as `{steps, inner}`: `inner` are the steps of a helper
  *  (another assistant that was asked). A remark, a helper and a call that didn't run stand alone. */
@@ -148,9 +149,9 @@ const MOST = 200_000;
 function endings(steps) {
   const n = state => steps.filter(s => s.state === state).length;
   const say = (state, words) => { const some = n(state); return some ? ` · ${some < steps.length ? `${some} ` : ''}${words}` : ''; };
-  return `${n('error') ? `<span class="bad">${say('error', 'failed')}</span>` : ''}${say('stopped', 'stopped')}`;
+  return n('error') ? `<span class="bad">${say('error', 'failed')}</span>` : '';
 }
-const MARK = { running: '<span class="spin"></span>', error: `<span class="bad">${icon('alert')}</span>`, denied: icon('minus'), waiting: icon('shield') };
+const MARK = { running: '<span class="spin"></span>', error: `<span class="bad">${icon('alert')}</span>`, denied: icon('minus'), stopped: icon('minus'), waiting: icon('shield') };
 const row = (x, key, ic, text, cls = '') => `<button type="button" class="step-row${cls}" data-act="step-open"${data({ key })} aria-expanded="${x.isOpen(key)}"><span class="step-ic">${ic}</span><span class="step-text">${text}</span>${icon('chevron-right', 'chev')}</button>`;
 
 /** A text of a call: folded when it is long. */
@@ -178,17 +179,19 @@ function body(x, step) {
 function call(x, step) {
   const key = `${x.key}/${step.id}`;
   const s = sense(step);
-  const words = !ran(step) ? `${step.state === 'denied' ? 'Not allowed' : 'Waited for your OK'}: ${nameOf(step)}` : sentence([step], { now: step.state === 'running' });
+  const words = !ran(step) ? `${NOT_RUN[step.state]}: ${nameOf(step)}` : sentence([step], { now: step.state === 'running' });
   const more = s.target && s.target !== s.file ? ` <span class="faint">${esc(short(s.target))}</span>` : '';
   return `<div>${row(x, key, MARK[step.state] ?? icon(KINDS[s.kind][2]), `${esc(words)}${more}${endings([step])}`)}${x.isOpen(key) ? body(x, step) : ''}</div>`;
 }
 function group(x, { steps, inner }) {
   const [first] = steps;
-  if (first.kind === 'text') { const said = first.output || first.input; return said ? `<div class="md step-say">${md(said)}</div>` : ''; }
+  if (first.kind === 'text') { const said = first.output; return said ? `<div class="md step-say">${md(said)}</div>` : ''; }
   if (inner) {
     const key = `${x.key}/${first.id}/in`;
-    const calls = inner.flatMap(g => g.steps).filter(isCall).length;
-    const words = `<b>${esc(String(first.name ?? '').trim() || 'A helper')}</b>${first.state === 'running' ? ' is working…' : calls ? ` made ${count(calls, 'call')}` : ' answered'}${endings([first])}`;
+    const calls = inner.flatMap(g => g.steps).filter(s => isCall(s) && ran(s)).length;
+    const name = `<b>${esc(String(first.name ?? '').trim() || 'A helper')}</b>`;
+    const did = first.state === 'running' ? ' is working…' : calls ? ` made ${count(calls, 'call')}` : first.state === 'done' ? ' answered' : '';
+    const words = ran(first) ? `${name}${did}${endings([first])}` : `${NOT_RUN[first.state]}: ${name}`;
     return `<div>${row(x, key, MARK[first.state] ?? icon('chat'), words)}${x.isOpen(key) ? `<div class="step-in">${call(x, first)}${inner.map(g => group(x, g)).join('')}</div>` : ''}</div>`;
   }
   if (steps.length === 1) return call(x, first);
@@ -214,20 +217,27 @@ const now = words => `<p class="step-now">${esc(words)}</p>`;
  * The calls that wait for the user are askHtml's.
  */
 export function stepsHtml(answer, { key, level, hidden = false, open, whole, loading = null, stored = false }) {
-  const { steps, state, seconds } = answer;
+  const { state, seconds } = answer;
+  // Nothing runs any more in an answer that has ended.
+  const steps = ['running', 'waiting'].includes(state) ? answer.steps : answer.steps.map(s => (s.state === 'running' ? { ...s, state: 'stopped' } : s));
   const x = { key, open, whole, loading, stored, isOpen: k => (level === 'full') !== open.has(k) };
   const shown = level === 'hidden' || hidden ? [] : steps;
   if (state === 'waiting') return listed(x, shown.filter(s => s.state !== 'waiting'));
   if (state === 'running') {
-    const idle = !answer.text && !shown.some(s => s.state === 'running');
+    const runs = steps.filter(s => isCall(s) && s.state === 'running');
+    // Without its steps, one line says what it does now; an author who hides them hides that too.
+    if (level === 'hidden' && !hidden && runs.length) return now(`${sentence(runs, { now: true, most: 1 })}…`);
+    const idle = !answer.text && !(shown.length && runs.length);
     return listed(x, shown) + (idle ? now(level === 'hidden' || hidden ? 'Working…' : 'Thinking…') : '');
   }
   if (!shown.length) return '';
   const calls = shown.filter(isCall);
   const did = calls.filter(ran);
   const others = (state, words) => { const n = calls.filter(s => s.state === state).length; return n ? `${n === 1 ? 'one call' : `${n} calls`} ${words}` : ''; };
-  const words = [did.length ? esc(sentence(did.filter(s => !s.parent || !shown.some(p => p.id === s.parent)), { most: 3 })) + endings(did) : calls.length ? '' : 'Worked on it',
-    others('denied', 'not allowed'), others('waiting', 'waited for your OK'), seconds ? took(seconds) : ''].filter(Boolean).join(' · ');
+  // Calls that name each other as parents have none that stands above the others.
+  const own = did.filter(s => !s.parent || !shown.some(p => p.id === s.parent));
+  const words = [did.length ? (esc(sentence(own, { most: 3 })) || 'Worked on it') + endings(did) : calls.length ? '' : 'Worked on it',
+    others('denied', 'not allowed'), others('waiting', 'waited for your OK'), others('stopped', 'stopped'), seconds ? took(seconds) : ''].filter(Boolean).join(' · ');
   return `<div class="steps">${row(x, key, icon('tools'), words[0].toUpperCase() + words.slice(1), ' fold')}${x.isOpen(key) ? listed(x, shown, true) : ''}</div>`;
 }
 

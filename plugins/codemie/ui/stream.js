@@ -1,7 +1,7 @@
 // An answer on its way. Connect reads it from CodeMie and keeps its state; here it is asked for what
 // is new (`chat.next`, which waits up to 25 s for that) and put into the page's own copy. There is
 // one loop for a stream, whoever asks for it, and it ends with the answer or when nobody looks.
-import { call } from './kit.js';
+import { call, Fault } from './kit.js';
 
 export const isEnded = state => ['done', 'stopped', 'error'].includes(state);
 /** What is known of an answer before its first word. */
@@ -63,6 +63,8 @@ export function unfollow(stream) {
   loop.wake?.();
 }
 
+/** The window is seen again: what waits goes on at once. */
+export function wakeAll() { if (!isHidden()) for (const loop of loops.values()) loop.wake?.(); }
 /** Ends every loop: the plugin stops, or begins anew. */
 export function unfollowAll() {
   for (const stream of loops.keys()) unfollow(stream);
@@ -73,6 +75,11 @@ async function run(stream, loop) {
   const { live } = loop;
   let failures = 0;
   let whole = true;
+  const failed = async fault => {
+    failures += 1;
+    loop.to.trouble(fault, false);
+    await nap(loop, RETRY[Math.min(failures, RETRY.length) - 1]);
+  };
   while (loop.to) {
     const ask = whole ? { after: 0, epoch: 0, length: 0 } : { after: live.version, epoch: live.epoch, length: live.text.length };
     let news = null;
@@ -82,29 +89,38 @@ async function run(stream, loop) {
     if (fault) {
       const final = FINAL.has(fault.code);
       if (fault.code === 'not_found' || final) { loops.delete(stream); if (final) loop.to.trouble(fault, true); else loop.to.lost(); return; }
-      failures += 1;
-      loop.to.trouble(fault, false);
-      await nap(loop, RETRY[Math.min(failures, RETRY.length) - 1]);
+      await failed(fault);
+      continue;
+    }
+    const wasWhole = whole;
+    let isNew = false;
+    let fits = false;
+    try {
+      isNew = whole || news.version !== live.version || news.epoch !== live.epoch;
+      fits = take(live, news, whole);
+    } catch {
+      // News that can't be read is no reason to stop listening: the whole answer is asked for.
+      whole = true;
+      await failed(new Fault('server'));
       continue;
     }
     if (failures) { failures = 0; loop.to.trouble(null, false); }
-    const isNew = whole || news.version !== live.version || news.epoch !== live.epoch;
-    const fits = take(live, news, whole);
+    whole = !fits;
     if (!fits) {
       // The whole of it always fits; should it not, the next try waits.
-      if (whole) await nap(loop, QUIET);
-      whole = true;
+      if (wasWhole) await nap(loop, QUIET);
       continue;
     }
-    whole = false;
     if (isEnded(live.state)) { loops.delete(stream); loop.to.ended(live); return; }
     if (isNew) loop.to.changed(live); else await nap(loop, QUIET);
   }
   if (loops.get(stream) === loop) loops.delete(stream);
 }
-/** Waits, or until somebody wakes it. */
+const isHidden = () => document.hidden;
+/** Waits, or until somebody wakes it. While the window is hidden no time runs: `wakeAll` ends it. */
 const nap = (loop, ms) => new Promise(done => {
+  let timer = null;
   const end = () => { clearTimeout(timer); loop.wake = null; done(); };
-  const timer = setTimeout(end, ms);
+  if (!isHidden()) timer = setTimeout(() => { if (!isHidden()) end(); }, ms);
   loop.wake = end;
 });

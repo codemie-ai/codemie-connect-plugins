@@ -161,7 +161,8 @@ export const chatCss = `
 .cmx .opt+.opt{margin-top:10px}
 .cmx .opt b{font-size:12.5px;font-weight:500}
 .cmx .opt p{margin-top:0}
-.cmx .opt .sw{margin-top:3px}
+.cmx .opt .pick{flex:none}
+.cmx .slot{display:contents}
 
 /* ---------------------------------------------------------------- narrow windows */
 @media (max-width:1180px){

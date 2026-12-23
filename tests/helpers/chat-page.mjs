@@ -1,6 +1,6 @@
 // The CodeMie plugin's chat page in the fake frame, opened at a chat, and what its tests share.
 import { fakeCodemie } from './fake-codemie.mjs';
-import { openFrame } from './fake-frame.mjs';
+import { openFrame, settle } from './fake-frame.mjs';
 
 export const HOSTILE = '<img src=x onerror="alert(1)">';
 export const words = html => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, '’').replace(/\s+/g, ' ');
@@ -25,3 +25,18 @@ export const thread = frame => frame.main.querySelector('.msgs').innerHTML;
 /** The list of chats as it is on screen: it is drawn alone at times, so not always in `frame.html()`. */
 export const listed = frame => frame.main.querySelector('.rail').innerHTML;
 export const boxOf = frame => frame.doc.querySelector('.composer textarea');
+/** The files in the message box, as `[state, words]`; the line under it; and what was sent. */
+export const chips = frame => frame.doc.querySelectorAll('.composer .files .file').map(f => [f.className.split(' ').at(-1), f.textContent]);
+export const hint = frame => frame.doc.querySelector('.hint').textContent;
+export const sent = fake => fake.asked('chat.send');
+/** The stream of the newest answer. */
+export const last = async fake => (await fake.call('chat.running')).at(-1).stream;
+/** Sends the first message of a new chat; CodeMie's answer to that waits for `release()`. */
+export async function begin(fake, frame, text) {
+  await frame.write(text);
+  const held = fake.hold('chat.send');
+  await frame.key('Enter');
+  return held;
+}
+/** Ends every answer that runs. */
+export const endAll = async fake => { for (const r of await fake.call('chat.running')) if (r.state === 'running') fake.end(r.stream); await settle(); };

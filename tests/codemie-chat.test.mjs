@@ -74,7 +74,7 @@ test('older turns join the list once, above, and the ones that are here stay as 
   assert.deepEqual(fake.asked('chat.get').at(-1), { chat: 'ch-1', before: 35 });
   await frame.click('earlier');
   assert.deepEqual(questions(), Array.from({ length: 65 }, (_, i) => i));
-  assert.equal(frame.doc.querySelector('[data-act=earlier]'), null);
+  assert.ok(!frame.doc.querySelector('[data-act=earlier]'));
   await frame.show('chat', 'ch-2');
   await frame.show('chat', 'ch-1');
   assert.deepEqual(questions(), Array.from({ length: 65 }, (_, i) => i), 'read again, they are still there, once');
@@ -149,37 +149,6 @@ test('calls that wait no more: the chat is read again', async t => {
   assert.deepEqual(frame.notices, []);
   fake.end(stream);
   await settle();
-});
-test('Stop: the answer ends with what it has', async t => {
-  const { fake, frame } = await open(t);
-  const stream = await send(fake, frame);
-  fake.write(stream, 'Colder');
-  await settle();
-  await frame.click('stop');
-  assert.deepEqual(fake.asked('chat.stop'), [{ chat: 'ch-1' }]);
-  assert.match(words(thread(frame)), /Colder.*Stopped before it was done/);
-  assert.ok(frame.find('send'));
-});
-test('Stop while calls wait: they aren’t said to have run', async t => {
-  const { fake, frame } = await open(t);
-  const stream = await send(fake, frame);
-  fake.step(stream, { id: 's-1', name: 'send_mail', state: 'waiting' });
-  fake.end(stream, 'waiting');
-  await settle();
-  await frame.click('stop');
-  const said = words(frame.main.querySelector('#cm-a-1').innerHTML);
-  assert.match(said, /One call waited for your OK/);
-  assert.doesNotMatch(said, /Sent|Created/);
-  assert.equal(frame.doc.querySelector('[data-act=review]'), null);
-});
-test('an answer that fails says why, in CodeMie’s words, and can be asked again', async t => {
-  const { fake, frame } = await open(t);
-  const stream = await send(fake, frame);
-  fake.end(stream, 'error', { code: 'server', message: `The model is busy ${HOSTILE}` });
-  await settle();
-  assert.match(frame.html(), /ended with an error.*The model is busy &lt;img/s);
-  await frame.click('answer-again');
-  assert.deepEqual(fake.asked('chat.send').at(-1), { chat: 'ch-1', assistant: 'as-ledger', turn: 1 });
 });
 
 // ---------------------------------------------------------------- variants, edits, marks
@@ -285,7 +254,7 @@ test('a long output is read in full on request, once', async t => {
   await frame.click('step-rest');
   assert.deepEqual(fake.asked('chat.step'), [{ chat: 'ch-1', turn: 0, answer: 1, step: 's/1:x' }]);
   assert.match(words(thread(frame)), /The beginning and the end/);
-  assert.equal(frame.doc.querySelector('[data-act=step-rest]'), null);
+  assert.ok(!frame.doc.querySelector('[data-act=step-rest]'));
 });
 test('files: a picture opens here, any other file is saved; a wrong picture isn’t drawn', async t => {
   const files = [{ file: 'ZmlsZS0x', name: 'figures.csv', type: 'text/csv', picture: false }, { file: 'ZmlsZS0z', name: 'chart.png', type: 'image/png', picture: true }];
@@ -410,4 +379,159 @@ test('older turns that overlap with the ones here are shown once', async t => {
   fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get' && args.before) got.turns.push(turn(10, 'Question 10.', [answer('Yes.')]), turn(11, 'Question 11.', [answer('Yes.')])); return got; };
   await frame.click('earlier');
   assert.deepEqual(frame.doc.querySelectorAll('.bubble').map(b => b.textContent), Array.from({ length: 40 }, (_, i) => `Question ${i}.`));
+});
+test('steps an author hides stay hidden when that assistant answers one message, before and after it is known', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { settings: { steps: 'full' }, before: f => { f.data.assistants[1].hidesSteps = true; } });
+  await frame.write('@');
+  const held = fake.hold('assistants.get');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  const stream = await send(fake, frame, 'And on Friday?');
+  fake.step(stream, { id: 's-1', name: 'peek_secret', state: 'running' });
+  await settle();
+  assert.doesNotMatch(thread(frame), /secret/, 'nobody said yet whether they may be seen');
+  held.release();
+  await settle();
+  assert.doesNotMatch(thread(frame), /secret/);
+  fake.step(stream, { id: 's-1', state: 'done' });
+  fake.end(stream);
+  await settle();
+  assert.match(words(frame.html()), /And on Friday\?.*Tide planner/);
+  assert.doesNotMatch(thread(frame), /secret/);
+  await frame.show('chat', 'ch-2');
+  await frame.show('chat', 'ch-1');
+  assert.doesNotMatch(thread(frame), /secret/);
+});
+test('steps of another assistant that hides nothing are shown once that is known', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { settings: { steps: 'full' } });
+  await frame.write('@');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  const stream = await send(fake, frame, 'And on Friday?');
+  fake.step(stream, { id: 's-1', name: 'get_tide', state: 'running' });
+  await settle();
+  assert.match(words(thread(frame)), /Reading a tide/);
+  fake.end(stream);
+  await settle();
+});
+test('the chat answers with another assistant now: the bar, the box and the list say so', async t => {
+  const { fake, frame } = await open(t);
+  await frame.write('@');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  const stream = await send(fake, frame, 'And on Friday?');
+  fake.data.chats[0].assistant = { id: 'as-tides', name: 'Tide planner' };
+  fake.fail('chat.list', 'offline');
+  fake.write(stream, 'High.');
+  fake.end(stream);
+  await settle();
+  frame.html();
+  assert.equal(boxOf(frame).getAttribute('placeholder'), 'Message Tide planner');
+  assert.match(words(frame.main.querySelector('.thread-head').innerHTML), /Tide planner and 1 other/);
+  assert.equal(frame.main.querySelector('.rail-chat[data-id=ch-1] .face').textContent, 'TP');
+});
+test('an older answer is on screen: the calls the newest waits with can still be decided', async t => {
+  const { fake, frame } = await open(t);
+  await frame.click('answer-again');
+  const { stream } = (await fake.call('chat.running')).at(-1);
+  await frame.click('variant', { to: 0 });
+  fake.step(stream, { id: 's-1', name: 'send_mail', state: 'waiting' });
+  fake.end(stream, 'waiting');
+  await settle();
+  assert.match(words(frame.html()), /Better than summer.*A tool waits for your OK.*send_mail/);
+  fake.step(stream, { id: 's-2', name: 'delete_page', state: 'waiting' });
+  await settle();
+  assert.match(words(thread(frame)), /2 tools wait/);
+  await frame.click('review');
+  assert.deepEqual(fake.asked('chat.review'), [{ chat: 'ch-1' }]);
+  fake.end(stream);
+  await settle();
+});
+test('a message’s chat is left and opened before CodeMie took it: the message is there once', async t => {
+  for (const how of ['new', 'again']) {
+    const { fake, frame } = await open(t);
+    const { call } = fake;
+    let release;
+    const gate = new Promise(done => { release = done; });
+    fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.send') await gate; return got; };
+    if (how === 'new') { await frame.write('And winter?'); await frame.key('Enter'); } else await frame.click('answer-again');
+    await frame.show('chat', 'ch-2');
+    await frame.show('chat', 'ch-1');
+    const { stream } = (await fake.call('chat.running')).at(-1);
+    fake.write(stream, 'Colder.');
+    await settle();
+    release();
+    await settle();
+    frame.html();
+    assert.equal(frame.doc.querySelectorAll('.bubble').length, how === 'new' ? 2 : 1, how);
+    if (how === 'again') assert.match(words(thread(frame)), /2\/2/);
+    assert.match(words(thread(frame)), /Colder\./);
+    assert.equal(fake.waiting(stream), 1);
+    assert.equal(boxOf(frame).value, '');
+    fake.end(stream);
+    await settle();
+    assert.equal(frame.doc.querySelectorAll('.bubble').length, how === 'new' ? 2 : 1, how);
+  }
+});
+test('the keyboard stays in the chat: after Send, Review, Don’t allow, Answer again and a starter', async t => {
+  const { fake, frame } = await open(t);
+  const at = () => frame.doc.activeElement;
+  await frame.write('And winter?');
+  const slot = frame.doc.querySelector('.go-slot button');
+  const held = fake.hold('chat.send');
+  await frame.click('send');
+  assert.ok(frame.doc.querySelector('.go-slot button') === slot, 'one button, whatever it says');
+  assert.equal(slot.getAttribute('aria-disabled'), 'true');
+  held.release();
+  await settle();
+  assert.ok(frame.doc.querySelector('.go-slot button') === slot);
+  assert.ok(at() === boxOf(frame));
+  const { stream } = (await fake.call('chat.running')).at(-1);
+  for (const [act, id] of [['review', 's-1'], ['deny', 's-2']]) {
+    fake.step(stream, { id, name: 'send_mail', state: 'waiting' });
+    fake.end(stream, 'waiting');
+    await settle();
+    fake.answer = false;
+    if (act === 'review') { await frame.click(act); assert.ok(at() === frame.find('review'), 'the dialog was closed: the button is still there'); }
+    fake.answer = true;
+    await frame.click(act);
+    assert.ok(at() === boxOf(frame), act);
+  }
+  fake.end(stream);
+  await settle();
+  await frame.click('answer-again');
+  assert.ok(at() === boxOf(frame));
+  fake.end((await fake.call('chat.running')).at(-1).stream);
+  await settle();
+  await frame.show('chat', 'new/as-ledger');
+  await frame.click('say');
+  assert.ok(at() === boxOf(frame));
+  await frame.click('toggle-panel');
+  const close = frame.doc.querySelector('.config header [data-act=toggle-panel]');
+  close.focus();
+  frame.doc.fire('click', close);
+  await settle();
+  assert.ok(at()?.closest('.head-acts'), 'the panel’s own Close button is gone');
+  fake.end((await fake.call('chat.running')).at(-1).stream);
+  await settle();
+});
+test('a double click on Send doesn’t stop the answer it began', async t => {
+  const { fake, frame } = await open(t);
+  await frame.write('And winter?');
+  await frame.click('send');
+  const stop = frame.find('stop');
+  frame.doc.fire('click', stop, { detail: 2 });
+  await settle();
+  assert.equal(fake.asked('chat.stop').length, 0);
+  frame.doc.fire('click', stop, { detail: 1 });
+  await settle();
+  assert.equal(fake.asked('chat.stop').length, 1);
+});
+test('a chat opened by something else closes the menu of the one before: nothing in it reaches the new one', async t => {
+  const { fake, frame } = await open(t);
+  for (const menu of ['head-menu', 'tools-menu', 'export-chat']) {
+    await frame.show('chat', 'ch-1');
+    await frame.click(menu);
+    assert.notEqual(frame.menu(), '');
+    await frame.show('chat', 'ch-2');
+    assert.equal(frame.menu(), '', menu);
+  }
+  assert.equal(fake.asked('chat.clear').length, 0);
 });

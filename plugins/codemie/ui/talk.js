@@ -1,85 +1,18 @@
 // The chats behind the chat page: what is read of one, and the answer that arrives in it. What is
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
-import { call, Fault, guard, once, redraw, S, showing } from './kit.js';
+import { call, Fault, go, guard, once, redraw, S, showing } from './kit.js';
 import { ready } from './account.js';
+import { asFault, blankAnswer, blankOne, dropEdit, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, letNewGo, main, nameOf, NEW } from './chat-state.js';
+import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
-import { freshen, itemOf, noteChat, refreshChats } from './rail.js';
+import { freshen, noteChat, refreshChats } from './rail.js';
 
-export const NEW = 'new';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** So many chats stay in memory: going back to one shows it at once, while it is read again. */
 const KEPT = 8;
 /** A stream that Connect said it doesn't keep, though the chat still names it: so often it is tried. */
 const LOSSES = 3;
-
-/** The chat page's state, `S.chat`. */
-export const fresh = () => ({
-  /** Where the user is: `{key, id, assistant}`; `key` is a chat's id or `new`. */
-  at: { key: NEW, id: null, assistant: null },
-  /** The chat on screen, and the ones opened before, by id. */
-  one: null, kept: new Map(),
-  /** By key: what is in the message box, and what a message goes with. */
-  drafts: new Map(), picks: new Map(),
-  /** Assistants as read in full, by id: `{item, fault}`. */
-  who: new Map(),
-  /** Rows of steps that were opened (or, at the level Full, closed), and outputs read in full. */
-  folds: new Set(), whole: new Map(), loading: null,
-  /** Which variant of a turn is looked at, by `chat:turn`; without one the newest. */
-  variants: new Map(),
-  /** Models and data sources by project, skills and assistants to pick from. */
-  lists: new Map(),
-  panel: false, narrow: false, said: '',
-  rail: { items: [], folders: [], page: 0, more: false, state: 'idle', fault: null, at: 0, q: '', hits: null, looking: false, failed: null, open: new Set() },
-  /** Answers under way in any chat, by chat: `{stream, state}`; and the chats with one not seen yet. */
-  running: new Map(), unread: new Set(),
-});
-
-/** What is in a message box: `to` is another assistant for this one message, `edit` the turn that is
- *  asked anew, with the draft it stands in front of. */
-export function draftOf(key = S.chat.at.key) {
-  const { drafts } = S.chat;
-  if (!drafts.has(key)) drafts.set(key, { text: '', files: [], to: null, edit: null, trouble: null, held: false });
-  return drafts.get(key);
-}
-/** What each message of a chat goes with; null means that the user chose nothing. */
-export function picksOf(key = S.chat.at.key) {
-  const { picks } = S.chat;
-  if (!picks.has(key)) picks.set(key, { model: null, skills: [], sources: [], web: null, code: null, images: null, ask: false, level: null });
-  return picks.get(key);
-}
-
-// ---------------------------------------------------------------- who answers
-/** The assistant of the chat on screen, `{id, name}`; null when none is chosen, undefined while
- *  that isn't known yet. */
-export function main() {
-  const { at, one, rail } = S.chat;
-  if (at.id) return one?.assistants[0] ?? itemOf(at.id)?.assistant ?? (one?.state === 'ready' ? null : undefined);
-  const gone = id => S.chat.who.get(id)?.fault?.code === 'not_found';
-  if (at.assistant) return { id: at.assistant, name: nameOf(at.assistant) };
-  const chosen = S.settings.assistant;
-  if (chosen && !gone(chosen)) return { id: chosen, name: nameOf(chosen) };
-  const last = rail.items.find(c => c.assistant?.id && !gone(c.assistant.id))?.assistant;
-  if (last) return { id: last.id, name: nameOf(last.id) };
-  return ['idle', 'loading'].includes(rail.state) ? undefined : null;
-}
-/** An assistant's name as far as anybody here heard it; '' when nobody did. */
-export function nameOf(id) {
-  const { who, one, rail } = S.chat;
-  return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id)?.assistant.name
-    ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';
-}
-/** Reads an assistant once, for its starters, its model and what it takes. */
-export async function learn(id) {
-  const s = S.chat;
-  if (!id || s.who.has(id)) return;
-  s.who.set(id, {});
-  const got = await call('assistants.get', { id }).then(item => ({ item }), fault => ({ fault }));
-  if (S.chat !== s) return;
-  // A failure that may pass is asked again the next time.
-  if (got.fault && got.fault.code !== 'not_found') s.who.delete(id); else s.who.set(id, got);
-  redraw();
-}
 
 // ---------------------------------------------------------------- opening and leaving
 let isOpen = false;
@@ -88,44 +21,51 @@ export const pageOpen = () => isOpen;
 const turn = guard();
 export const isShown = one => isOpen && S.chat.one === one;
 
-/** The place a route names; none names the chat that was open last. */
-function placeOf(route) {
+/** The place a route names; none names the one where the user was last. `isBack`: the page wasn't on
+ *  screen. */
+function placeOf(route, isBack) {
+  const s = S.chat;
   const [first, second] = route.split('/');
-  if (!first) return S.chat.at;
-  if (first === NEW) return { key: NEW, id: null, assistant: second && ID.test(second) ? second : null };
-  return { key: first, id: first, assistant: null };
+  if (!first) return s.at;
+  if (first !== NEW) return { key: first, id: first, assistant: null };
+  const at = { key: NEW, id: null, assistant: second && ID.test(second) ? second : null };
+  // Something else starts a new chat (draft.js). Otherwise who comes back to a new chat finds the
+  // message they sent there: still on its way, or in the chat it became.
+  if (!S.draft && s.at.key === NEW && s.at.assistant === at.assistant && (s.drafts.get(NEW)?.sending ?? null) !== null) return s.at;
+  if (!S.draft && isBack && s.born?.assistant === at.assistant) return { key: s.born.id, id: s.born.id, assistant: null };
+  letNewGo();
+  return at;
 }
-export const blankOne = (id, more = {}) => ({
-  id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, assistants: [], turns: [], earlier: null,
-  totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, isNew: false, reads: guard(), ...more,
-});
 export function keep(one) {
-  const { kept } = S.chat;
+  const { kept, running } = S.chat;
   kept.delete(one.id);
   kept.set(one.id, one);
   // One with an answer under way stays: nothing of it is lost when the user comes back.
-  for (const [id, old] of kept) if (kept.size > KEPT && !old.stream && old !== S.chat.one) kept.delete(id);
+  for (const [id, old] of kept) if (kept.size > KEPT && !running.has(id) && old !== S.chat.one) kept.delete(id);
 }
 
 /** The page shows `route`: reads what isn't here and follows an answer that is under way. */
 export async function openChat(route) {
   const s = S.chat;
   const mine = turn.take();
+  const at = placeOf(route, !isOpen);
   isOpen = true;
-  const at = placeOf(route);
+  s.born = null;
   if (s.one && s.one.id !== at.id) leaveOne(s.one);
   s.at = at;
   s.one = at.id ? s.kept.get(at.id) ?? (ID.test(at.id) ? blankOne(at.id) : blankOne(at.id, { state: 'error', fault: new Fault('not_found') })) : null;
   if (s.one) keep(s.one);
   toEnd();
   showing(at.id);
+  if (at.id && route.split('/')[0] === NEW) go(`chat/${at.id}`, { replace: true });
   if (!(await ready()) || !mine() || S.chat !== s) return;
-  const listed = freshen();
-  if (s.one) { s.unread.delete(s.one.id); await openOne(s.one); return; }
-  learn(main()?.id);
-  // Without a choice it is the assistant used last, and only the list says which that is.
-  await listed;
-  if (mine() && S.chat === s) learn(main()?.id);
+  if (s.one) { freshen(); s.unread.delete(s.one.id); await openOne(s.one); return; }
+  // A new chat stays with the assistant it began with, whatever is used elsewhere meanwhile. Without
+  // a choice that is the one used last, and only the list says which.
+  const begin = () => { const who = main(); if (who && !at.assistant) at.usual = who.id; learn(who?.id); };
+  begin();
+  await freshen();
+  if (mine() && S.chat === s) begin();
 }
 async function openOne(one) {
   if (!ID.test(one.id)) return;
@@ -158,39 +98,51 @@ export async function readOne(one) {
     const got = await call('chat.get', { chat: one.id });
     if (!mine() || S.chat !== s) return;
     merge(one, got);
-  } catch (fault) {
+  } catch (e) {
     if (!mine() || S.chat !== s) return;
+    const fault = asFault(e);
     if (one.state === 'ready' && fault.code !== 'not_found') one.trouble = { fault, final: true }; else Object.assign(one, { state: 'error', fault });
   }
   attach(one);
   redraw();
 }
+/** A turn whose answers can be counted, whatever came. */
+const tidy = t => ({ ...t, answers: Array.isArray(t.answers) ? t.answers : [] });
 function merge(one, got) {
-  const { turns, earlier, running, ...rest } = got;
+  const { earlier, running, ...rest } = got;
+  const turns = got.turns.map(tidy);
   if (one.stream && one.stream !== running) { unfollow(one.stream); one.live = null; }
   // Older turns that were loaded stay in front, if nothing is missing between them.
-  const older = turns.length ? one.turns.filter(t => t.index < turns[0].index) : [];
-  const joined = older.length && older.at(-1).index === turns[0].index - 1;
-  Object.assign(one, rest, { state: 'ready', fault: null, trouble: null, stream: running, turns: joined ? [...older, ...turns] : turns, earlier: joined ? one.earlier : earlier });
+  const older = turns.length ? one.turns.filter(t => t.was === undefined && t.index < turns[0].index) : [];
+  const joins = older.length && older.at(-1).index === turns[0].index - 1;
+  Object.assign(one, rest, { assistants: rest.assistants ?? [], state: 'ready', fault: null, trouble: null, stream: running, turns: joins ? [...older, ...turns] : turns, earlier: joins ? one.earlier : earlier });
+  if (!isGoing(one)) one.losses = 0;
+  mend(one);
+  dropEdit(one);
+  noteRunning(one);
   noteChat(one);
+  learnAll(one);
 }
 
 // ---------------------------------------------------------------- the answer under way
-export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null });
-/** The answer a stream writes: the last one of the last turn. */
-export const lastAnswer = one => one?.turns.at(-1)?.answers.at(-1) ?? null;
-/** An answer of this chat runs or waits for the user. */
-export const isGoing = one => !!one && (!!one.stream || one.busy);
-
+/** Tells the list whether this chat has an answer under way. */
+export function noteRunning(one) {
+  const { running } = S.chat;
+  if (one.stream) running.set(one.id, { stream: one.stream, state: lastAnswer(one)?.state === 'waiting' ? 'waiting' : 'running' }); else if (!one.busy) running.delete(one.id);
+}
 /** Follows the chat's answer, if there is one and the chat is on screen. */
 export function attach(one) {
   if (!isShown(one)) return;
-  if (one.stream) {
-    const last = one.turns.at(-1);
-    if (last && !['running', 'waiting'].includes(last.answers.at(-1)?.state)) last.answers.push(blankAnswer(one.assistants[0]?.id ?? null));
-    one.live = follow(one.stream, listener(one));
-    put(one);
-  } else if (one.busy) join(one);
+  if (!one.stream) { if (one.busy) join(one); return; }
+  const last = one.turns.at(-1);
+  if (last && !isUnderWay(last.answers.at(-1))) last.answers.push(blankAnswer(one.assistants[0]?.id ?? null));
+  one.live = follow(one.stream, listener(one));
+  put(one);
+  learnAll(one);
+}
+/** Steps are shown once it is known that their assistant's author doesn't hide them. */
+function learnAll(one) {
+  for (const id of new Set(one.turns.flatMap(t => t.answers.map(a => a.assistant)))) if (id && hidesSteps(one, id) === null) learn(id);
 }
 /** CodeMie is answering and Connect has no stream of it: it asks for one. */
 async function join(one) {
@@ -199,9 +151,13 @@ async function join(one) {
     const { stream } = await call('chat.join', { chat: one.id });
     if (!mine()) return;
     Object.assign(one, { stream, busy: false });
+    noteRunning(one);
     attach(one);
   } catch (fault) {
-    if (mine()) one.trouble = { fault, final: true };
+    if (!mine()) return;
+    // The answer has just ended: the chat has it.
+    if (fault.code === 'not_found' && (one.losses += 1) <= LOSSES) { await readOne(one); return; }
+    one.trouble = { fault, final: true, isCut: true };
   }
   redraw();
 }
@@ -210,45 +166,58 @@ function put(one) {
   const { version, text, steps, state } = one.live;
   if (version) Object.assign(lastAnswer(one) ?? {}, { text, steps, state });
 }
+/** Says that calls wait, once for the same ones. */
+function tellWaiting(one, { state, steps }) {
+  const calls = steps.filter(x => x.state === 'waiting').map(x => x.id).join(' ');
+  if (state !== 'waiting') { one.told = ''; return; }
+  if (!calls || calls === one.told) return;
+  one.told = calls;
+  announce(`${nameOf(lastAnswer(one)?.assistant) || 'The assistant'} waits for your OK.`);
+}
+/** `trouble` is `{fault, final, isCut}`: `final`, nothing tries again by itself; `isCut`, the answer
+ *  goes on and isn't followed any more. */
 const listener = one => ({
   changed(live) {
     const was = lastAnswer(one)?.state;
-    one.losses = 0;
+    const hadTrouble = !!one.trouble;
+    Object.assign(one, { losses: 0, trouble: null });
     put(one);
-    if (was === live.state) { paintAnswer(one); return; }
-    S.chat.running.set(one.id, { stream: one.stream, state: live.state });
-    if (live.state === 'waiting') announce(`${nameOf(lastAnswer(one)?.assistant) || 'The assistant'} waits for your OK.`);
+    tellWaiting(one, live);
+    if (was === live.state && !hadTrouble) { paintAnswer(); return; }
+    noteRunning(one);
     redraw();
   },
   ended(live) {
     put(one);
-    const { turn: stored, state, error } = live;
-    const answer = lastAnswer(one);
+    const { state, error } = live;
+    const stored = live.turn && tidy(live.turn);
     one.reads.drop();
-    Object.assign(one, { stream: null, live: null, busy: false, trouble: null });
-    S.chat.running.delete(one.id);
+    S.chat.over.add(one.stream);
+    Object.assign(one, { stream: null, live: null, busy: false, trouble: null, losses: 0, told: '' });
+    noteRunning(one);
     // It takes the place of the turn it was written in; with another index than ours, a turn came
     // in before it that isn't here.
-    const known = !!stored && one.turns.at(-1)?.index === stored.index;
+    const isKnown = !!stored && one.turns.at(-1)?.index === stored.index;
     if (stored) one.turns[Math.max(0, one.turns.length - 1)] = stored;
-    const last = stored?.answers.at(-1) ?? answer;
-    if (error && last) last.error = error;
+    mend(one);
+    const last = lastAnswer(one);
+    if (last && state !== 'done') { last.error = error; keepEnd(one, error); }
     const who = nameOf(last?.assistant) || 'The assistant';
     announce({ done: `${who} answered.`, stopped: 'The answer was stopped.', error: 'The answer ended with an error.' }[state]);
     redraw();
     refreshChats();
-    // Then the chat itself says how it is now.
-    if (!known) readOne(one); else if (S.chat.panel) readTotals(one).then(redraw, () => {});
+    // Then the chat itself says how it is now; after somebody else's answer, also who goes on.
+    if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(redraw, () => {});
   },
   async lost() {
     one.losses += 1;
     one.live = null;
-    if (one.losses > LOSSES) { one.trouble = { fault: new Fault('not_found'), final: true }; redraw(); return; }
+    if (one.losses > LOSSES) { one.trouble = { fault: new Fault('not_found'), final: true, isCut: true }; redraw(); return; }
     one.stream = null;
     await readOne(one);
   },
   trouble(fault, final) {
-    one.trouble = fault && { fault, final };
+    one.trouble = fault && { fault, final, isCut: final };
     redraw();
   },
 });
@@ -276,21 +245,32 @@ export const answerCalls = (one, op) => once(`calls:${one.id}`, async () => {
 export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () => {
   if (one.earlier === null) return;
   const got = await call('chat.get', { chat: one.id, before: one.earlier });
-  const first = one.turns[0]?.index ?? Infinity;
-  const older = got.turns.filter(t => t.index < first);
+  const first = one.turns[0];
+  const older = got.turns.map(tidy).filter(t => t.index < (first?.index ?? Infinity));
   one.turns = [...older, ...one.turns];
   one.earlier = got.earlier;
-  if (isShown(one)) joined(older);
+  mend(one);
+  if (isShown(one)) joined(one.turns.slice(0, first ? one.turns.indexOf(first) : undefined));
 });
 /** The totals as they are after the last answer. */
 export async function readTotals(one) {
   const { totals, name } = await call('chat.get', { chat: one.id });
   Object.assign(one, { totals, name: name ?? one.name });
 }
+/** What one of the chat's assistants asks from now on; `p` are the chat's choices. Asking less than now
+ *  opens Connect's dialog: what it gives back is what applies. */
+export async function setPolicy(one, p, assistant, policy) {
+  const got = await call('chat.policy', { chat: one.id, assistant, policy });
+  p.ask = false;
+  const a = one.assistants.find(x => x.id === assistant);
+  if (a) a.policy = got.policy;
+  redraw();
+}
 /** Reads what the service cut from a step. */
-export async function loadRest(one, { turn: index, answer, step, key }) {
+export async function loadRest(one, { turn: index, answer: n, step, key }) {
   const s = S.chat;
-  if (s.loading) return;
+  const answer = numberOf(one.turns.find(t => t.index === index), n);
+  if (s.loading || answer === null) return;
   s.loading = key;
   redraw();
   try {
@@ -302,14 +282,16 @@ export async function loadRest(one, { turn: index, answer, step, key }) {
   }
 }
 /** Good, bad or neither; it shows at once, and goes back when CodeMie refuses. */
-export async function rate(one, index, n, mark, comment) {
-  const answer = one.turns.find(t => t.index === index)?.answers[n];
-  if (!answer) return;
+export async function rate(one, index, n, mark) {
+  const at = one.turns.find(t => t.index === index);
+  const number = numberOf(at, n);
+  if (number === null) return;
+  const answer = at.answers[n];
   const was = answer.mark;
   answer.mark = mark;
   redraw();
   try {
-    await call('chat.rate', { chat: one.id, turn: index, answer: n, mark, ...(comment ? { comment } : {}) });
+    await call('chat.rate', { chat: one.id, turn: index, answer: number, mark });
   } catch (fault) {
     answer.mark = was;
     redraw();
@@ -318,7 +300,12 @@ export async function rate(one, index, n, mark, comment) {
 }
 /** Its messages are gone in CodeMie. */
 export function emptied(one) {
-  if (one.stream) unfollow(one.stream);
+  const { over, ends, variants } = S.chat;
+  if (one.stream) { unfollow(one.stream); over.add(one.stream); }
   one.reads.drop();
-  Object.assign(one, { turns: [], earlier: null, stream: null, live: null, busy: false, totals: null, trouble: null });
+  Object.assign(one, { turns: [], earlier: null, stream: null, live: null, busy: false, totals: null, trouble: null, losses: 0, told: '' });
+  ends.delete(one.id);
+  for (const key of variants.keys()) if (key.startsWith(`${one.id}:`)) variants.delete(key);
+  noteRunning(one);
+  dropEdit(one);
 }

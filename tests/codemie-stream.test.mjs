@@ -61,7 +61,7 @@ test('an answer arrives: only its article is drawn, once a frame, and it is kept
   fake.end(stream);
   const html = await settle().then(() => frame.html());
   assert.match(html, /cm-a-1.*Much colder than autumn\./s);
-  assert.equal(frame.main.querySelector('#cm-a-0'), first);
+  assert.ok(frame.main.querySelector('#cm-a-0') === first);
   assert.equal(fake.waiting(stream), 0, 'nobody asks for an answer that ended');
   assert.doesNotMatch(html, /aria-busy="true"/);
 });
@@ -164,4 +164,156 @@ test('CodeMie answers in a chat Connect has no stream of: it joins', async t => 
   fake.end(stream);
   await settle();
   assert.match(words(frame.html()), /A late word\./);
+});
+test('an answer grows by many blocks: each is drawn once, whatever came before it', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  const drawn = () => frame.main.querySelectorAll('#cm-a-1 .md p').map(p => p.textContent);
+  const all = ['One.', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'];
+  for (let n = 1; n <= all.length; n += 1) {
+    fake.write(stream, `${n > 1 ? '\n\n' : ''}${all[n - 1]}`);
+    await settle();
+    assert.deepEqual(drawn(), all.slice(0, n));
+  }
+  fake.end(stream);
+  await settle();
+  assert.deepEqual(drawn(), all);
+});
+test('a hidden window: nothing is asked by a timer until it is seen again', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asked = () => fake.asked('chat.next').length;
+  const hide = async hidden => { frame.doc.hidden = hidden; frame.doc.fire('visibilitychange'); await settle(); };
+  const rest = async () => { for (let i = 0; i < 5; i += 1) { t.mock.timers.tick(15_000); await settle(); } };
+  // The quiet timer ran already when the window went away.
+  fake.tick(stream);
+  await settle();
+  await hide(true);
+  let before = asked();
+  await rest();
+  assert.equal(asked(), before);
+  await hide(false);
+  assert.equal(asked(), before + 1, 'seen again, it goes on at once');
+  // It goes away first.
+  await hide(true);
+  fake.tick(stream);
+  await settle();
+  before = asked();
+  await rest();
+  assert.equal(asked(), before);
+  await hide(false);
+  // The network is away: the next try waits as well.
+  fake.fail('chat.next', 'offline');
+  fake.tick(stream);
+  await settle();
+  t.mock.timers.tick(1_000);
+  await settle();
+  assert.match(words(frame.html()), /can’t be followed just now/);
+  await hide(true);
+  before = asked();
+  await rest();
+  assert.equal(asked(), before);
+  fake.heal('chat.next');
+  await hide(false);
+  assert.equal(asked(), before + 1);
+  fake.write(stream, 'Colder.');
+  fake.end(stream);
+  await settle();
+  assert.match(words(frame.html()), /Colder\./);
+});
+test('one odd piece of news doesn’t end the loop: the page says so, and asks for the whole answer', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { call } = fake;
+  let odd = true;
+  fake.call = async (op, args) => { const got = await call(op, args); if (op !== 'chat.next' || !odd) return got; odd = false; return { ...got, text: null, steps: null }; };
+  fake.write(stream, 'Colder.');
+  await settle();
+  fake.write(stream, ' Much colder.');
+  await settle();
+  t.mock.timers.tick(1_000);
+  await settle();
+  assert.match(words(thread(frame)), /Colder\. Much colder\./);
+  assert.doesNotMatch(words(thread(frame)), /can’t be followed/);
+  assert.equal(fake.waiting(stream), 1);
+  fake.end(stream);
+  await settle();
+});
+test('the chat can’t be read while its answer arrives: the page doesn’t say that it can’t follow it', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  await frame.show('chat', 'ch-2');
+  fake.fail('chat.get', 'server');
+  await frame.show('chat', 'ch-1');
+  assert.match(words(thread(frame)), /CodeMie had a problem/);
+  assert.doesNotMatch(words(thread(frame)), /can’t follow/);
+  fake.write(stream, 'Colder.');
+  await settle();
+  assert.match(words(frame.html()), /Colder\./);
+  assert.doesNotMatch(words(frame.html()), /CodeMie had a problem/);
+  fake.heal('chat.get');
+  fake.end(stream);
+  await settle();
+});
+test('an answer has just ended when the page wants to join it: the chat is read instead', async t => {
+  let ends = true;
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    const { call } = f;
+    f.data.chats[0].busy = true;
+    f.fail('chat.join', 'not_found');
+    f.call = (op, args) => { if (op === 'chat.join' && ends) f.data.chats[0].busy = false; return call(op, args); };
+  } });
+  await frame.show('chat', 'ch-1');
+  assert.equal(fake.asked('chat.get').length, 2);
+  assert.doesNotMatch(words(frame.html()), /isn’t there any more|can’t follow/);
+  assert.ok(frame.find('send'));
+  // CodeMie says for good that it is answering, and never lets it be joined: a few tries, then words.
+  ends = false;
+  fake.data.chats[1].busy = true;
+  await frame.show('chat', 'ch-2');
+  assert.ok(fake.asked('chat.join').length < 8);
+  assert.match(words(frame.html()), /can’t follow it/);
+});
+test('an answer ends while its chat is read: the older reading doesn’t bring it back', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  const { call } = fake;
+  let release;
+  const gate = new Promise(done => { release = done; });
+  await frame.show('chat', 'ch-2');
+  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.get') await gate; return got; };
+  await frame.show('chat', 'ch-1');
+  fake.write(stream, 'Colder.');
+  fake.end(stream);
+  await settle();
+  const asked = fake.asked('chat.next').length;
+  release();
+  await settle();
+  assert.equal(fake.asked('chat.next').length, asked);
+  assert.ok(frame.find('send'));
+  assert.match(words(frame.html()), /And winter\?.*Colder\./);
+});
+test('one pause right after the other: a screen reader hears of both', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  const said = () => frame.doc.querySelector('.said').textContent;
+  fake.step(stream, { id: 's-1', name: 'send_mail', state: 'waiting' });
+  fake.end(stream, 'waiting');
+  await settle();
+  const first = said();
+  assert.match(first, /waits for your OK/);
+  fake.step(stream, { id: 's-1', output: 'more of it' });
+  await settle();
+  assert.equal(said(), first, 'the same pause is said once');
+  fake.step(stream, { id: 's-1', state: 'done' });
+  fake.step(stream, { id: 's-2', name: 'delete_page', state: 'waiting' });
+  fake.end(stream, 'waiting');
+  await settle();
+  assert.match(said(), /waits for your OK/);
+  assert.notEqual(said(), first);
+  assert.match(words(thread(frame)), /waits for your OK.*delete_page/);
+  fake.end(stream);
+  await settle();
 });

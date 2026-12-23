@@ -1,9 +1,10 @@
 // The list of chats beside the thread: search, pinned, folders and days, what a chat's ⋯ menu does,
 // and the marks of answers that are under way in other chats.
 import {
-  btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, esc, face, go, guard, ibtn, icon, isStill, item, link, mark, more, on, once, openMenu, paint, paintMenu, redraw, S, search, SEPARATOR, sheet, toast,
 } from './kit.js';
-import { NEW } from './talk.js';
+import { webItem } from './account.js';
+import { asFault, itemOf, letNewGo, nameOf, NEW } from './chat-state.js';
 
 /** The first page is read again when it is older than this. */
 const FRESH = 20_000;
@@ -14,12 +15,12 @@ const SEARCH_MIN = 3;
 const LOOK = 4_000;
 const reads = guard();
 const finds = guard();
+const looks = guard();
 let isOpen = false;
 let typing = null;
 let looking = null;
 
 // ---------------------------------------------------------------- the list
-export const itemOf = id => S.chat.rail.items.find(c => c.id === id) ?? null;
 /** A chat as the list has it, or as it was read: an older one isn't in the list. */
 const anyOf = id => itemOf(id) ?? S.chat.kept.get(id) ?? null;
 /** A chat's name; one CodeMie hasn't named yet has its first words. */
@@ -30,12 +31,16 @@ export async function freshen() {
   isOpen = true;
   const { rail } = S.chat;
   look();
+  if (isUnasked(rail)) find();
   if (rail.state !== 'ready' || Date.now() - rail.at > FRESH) await refreshChats();
 }
+/** What is searched for was never asked of CodeMie: the page was left before. */
+const isUnasked = ({ q, hits, failed, looking }) => q.trim().length >= SEARCH_MIN && !hits && !failed && !looking;
 export function leaveRail() {
   isOpen = false;
   reads.drop();
   finds.drop();
+  looks.drop();
   clearTimeout(typing);
   clearTimeout(looking);
   const { rail } = S.chat;
@@ -57,9 +62,9 @@ export async function refreshChats() {
     // Pages read before stay below; so does a chat made here that the list hasn't yet.
     const rest = rail.items.filter(c => !ids.has(c.id) && (rail.page > 0 || c.isNew));
     Object.assign(rail, { items: [...rest.filter(c => c.isNew), ...fresh, ...rest.filter(c => !c.isNew)], folders, more: rail.page > 0 ? rail.more : list.more, state: 'ready', at: Date.now() });
-  } catch (fault) {
+  } catch (e) {
     if (!mine() || S.chat !== s) return;
-    Object.assign(rail, { state: 'error', fault });
+    Object.assign(rail, { state: 'error', fault: asFault(e) });
   }
   redraw();
 }
@@ -73,19 +78,20 @@ async function nextPage() {
     if (!mine()) return;
     const had = new Set(rail.items.map(c => c.id));
     Object.assign(rail, { items: [...rail.items, ...got.items.filter(c => !had.has(c.id))], page: rail.page + 1, more: got.more, state: 'ready' });
-  } catch (fault) {
-    if (mine()) Object.assign(rail, { state: 'error', fault });
+  } catch (e) {
+    if (mine()) Object.assign(rail, { state: 'error', fault: asFault(e) });
   }
   redraw();
 }
 /** What a chat that was read or written in says about itself; `now`: it goes to the top. */
 export function noteChat(one, { now = false } = {}) {
   const { rail } = S.chat;
-  const words = one.turns[0]?.user.text.trim().split('\n')[0].slice(0, 80) || '';
   const known = itemOf(one.id);
+  const words = String(one.turns[0]?.user?.text ?? '').trim().split('\n')[0].slice(0, 80) || known?.words || '';
+  const [first] = one.assistants;
   if (!known && !now) return;
   const next = {
-    ...(known ?? { id: one.id, isNew: true, updated: null, assistant: one.assistants[0] ? { id: one.assistants[0].id, name: one.assistants[0].name } : null }),
+    ...(known ?? { id: one.id, isNew: true, updated: null }), assistant: first ? { id: first.id, name: (first.name ?? nameOf(first.id)) || null } : known?.assistant ?? null,
     name: one.name ?? known?.name ?? null, words, folder: one.folder, pinned: one.pinned, ...(now ? { updated: new Date().toISOString() } : {}),
   };
   if (known) Object.assign(known, next);
@@ -110,11 +116,15 @@ export function byDay(items, now = new Date()) {
  *  one runs in a chat that isn't on screen. */
 async function look() {
   clearTimeout(looking);
+  if (document.hidden) return;
   const s = S.chat;
+  const mine = looks.take();
   const running = await call('chat.running').catch(() => null);
-  if (!isOpen || S.chat !== s || document.hidden) return;
+  if (!isOpen || !mine() || S.chat !== s) return;
   if (running) {
-    const now = new Map(running.filter(r => ['running', 'waiting'].includes(r.state)).map(r => [r.chat, { stream: r.stream, state: r.state }]));
+    const now = new Map(running.filter(r => ['running', 'waiting'].includes(r.state) && !s.over.has(r.stream)).map(r => [r.chat, { stream: r.stream, state: r.state }]));
+    // The chat on screen knows more than this answer, which is on its way for a while.
+    if (s.one?.stream && s.running.has(s.one.id)) now.set(s.one.id, s.running.get(s.one.id));
     for (const { chat, stream, state } of running) {
       if (s.running.get(chat)?.stream === stream && !now.has(chat) && state !== 'stopped' && chat !== s.at.id) s.unread.add(chat);
     }
@@ -147,7 +157,7 @@ function rows() {
   if (find) {
     const own = items.filter(c => `${titleOf(c)} ${c.assistant?.name ?? ''}`.toLowerCase().includes(find));
     const all = [...own, ...(hits ?? []).filter(h => !own.some(c => c.id === h.id)).map(h => itemOf(h.id) ?? h)];
-    return `${all.map(c => row(c)).join('')}${rail.looking ? '<p class="rail-note" role="status">Looking in all chats…</p>'
+    return `${all.map(c => row(c)).join('')}${rail.looking || isUnasked(rail) ? '<p class="rail-note" role="status">Looking in all chats…</p>'
       : rail.failed ? `<p class="rail-note">${esc(rail.failed.title)}. Only the chats listed here were searched. ${link('Try again', 'find-chat-again')}</p>`
         : all.length ? '' : `<p class="rail-note" role="status">No chat matches.${find.length < SEARCH_MIN ? ` Type ${SEARCH_MIN} letters to look in all chats.` : ''}</p>`}`;
   }
@@ -174,7 +184,7 @@ export const railHtml = () => `<div class="rail-top">${btn('New chat', 'new-chat
 const paintRail = () => paint('.cmx .rail', railHtml());
 
 // ---------------------------------------------------------------- what a click does
-on('new-chat', () => { S.chat.narrow = false; go(`chat/${NEW}`); });
+on('new-chat', () => { S.chat.narrow = false; letNewGo(); go(`chat/${NEW}`); });
 on('chat', el => { S.chat.narrow = false; go(`chat/${el.dataset.id}`); });
 on('chats-more', nextPage);
 on('chats-again', refreshChats);
@@ -198,7 +208,7 @@ on('find-chat', el => { S.chat.rail.q = el.value; find(); });
 on('find-chat-again', find);
 
 /** The rows every menu of a chat has. */
-export const chatItems = c => `${item(c.pinned ? 'Unpin' : 'Pin', 'pin-chat', { ic: 'pin', data: { id: c.id } })}${item('Rename…', 'rename-chat', { ic: 'edit', data: { id: c.id } })}${item('Move to a folder', 'move-chat', { ic: 'folder', data: { id: c.id } })}
+export const chatItems = c => `${item(c.pinned ? 'Unpin' : 'Pin', 'pin-chat', { ic: 'pin', data: { id: c.id } })}${item('Rename…', 'rename-chat', { ic: 'edit', data: { id: c.id } })}${item('Move to a folder', 'move-chat', { ic: 'folder', data: { id: c.id } })}${webItem('Open in CodeMie', '', 'chats', c.id)}
   ${SEPARATOR}${item('Delete…', 'delete-chat', { ic: 'trash', data: { id: c.id }, danger: true })}`;
 let menu = null;
 /** Opens a menu that “Move to a folder” may draw anew. */
@@ -208,11 +218,17 @@ on('chat-menu', el => { const c = itemOf(el.dataset.id); if (c) chatMenu(el, cha
 /** Changes a chat here at once, and back when CodeMie refuses. */
 async function change(id, op, args, next) {
   const s = S.chat;
-  const all = [itemOf(id), s.kept.get(id)].filter(Boolean);
-  const was = all.map(c => Object.fromEntries(Object.keys(next).map(k => [k, c[k]])));
-  const set = values => { all.forEach((c, i) => Object.assign(c, values[i])); redraw(); };
-  set(all.map(() => next));
-  await call(op, { chat: id, ...args }).catch(e => { set(was); throw e; });
+  const was = Object.fromEntries(Object.keys(next).map(k => [k, anyOf(id)?.[k]]));
+  // The list may have been read anew meanwhile, as it was before.
+  const set = values => { for (const c of [itemOf(id), s.kept.get(id)]) if (c) Object.assign(c, values); redraw(); };
+  set(next);
+  try {
+    await call(op, { chat: id, ...args });
+  } catch (e) {
+    if (S.chat === s) set(was);
+    throw e;
+  }
+  if (S.chat === s) set(next);
 }
 on('pin-chat', el => { closeMenu(true); const { id } = el.dataset; const pinned = !anyOf(id)?.pinned; return change(id, 'chat.pin', { on: pinned }, { pinned }); });
 /** The folders a chat can go to. */
@@ -233,19 +249,23 @@ const nameSheet = (title, value, act, d) => sheet(title, `<label class="form"><s
   { foot: btn('Cancel', 'close-sheet') + btn('Save', act, { cls: 'primary', data: d }) });
 const typedName = () => document.querySelector('.plug-sheet input')?.value.trim() ?? '';
 on('rename-chat', el => { const { id } = el.dataset; closeMenu(); nameSheet('Rename chat', titleOf(anyOf(id)), 'save-name', { id }); });
-on('save-name', el => { const name = typedName(); if (!name) return undefined; closeSheet(); return change(el.dataset.id, 'chat.rename', { name }, { name }); });
+/** The name stays in its field until CodeMie has it; then the sheet closes, if it is still this one. */
+const saving = (el, fn) => once('name', async () => { const { act, id } = el.dataset; await fn(); if (isStill(el, { act, id })) closeSheet(); });
+on('save-name', el => { const name = typedName(); const { id } = el.dataset; return name ? saving(el, () => change(id, 'chat.rename', { name }, { name })) : undefined; });
 on('new-folder', el => { closeMenu(); nameSheet('New folder', '', 'save-folder', { id: el.dataset.id }); });
-on('save-folder', async el => {
+on('save-folder', el => {
   const name = typedName();
+  const { id } = el.dataset;
   const { rail } = S.chat;
-  if (!name) return;
-  closeSheet();
-  if (!rail.folders.includes(name)) {
-    await once('folder', () => call('chat.newFolder', { name }));
-    rail.folders = [...rail.folders, name];
-    redraw();
-  }
-  if (el.dataset.id) await moveTo(el.dataset.id, name);
+  if (!name) return undefined;
+  return saving(el, async () => {
+    if (!rail.folders.includes(name)) {
+      await call('chat.newFolder', { name });
+      rail.folders = [...rail.folders, name];
+      redraw();
+    }
+    if (id) await moveTo(id, name);
+  });
 });
 on('delete-chat', async el => {
   const { id } = el.dataset;
@@ -254,7 +274,10 @@ on('delete-chat', async el => {
   await once('delete', () => call('chat.remove', { chat: id }));
   if (S.chat !== s) return;
   s.rail.items = s.rail.items.filter(c => c.id !== id);
-  for (const map of [s.kept, s.drafts, s.picks, s.running]) map.delete(id);
+  s.rail.hits = s.rail.hits?.filter(c => c.id !== id) ?? null;
+  for (const map of [s.kept, s.drafts, s.picks, s.running, s.ends]) map.delete(id);
   toast('The chat was deleted.');
-  if (s.at.id === id) go(`chat/${NEW}`, { replace: true }); else redraw();
+  if (s.at.id !== id) { redraw(); return; }
+  // The user may have left the page meanwhile: they stay where they are.
+  if (isOpen) go(`chat/${NEW}`, { replace: true }); else s.at = { key: NEW, id: null, assistant: null };
 });

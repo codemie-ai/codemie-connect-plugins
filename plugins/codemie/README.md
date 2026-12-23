@@ -12,7 +12,7 @@ Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and 
   skills, data sources and a model. **@** lets another assistant answer one message, **/** adds a skill. Above an answer
   you see what the assistant did, as much of it as you like: Hidden, Summary or Full. A tool that waits for your OK is
   shown in the chat, and **Review…** opens Connect's own window with everything it would send. What you type stays until
-  CodeMie has it.
+  CodeMie has it. **Open in CodeMie** in a chat's ⋯ menu shows the same chat in your browser.
 - **Analytics** has its place in the sidebar; its page comes next.
 - **Today** has a CodeMie widget with your budget and your last chats, the ones that wait for you first.
 - **Notices**, each with its switch in Settings → Plugins → CodeMie: an answer is ready or waits for your OK while its

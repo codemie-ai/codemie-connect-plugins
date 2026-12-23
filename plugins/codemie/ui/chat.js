@@ -4,13 +4,15 @@ import {
   atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paintMenu, redraw, S, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
+import { offerBox, showDraft } from './box.js';
 import { settingsHtml, totalsHtml } from './chat-settings.js';
-import { composerHtml, focusBox, showDraft, startComposer, takeDraft } from './composer.js';
+import { fresh, itemOf, main, NEW } from './chat-state.js';
+import { composerHtml, startComposer, takeDraft } from './composer.js';
 import { startLive, stay } from './live.js';
-import { projectOf, startPickers } from './pickers.js';
-import { chatItems, chatMenu, itemOf, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
-import { unfollowAll } from './stream.js';
-import { closeChat, emptied, fresh, main, NEW, openChat, readTotals } from './talk.js';
+import { projectOf, startPickers, wantLists } from './pickers.js';
+import { chatItems, chatMenu, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
+import { unfollowAll, wakeAll } from './stream.js';
+import { closeChat, emptied, openChat, readTotals } from './talk.js';
 import { exportAs, exportItems, threadHtml } from './thread.js';
 
 /** The chat was just opened: the message box gets the focus once it is there. */
@@ -49,9 +51,9 @@ function after() {
   stay();
   if (wantsBox && document.querySelector('.cmx .composer')) {
     wantsBox = false;
-    // Who is typing somewhere, or has a sheet open, stays there.
-    if (document.hasFocus() && !document.activeElement?.closest?.('input,textarea,select,.plug-sheet,.pop')) focusBox();
+    offerBox();
   }
+  wantLists();
   takeDraft();
 }
 
@@ -61,7 +63,7 @@ export function addChat() {
   startComposer();
   unfollowAll();
   page('chat', { label: 'Chat', state: fresh, view, after, open(route) { wantsBox = true; openChat(route); }, close() { closeChat(); leaveRail(); } });
-  listenTo('visibilitychange', seenAgain);
+  listenTo('visibilitychange', () => { wakeAll(); seenAgain(); });
   // Return in a sheet with one field is its main button.
   listenTo('keydown', event => {
     const act = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && event.target.dataset?.enter;
@@ -83,7 +85,8 @@ on('usage', async el => {
 });
 on('chat-files', el => {
   const { one } = S.chat;
-  const all = one.turns.flatMap(t => [...t.user.files.map(f => [f, 'You']), ...t.answers.flatMap(a => a.files.map(f => [f, 'Assistant']))]);
+  const of = (x, who) => (Array.isArray(x?.files) ? x.files.map(f => [f, who]) : []);
+  const all = one.turns.flatMap(t => [...of(t.user, 'You'), ...t.answers.flatMap(a => of(a, 'Assistant'))]);
   const files = [...new Map(all.map(x => [x[0].file, x])).values()];
   openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">${files.map(([f, who]) => item(f.name || 'File', 'file', { ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`, data: { file: f.file, name: f.name || 'File', picture: f.picture ? 'true' : null } })).join('') || '<p class="pop-none">No files yet.</p>'}</div>${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
 });

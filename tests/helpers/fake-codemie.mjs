@@ -11,6 +11,8 @@
 //   fake.person = { username: 'oskar.lind' };      // who signs in next, when it is somebody else
 //   const { stream } = await fake.call('chat.send', …); fake.write(stream, 'Hello'); fake.end(stream);
 //   fake.tick(stream); fake.drop(stream);           // 25 s went by without news; Connect let it go
+//   fake.forgets = true;                    // CodeMie stores no answer that was stopped or failed;
+//                                           // 'turn': nor its question, when that has no other
 //   fake.dropped.set('h-1', 'plan.pdf'); fake.refused.set('plan.pdf', 'It is too large.');
 import assert from 'node:assert/strict';
 import { argProblem, OPS } from './codemie-contract.mjs';
@@ -91,6 +93,8 @@ function seed(role, state, features) {
     marketSkills: [skill('sk-lamps', { name: 'lamp-check', project: 'lantern', visibility: 'public', by: 'Dana Ruiz' })],
     categories: [{ id: 'cat-eng', name: 'Engineering' }, { id: 'cat-write', name: 'Writing' }],
     models: [{ id: 'plain', name: 'Plain model', default: true, images: true }, { id: 'deep', name: 'Deep model', default: false, images: false }],
+    /** The ones that make pictures. */
+    imageModels: [{ id: 'brush', name: 'Brush', default: true, images: false }],
     sources: [{ id: 'src-handbook', name: 'Harbor handbook', kind: 'Wiki' }],
     installed: [installed('in-1')],
     folders: ['Planning'],
@@ -171,9 +175,9 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   fake.drop = id => { const s = streamOf(id); live.delete(id); fake.stir(s); };
   /** How many `chat.next` of a stream wait right now. */
   fake.waiting = id => live.get(id)?.waiting.length ?? 0;
-  function open(chat, at) {
+  function open(chat, at, who = chat.assistant.id) {
     const id = `st-${++made}`;
-    live.set(id, { chat: chat.id, turn: at, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
+    live.set(id, { chat: chat.id, turn: at, assistant: who, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
     return id;
   }
   /** More of the answer's text. */
@@ -195,9 +199,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     s.state = state;
     s.error = error;
     if (state !== 'waiting') {
-      const chat = chatOf(s.chat);
-      chat.turns[s.turn].answers.push(answer(s.text, { state, steps: [...s.steps.values()].map(x => x.step), assistant: chat.assistant.id }));
-      s.stored = copy(chat.turns[s.turn]);
+      const at = chatOf(s.chat).turns[s.turn];
+      const steps = [...s.steps.values()].map(x => (state === 'stopped' && ['running', 'waiting'].includes(x.step.state) ? { ...x.step, state } : x.step));
+      const whole = answer(s.text, { state, steps, assistant: s.assistant });
+      s.stored = copy({ ...at, answers: [...at.answers, whole] });
+      if (state === 'done' || !fake.forgets) at.answers.push(whole); else if (fake.forgets === 'turn' && !at.answers.length) chatOf(s.chat).turns.splice(s.turn, 1);
     }
     wake(s);
   };
@@ -250,7 +256,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'assistants.categories': () => data.categories,
     'assistants.get': ({ id }) => found(assistants(), id),
     'assistants.favorite': ({ id, on }) => { found(assistants(), id).favorite = on; return { on }; },
-    'models.list': () => data.models,
+    'models.list': ({ makes }) => (makes ? data.imageModels : data.models),
     'sources.list': () => data.sources,
 
     'chat.list': ({ page }) => ({ items: data.chats.slice((page ?? 0) * 50, ((page ?? 0) + 1) * 50).map(chatItem), more: data.chats.length > ((page ?? 0) + 1) * 50 }),
@@ -264,10 +270,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const running = runningIn(chat);
       const who = found(assistants(), c.assistant.id);
       const turns = copy(c.turns.slice(start, end));
-      if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: who.id }));
+      if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: live.get(running).assistant }));
       return {
         ...pick(c, ['id', 'name', 'folder', 'pinned', 'model']), project: 'harbor',
-        assistants: [{ ...pick(who, ['id', 'name', 'hidesSteps', 'starters', 'policyLocked']), policy: who.policyLocked ? who.policy : c.policy }],
+        assistants: [who, ...assistants().filter(a => a !== who && c.turns.some(x => x.answers?.some(y => y.assistant === a.id)))]
+          .map(a => ({ ...pick(a, ['id', 'name', 'hidesSteps', 'starters', 'policyLocked']), policy: a.policyLocked || a !== who ? a.policy : c.policy })),
         turns, earlier: start > 0 ? start : null, totals: { input: 1200, output: 300, cost: 0.02, partial: false }, running, busy: !!c.busy,
       };
     },
@@ -284,7 +291,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       }
       if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: sent }));
       else if (text) Object.assign(c.turns[at].user, { text, files: sent });
-      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1) };
+      return { chat: c.id, stream: open(c, at ?? c.turns.length - 1, who) };
     },
     'chat.next': next,
     'chat.join': ({ chat }) => { const c = chatOf(chat); c.busy = false; return { stream: open(c, c.turns.length - 1) }; },

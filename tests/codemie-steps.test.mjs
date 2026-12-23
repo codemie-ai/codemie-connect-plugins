@@ -55,6 +55,7 @@ test('neighbours of one kind fold together; a remark, a helper and a refused cal
   assert.deepEqual(groupsOf(steps).map(g => g.steps.length), [2, 1, 1, 2, 1]);
   const helper = step('Tide planner', { message: 'When?' });
   assert.deepEqual(groupsOf([step('read_file'), helper, step('read_file', {}, { parent: helper.id })]).map(g => [g.steps.length, g.inner?.length ?? 0]), [[1, 0], [1, 1]]);
+  assert.deepEqual(groupsOf([step('send_mail', {}, { state: 'stopped' }), step('send_mail')]).map(g => g.steps.length), [1, 1]);
   assert.deepEqual(groupsOf([step('read_file', {}, { parent: 'nobody' })]).map(g => g.steps.length), [1], 'a step whose parent isn’t there is shown all the same');
 });
 
@@ -194,4 +195,49 @@ test('finished blocks aren’t parsed again', () => {
   for (let i = 0; i < 3000; i += 1) { text += `Paragraph ${i} with **bold** and \`code\` in it.\n\n`; g(text); }
   const spent = performance.now() - from;
   assert.ok(spent < 1500, `3000 paragraphs, each drawn as it came: ${spent.toFixed(0)} ms`);
+});
+
+test('a call that was stopped isn’t said to have run, and neither is one that still “runs” in an answer that ended', () => {
+  const steps = [step('read_file', { path: 'a.md' }), step('send_mail', {}, { state: 'stopped', output: null }), step('delete_page', {}, { state: 'running', output: null })];
+  for (const level of ['summary', 'full']) {
+    const words = read(draw(answer(steps, { state: 'stopped' }), { level }));
+    assert.doesNotMatch(words, /Sent mail|Deleted|Deleting/, level);
+    assert.match(words, /Read a\.md · 2 calls stopped/, level);
+  }
+  assert.match(read(draw(answer(steps, { state: 'stopped' }), { level: 'full' })), /Stopped: send_mail.*Stopped: delete_page/);
+  assert.doesNotMatch(draw(answer(steps, { state: 'error' }), { level: 'full' }), /class="spin"/);
+});
+
+test('a helper’s row counts only the calls that ran, and a helper that didn’t run isn’t said to have worked', () => {
+  const row = (helper, ...inner) => read(draw(answer([step('Tide planner', { message: 'When?' }, { id: 'h', ...helper }), ...inner.map(([name, state]) => step(name, {}, { parent: 'h', state }))]), { level: 'full' }));
+  assert.match(row({}, ['get_tide', 'done'], ['send_mail', 'denied'], ['delete_page', 'waiting'], ['read_file', 'stopped']), /Tide planner made 1 call /);
+  assert.doesNotMatch(row({}, ['send_mail', 'denied']), /made/);
+  assert.match(row({ state: 'denied' }, ['send_mail', 'denied']), /Not allowed: Tide planner/);
+  assert.match(row({ state: 'waiting' }, ['send_mail', 'waiting']), /Waited for your OK: Tide planner/);
+  assert.match(row({ state: 'stopped' }, ['send_mail', 'stopped']), /Stopped: Tide planner/);
+  assert.doesNotMatch(row({ state: 'error' }, ['send_mail', 'denied']), /answered/);
+});
+
+test('calls that name themselves or each other as parents are still an answer one can read', () => {
+  for (const ring of [['a', 'a'], ['a', 'b', 'c']]) {
+    const steps = [...new Set(ring)].map((id, i, all) => step('get_tide', {}, { id, parent: ring[0] === ring[1] ? id : all[(i + 1) % all.length] }));
+    for (const level of ['summary', 'full']) assert.match(read(draw(answer(steps, { seconds: null }), { level })), /Worked on it/, `${ring} ${level}`);
+  }
+});
+
+test('the level Hidden has one line while a tool runs, what it does now; an assistant that hides its steps says less', () => {
+  const steps = [step('read_file', { path: 'a.md' }), step('search_code', {}, { state: 'running', output: null })];
+  const words = (list, more, a = {}) => read(draw(answer(list, { state: 'running', text: '', ...a }), { level: 'hidden', ...more }));
+  assert.equal(words(steps), 'Searching code…');
+  assert.equal(words(steps, {}, { text: 'So far' }), 'Searching code…');
+  assert.equal(words([steps[0]]), 'Working…', 'between two calls nothing is claimed');
+  assert.equal(words(steps, { hidden: true }), 'Working…');
+  assert.equal(draw(answer(steps, { state: 'done' }), { level: 'hidden' }), '');
+});
+
+test('the box for calls that wait: names and targets of any kind are text', () => {
+  const html = askHtml(answer([step(EVIL, { path: EVIL }, { state: 'waiting' }), step('delete_page', { title: EVIL }, { state: 'waiting' })], { state: 'waiting' }));
+  safe(html);
+  assert.doesNotMatch(html, /<(?!\/?(div|b|p|ul|li|span|button|svg|path|circle|rect)\b)/);
+  assert.match(html, /&lt;img/);
 });

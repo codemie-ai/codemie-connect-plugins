@@ -76,7 +76,7 @@ export const OPS = {
   'assistants.categories': { args: none },
   'assistants.get': { args: { id: isId } },
   'assistants.favorite': { args: { id: isId, on: bool }, screen: true },
-  'models.list': { args: { project: maybe(words) } },
+  'models.list': { args: { project: maybe(words), makes: maybe(oneOf('images')) } },
   'sources.list': { args: { project: words } },
 
   'chat.list': { args: { page }, host: true },

@@ -290,6 +290,8 @@ export function sheet(title, body, { foot = '', onClose } = {}) {
 }
 export const closeSheet = () => ctx.ui.closeSheet();
 on('close-sheet', closeSheet);
+/** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
+export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
 
 /** The open menu: `{el, anchor, right, above, onClose}`. One at a time. */
 let menu = null;

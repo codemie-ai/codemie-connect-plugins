@@ -1,7 +1,7 @@
 // What the chat page does to the document by itself: it draws the answer that arrives, and only
 // that, at most once a frame; keeps the thread at its end while the reader is there; and keeps the
 // reader's place when older turns come in above. Everything else is drawn by a redraw.
-import { esc, listenTo, paint, S } from './kit.js';
+import { esc, listenTo, paint, redraw, S } from './kit.js';
 import { growing, md } from './markdown.js';
 
 // ---------------------------------------------------------------- an answer's text
@@ -35,23 +35,24 @@ export const drawSteps = parts => { steps = parts; };
 export function paintAnswer() {
   if (queued) return;
   queued = true;
-  requestAnimationFrame(() => { queued = false; draw(); });
+  // What can't be drawn here says so in the thread.
+  requestAnimationFrame(() => { queued = false; try { draw(); } catch { redraw(); } });
 }
 function draw() {
   const one = S.chat?.one;
   const turn = one?.turns.at(-1);
   const answer = turn?.answers.at(-1);
-  // Another variant of the turn is looked at: the answer goes on out of sight.
-  if (!one?.live || !answer || shownOf(one, turn) !== turn.answers.length - 1) return;
+  if (!one?.live || !answer) return;
   const el = document.getElementById(`cm-a-${turn.index}`);
   const [past, now] = el?.querySelectorAll('.answer .md') ?? [];
   if (!now) return;
   const { epoch, steps: known } = one.live;
   const at = `#cm-a-${turn.index}`;
-  if (painted.el !== el || painted.known !== known || !answer.text !== painted.silent) {
-    paint(`${at} .did`, steps.did(one, turn));
-    paint(`${at} .asks`, steps.asks(one, turn));
-  }
+  const isOther = painted.el !== el || painted.known !== known;
+  if (isOther) paint(`${at} .asks`, steps.asks(one, turn));
+  // Another variant of the turn is looked at: the answer itself goes on out of sight.
+  if (shownOf(one, turn) !== turn.answers.length - 1) { painted = { el, known }; stay(); return; }
+  if (isOther || !answer.text !== painted.silent) paint(`${at} .did`, steps.did(one, turn));
   const text = textOf(answer, one.live);
   const there = painted.el === el && painted.epoch === epoch && past.childElementCount <= text.past.length;
   if (there) past.insertAdjacentHTML('beforeend', text.past.slice(past.childElementCount).join('')); else paint(`${at} .answer .md`, text.past.join(''));

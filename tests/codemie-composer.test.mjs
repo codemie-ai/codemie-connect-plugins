@@ -1,20 +1,15 @@
-// The message box: what is typed is never lost, what sends it and what doesn't, files, the menus
-// behind @ and /, and what a message goes with.
+// The message box: what is typed is never lost, what sends it and what doesn't, and files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boxOf as box, open, words } from './helpers/chat-page.mjs';
+import { boxOf as box, chips, endAll, hint, last, open, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
-const chips = frame => frame.doc.querySelectorAll('.composer .files .file').map(f => [f.className.split(' ').at(-1), f.textContent]);
-const hint = frame => frame.doc.querySelector('.hint').textContent;
-const sent = fake => fake.asked('chat.send');
-const last = async fake => (await fake.call('chat.running')).at(-1).stream;
 const png = (name, size = 12) => ({ name, type: 'image/png', size, arrayBuffer: async () => new TextEncoder().encode('a picture').buffer });
 
 // ---------------------------------------------------------------- what sends
 test('Return sends once; Shift+Return, an input method’s Return and an empty box don’t', async t => {
   const { fake, frame } = await open(t);
-  assert.equal(frame.doc.activeElement, box(frame), 'an opened chat is ready to write in');
+  assert.ok(frame.doc.activeElement === box(frame), 'an opened chat is ready to write in');
   await frame.key('Enter');
   await frame.write('   ');
   await frame.key('Enter');
@@ -34,7 +29,7 @@ test('Return sends once; Shift+Return, an input method’s Return and an empty b
   frame.html();
   assert.deepEqual(sent(fake).map(a => a.text), ['冬は？'], 'a double Return sends once');
   assert.equal(box(frame).value, '');
-  assert.equal(frame.doc.activeElement, box(frame));
+  assert.ok(frame.doc.activeElement === box(frame));
   fake.end(await last(fake));
   await settle();
 });
@@ -127,65 +122,17 @@ test('another account signs in: nothing of the first one’s chats or drafts is 
   await frame.show('chat', 'ch-1');
   assert.equal(box(frame).value, '');
 });
-test('each chat has its own draft; a new chat’s goes along when it gets its id', async t => {
-  const { fake, frame } = await open(t);
-  await frame.write('For the first');
-  await frame.show('chat', 'ch-2');
-  assert.equal(box(frame).value, '');
-  await frame.write('For the second');
-  await frame.show('assistants');
-  await frame.show('chat', 'ch-1');
-  assert.equal(box(frame).value, 'For the first');
-  await frame.show('chat', 'new/as-tides');
-  await frame.write('When is high tide?');
-  const held = fake.hold('chat.send');
+test('a chat that is gone or can’t be opened says so to a Return', async t => {
+  const { fake, frame } = await open(t, 'ch-gone');
+  await frame.write('Hello?');
   await frame.key('Enter');
-  await frame.write('When is high tide? And low?');
-  held.release();
-  await settle();
-  assert.equal(frame.went.at(-1), 'chat/ch-new-1');
-  assert.equal(box(frame).value, 'And low?');
-  assert.equal(fake.asked('chat.get').filter(a => a.chat === 'ch-new-1').length, 0, 'it is all here: nothing is read');
-  assert.match(words(frame.main.querySelector('.msgs').innerHTML), /When is high tide\?.*Tide planner/);
-  assert.match(words(frame.main.querySelector('.rail').innerHTML), /When is high tide\?/);
-  fake.end(await last(fake));
-  await settle();
-  await frame.show('chat', 'new');
-  assert.equal(box(frame).value, '');
+  assert.match(hint(frame), /This chat is gone\. Copy your message into a new one/);
+  fake.fail('chat.get', 'offline');
   await frame.show('chat', 'ch-2');
-  assert.equal(box(frame).value, 'For the second');
-});
-test('a new chat is sent and left at once: the user stays where they went', async t => {
-  const { fake, frame } = await open(t, 'new/as-tides');
-  await frame.write('When is high tide?');
-  const held = fake.hold('chat.send');
+  await frame.write('Hello?');
   await frame.key('Enter');
-  await frame.show('chat', 'ch-1');
-  await frame.write('Autumn');
-  held.release();
-  await settle();
-  assert.deepEqual(frame.went, []);
-  assert.equal(box(frame).value, 'Autumn');
-  assert.match(words(frame.main.querySelector('.rail').innerHTML), /When is high tide\?/);
-  await frame.show('chat', 'ch-new-1');
-  const stream = await last(fake);
-  fake.write(stream, 'At 20:40.');
-  await settle();
-  assert.match(words(frame.main.querySelector('.msgs').innerHTML), /When is high tide\?.*At 20:40\./);
-  assert.equal(box(frame).value, '');
-  fake.end(stream);
-  await settle();
-});
-test('Up in an empty box edits the last message, Escape gives it up', async t => {
-  const { frame } = await open(t);
-  await frame.key('ArrowUp');
-  assert.equal(box(frame).value, 'How did autumn go?');
-  await frame.key('Escape');
-  assert.equal(box(frame).value, '');
-  assert.doesNotMatch(words(frame.html()), /changing your last message/);
-  await frame.write('Words');
-  await frame.key('ArrowUp');
-  assert.equal(box(frame).value, 'Words');
+  assert.match(hint(frame), /couldn’t be opened/);
+  assert.equal(sent(fake).length, 0);
 });
 
 // ---------------------------------------------------------------- files
@@ -271,159 +218,42 @@ test('paste: a picture becomes a file, a text stays a text, and 8 MB is the most
   assert.match(chips(frame).at(-1).join(' '), /^bad .*8 MB/);
   assert.equal(fake.asked('files.paste').length, 1);
 });
-test('an assistant that takes no files: the button is off, and a drop says so', async t => {
+test('an assistant that takes no files: there is no button, and a drop says so', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.assistants[0].takesFiles = false; } });
-  assert.equal(frame.find('attach').getAttribute('aria-disabled'), 'true');
+  assert.ok(!frame.doc.querySelector('[data-act=attach]'));
   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
   assert.deepEqual([frame.notices, fake.asked('files.upload').length], [['Ledger reader takes no files.'], 0]);
 });
-
-// ---------------------------------------------------------------- @, / and what a message goes with
-test('@ picks who answers this one message, with the keyboard', async t => {
+test('files dropped on another page of the plugin aren’t taken, and it says where they go', async t => {
   const { fake, frame } = await open(t);
-  await frame.write('mira@');
-  assert.equal(frame.menu(), '', 'an address isn’t a mention');
+  for (const id of ['assistants', 'skills', 'analytics']) {
+    await frame.show(id);
+    await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+    assert.match(frame.notices.at(-1), /Open a chat first/, id);
+  }
+  assert.equal(fake.asked('files.upload').length, 0);
+  await frame.show('chat', 'ch-1');
+  assert.deepEqual(chips(frame), []);
+});
+test('files for an assistant that takes none: said for a paste too, and held back when they are here already', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.assistants[1].takesFiles = false; } });
+  await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
   await frame.write('@');
-  assert.match(words(frame.menu()), /Tide planner.*Lamp keeper/);
-  await frame.key('Escape');
-  assert.equal(frame.menu(), '');
-  assert.equal(frame.doc.activeElement, box(frame));
-  await frame.write('Ask @');
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  await frame.type('find-pick', 'tide');
-  t.mock.timers.tick(250);
-  await settle();
-  await frame.key('Enter');
-  assert.equal(frame.menu(), '');
-  assert.equal(box(frame).value, 'Ask ', 'the character that opened it is gone');
-  assert.equal(frame.doc.activeElement, box(frame));
-  assert.match(words(frame.html()), /Tide planner answers this message/);
-  await frame.write('Ask about Friday');
-  await frame.key('Enter');
-  assert.deepEqual(sent(fake).at(-1), { chat: 'ch-1', assistant: 'as-tides', text: 'Ask about Friday', files: [] });
-  assert.doesNotMatch(words(frame.html()), /answers this message/);
-  fake.end(await last(fake));
-  await settle();
-  await frame.show('chat', 'new');
-  await frame.write('@');
-  await frame.key('ArrowDown');
-  await frame.key('ArrowDown');
   await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.equal(frame.went.at(-1), 'chat/new/as-tides');
-  assert.match(words(frame.html()), /Tide planner/);
-});
-test('/ picks a skill; up to ten go with each message of the chat', async t => {
-  const { fake, frame } = await open(t, 'ch-1', { before: f => { for (let i = 0; i < 11; i += 1) f.data.skills.push({ ...f.data.skills[0], id: `sk-${i}`, name: `skill-${i}` }); } });
-  await frame.write('/');
-  await frame.click('pick-skill', { id: 'sk-digest' });
-  assert.deepEqual([frame.menu(), box(frame).value], ['', '']);
-  await frame.click('open-picker', { kind: 'skill' });
-  for (let i = 0; i < 10; i += 1) await frame.click('pick-skill', { id: `sk-${i}` });
-  assert.deepEqual(frame.notices, ['A message takes up to 10 skills.']);
-  await frame.click('pick-skill', { id: 'sk-0' });
-  await frame.key('Escape');
-  await frame.write('Sum it up');
+  assert.ok(!frame.doc.querySelector('[data-act=attach]'), 'nothing to attach with');
+  box(frame).focus();
+  await frame.paste({ files: [png('image.png')] });
+  assert.deepEqual(frame.notices, ['Tide planner takes no files.']);
+  await frame.paste({ files: [], text: 'Words' });
+  assert.equal(frame.notices.length, 1);
+  await frame.write('Look at this');
   await frame.key('Enter');
-  assert.deepEqual(sent(fake)[0].skills, ['sk-digest', 'sk-1', 'sk-2', 'sk-3', 'sk-4', 'sk-5', 'sk-6', 'sk-7', 'sk-8']);
-  fake.end(await last(fake));
-  await settle();
-});
-test('model, data and tools go with a message once they are chosen, as the account allows', async t => {
-  const { fake, frame } = await open(t, 'ch-1', { features: { webSearch: false } });
-  await frame.click('open-picker', { kind: 'model' });
-  await frame.click('pick-model', { id: 'deep' });
-  await frame.click('open-picker', { kind: 'source' });
-  await frame.click('pick-source', { id: 'src-handbook' });
-  await frame.key('Escape');
-  await frame.click('tools-menu');
-  assert.doesNotMatch(words(frame.menu()), /Web search/);
-  await frame.click('flip', { key: 'code' });
-  await frame.click('flip', { key: 'images' });
-  await frame.click('flip', { key: 'images' });
-  await frame.key('Escape');
-  await frame.write('Draw it');
+  assert.equal(sent(fake).length, 0);
+  assert.match(hint(frame), /Tide planner takes no files\. Take them out/);
+  await frame.click('drop-to');
+  assert.ok(frame.find('attach'));
+  box(frame).focus();
   await frame.key('Enter');
-  assert.deepEqual(sent(fake)[0], { chat: 'ch-1', assistant: 'as-ledger', text: 'Draw it', files: [], model: 'deep', sources: ['src-handbook'], code: true, images: false });
-  fake.end(await last(fake));
-  await settle();
-  await frame.show('chat', 'ch-2');
-  await frame.write('And here');
-  await frame.key('Enter');
-  assert.deepEqual(sent(fake).at(-1), { chat: 'ch-2', assistant: 'as-tides', text: 'And here', files: [] }, 'another chat has its own choices');
-  fake.end(await last(fake));
-  await settle();
-});
-test('a picker whose list can’t be read says so and tries again', async t => {
-  const { fake, frame } = await open(t);
-  fake.fail('models.list', 'offline');
-  await frame.click('open-picker', { kind: 'model' });
-  assert.match(words(frame.menu()), /Can’t reach codemie\.example\.com/);
-  fake.heal('models.list');
-  await frame.click('pick-again');
-  assert.match(words(frame.menu()), /Deep model/);
-});
-test('a new chat that asks before every tool keeps to it once it exists', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await frame.click('toggle-panel');
-  assert.equal(frame.find('policy', { id: 'auto' }).getAttribute('aria-disabled'), 'true');
-  await frame.click('policy', { id: 'ask' });
-  await frame.write('Hello');
-  await frame.key('Enter');
-  assert.equal(sent(fake)[0].ask, true);
-  assert.deepEqual(fake.asked('chat.policy'), [{ chat: 'ch-new-1', assistant: 'as-ledger', policy: 'ask' }]);
-  assert.equal(frame.find('policy', { id: 'ask' }).getAttribute('aria-pressed'), 'true');
-  fake.end(await last(fake));
-  await settle();
-});
-
-// ---------------------------------------------------------------- what a new chat brings
-test('a new chat: a starter is sent on a click; without an assistant it asks for one', async t => {
-  const { fake, frame } = await open(t, 'new/as-ledger');
-  await frame.click('say');
-  assert.deepEqual(sent(fake), [{ assistant: 'as-ledger', text: 'What changed this week?', files: [] }]);
-  fake.end(await last(fake));
-  await settle();
-  const other = await open(t, 'new', { before: f => { f.data.chats.length = 0; } });
-  await other.frame.write('Hello');
-  await other.frame.key('Enter');
-  assert.equal(sent(other.fake).length, 0);
-  assert.match(hint(other.frame), /Choose an assistant first/);
-  assert.equal(box(other.frame).value, 'Hello');
-});
-test('a new chat starts with the assistant from the settings, else with the one used last', async t => {
-  const one = await open(t, 'new', { settings: { assistant: 'as-tides' } });
-  assert.match(words(one.frame.html()), /What as-tides does\./);
-  const two = await open(t, 'new');
-  assert.match(words(two.frame.html()), /What as-ledger does\./);
-  await two.frame.click('new-with', { id: 'as-tides' });
-  assert.equal(two.frame.went.at(-1), 'chat/new/as-tides');
-});
-test('a meeting’s notes come as a file, what a skill brings is turned on, and both only once', async t => {
-  const { fake, frame } = await open(t, 'new');
-  await frame.slots['call.menu'][0].run({ call: { name: 'm-1', title: 'Planning', notes: true } });
-  await settle();
-  frame.html();
-  assert.match(chips(frame)[0].join(' '), /^ready Planning\.md/);
-  assert.equal(fake.asked('files.paste').length, 1);
-  await frame.show('skills', 'sk-digest');
-  await frame.click('skill-chat', { id: 'sk-digest' });
-  assert.match(words(frame.html()), /Skills 1/);
-  assert.equal(fake.asked('files.paste').length, 1);
-  await frame.write('What did we decide?');
-  await frame.key('Enter');
-  assert.deepEqual([sent(fake)[0].skills, sent(fake)[0].files.length], [['sk-digest'], 1]);
-  fake.end(await last(fake));
-  await settle();
-});
-test('a starter from an assistant’s page is sent at once', async t => {
-  const { fake, frame } = await open(t, 'new');
-  await frame.show('assistants', 'as-ledger');
-  const starter = frame.doc.querySelector('.starter');
-  await frame.click(starter.dataset.act, { ...(starter.dataset.text ? { text: starter.dataset.text } : {}) });
-  await settle();
-  frame.html();
-  assert.deepEqual(sent(fake), [{ assistant: 'as-ledger', text: 'What changed this week?', files: [] }]);
-  assert.equal(frame.went.at(-1), 'chat/ch-new-1');
-  fake.end(await last(fake));
-  await settle();
+  assert.equal(sent(fake)[0].files.length, 1);
+  await endAll(fake);
 });

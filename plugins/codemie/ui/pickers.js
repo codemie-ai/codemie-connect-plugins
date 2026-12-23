@@ -1,7 +1,8 @@
 // The menus that choose what a message goes with: the model, tools, skills, data sources, and the
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
-import { call, closeMenu, esc, go, guard, item, link, listenTo, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
-import { draftOf, learn, main, NEW, picksOf } from './talk.js';
+import { atEnd, call, closeMenu, esc, go, guard, item, link, listenTo, on, openMenu, paintMenu, redraw, S, search, SEPARATOR, toast } from './kit.js';
+import { offerBox, setBox } from './box.js';
+import { answerer, draftOf, learn, letNewGo, main, NEW, picksOf, takesWords } from './chat-state.js';
 
 export const MOST_SKILLS = 10;
 const TYPING = 250;
@@ -20,12 +21,15 @@ export async function listOf(key, read) {
   s.lists.set(key, { reading: true });
   const got = await read().then(items => ({ items }), fault => ({ fault }));
   s.lists.set(key, got);
-  if (S.chat === s) { redraw(); paintPicker(); }
+  if (S.chat === s) { redraw(); paintPicker(); paintTools(); }
 }
 const modelsKey = () => `models:${projectOf() ?? ''}`;
 const sourcesKey = () => `sources:${projectOf()}`;
 export const models = () => S.chat.lists.get(modelsKey());
 export const loadModels = () => listOf(modelsKey(), () => call('models.list', projectOf() ? { project: projectOf() } : {}));
+/** The models that make pictures; `[]` when CodeMie has none. */
+const makersKey = () => `makers:${projectOf() ?? ''}`;
+const loadMakers = () => listOf(makersKey(), () => call('models.list', { ...(projectOf() ? { project: projectOf() } : {}), makes: 'images' }));
 const loadSources = () => (projectOf() ? listOf(sourcesKey(), () => call('sources.list', { project: projectOf() })) : null);
 
 /** The model the next message goes to, by name; '' when nobody said it yet. */
@@ -33,17 +37,34 @@ export function modelName(id = picksOf().model ?? S.chat.one?.model) {
   if (id) return models()?.items?.find(m => m.id === id)?.name ?? id;
   return S.chat.who.get(main()?.id)?.item?.model ?? '';
 }
+/** The model the message in the box goes to, by its name, when it has pictures and that model is known
+ *  not to read them; else ''. */
+export function sightless() {
+  const d = draftOf();
+  const who = answerer();
+  if (!who || takesWords(who) || !d.files.some(f => f.picture)) return '';
+  const name = picksOf().model ?? (d.to ? null : S.chat.one?.model) ?? S.chat.who.get(who.id)?.item?.model;
+  const model = models()?.items?.find(m => m.id === name || m.name === name);
+  return model?.images === false ? model.name || model.id : '';
+}
+/** Reads the lists that what is on screen needs, once each: after a failure only a menu asks again. */
+export function wantLists() {
+  if (S.account.state !== 'in') return;
+  const { lists, panel } = S.chat;
+  if ((panel || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey())) loadModels();
+  if (panel && !lists.has(makersKey())) loadMakers();
+}
 const TOOLS = [
   ['web', 'Web search', 'Look things up online', () => S.account.features?.webSearch !== false],
   ['code', 'Run code', 'For tables, charts and calculations', () => S.account.features?.codeInterpreter !== false],
-  ['images', 'Make images', 'Draw pictures with an image model', () => models()?.items?.some(m => m.images) !== false],
+  ['images', 'Make images', 'Draw pictures with an image model', () => S.chat.lists.get(makersKey())?.items?.length > 0],
 ];
 /** The tools this account can turn on for a chat, as `[key, name, what for]`. */
 export const tools = () => TOOLS.filter(([, , , has]) => has());
 
 // ---------------------------------------------------------------- one menu with a search
-/** The open picker: `{kind, el, q, items, state, fault, box}`; `box`: it was opened by a character
- *  typed in the message box, which goes once something is picked. */
+/** The open picker: `{kind, el, q, items, of, fault, box}`; `of`: the search its rows belong to; `box`:
+ *  it was opened by a character typed in the message box, which goes once something is picked. */
 let picker = null;
 const turn = guard();
 let typing = null;
@@ -88,7 +109,14 @@ function pickerHtml() {
       : items.slice(0, 100).map(k.row).join('') || `<p class="pop-none" role="status">${q.trim() ? k.none : 'There is nothing to pick yet.'}</p>`;
   return `${search('find-pick', k.find, q)}<div class="pop-list">${q ? '' : k.first?.() ?? ''}${rows}</div>${k.foot() ? `<p class="pop-foot">${esc(k.foot())}</p>` : ''}`;
 }
-function paintPicker() { if (picker) paintMenu(picker.el, pickerHtml()); }
+function paintPicker() {
+  if (!picker?.el) return;
+  const row = picker.el.contains(document.activeElement) ? document.activeElement : null;
+  const { act, id } = row?.dataset ?? {};
+  paintMenu(picker.el, pickerHtml());
+  // The row under the keyboard is another one now: Return must not pick that.
+  if (act && (!row.isConnected || row.dataset.act !== act || row.dataset.id !== id)) picker.el.querySelector('input')?.focus({ preventScroll: true });
+}
 async function readPicker() {
   const k = KINDS[picker.kind];
   const mine = turn.take();
@@ -97,12 +125,12 @@ async function readPicker() {
   picker.fault = null;
   const got = await k.read(q ? { search: q } : {}).then(items => ({ items }), fault => ({ fault }));
   if (!mine() || !picker) return;
-  Object.assign(picker, got);
+  Object.assign(picker, got, { of: q });
   paintPicker();
 }
 /** Opens the menu of a kind at `anchor`; `box`: a character in the message box opened it. */
 export function openPicker(kind, anchor, { box = false, ...opts } = {}) {
-  picker = { kind, q: '', items: null, fault: null, box, el: null };
+  picker = { kind, q: '', items: null, of: null, fault: null, box, el: null };
   const mine = picker;
   picker.el = openMenu(anchor, pickerHtml(), { label: KINDS[kind].label, role: 'dialog', width: 340, above: true, ...opts, onClose: () => { if (picker === mine) { picker = null; turn.drop(); clearTimeout(typing); } } });
   if (!mine.el) { picker = null; return; }
@@ -116,16 +144,28 @@ on('find-pick', el => {
   typing = setTimeout(readPicker, TYPING);
 });
 on('pick-again', () => { if (picker) { picker.el.querySelector('input')?.focus(); readPicker(); } });
+/** Picks the first row, of what is typed: rows of an older search are read anew before. */
+async function pickFirst() {
+  const mine = picker;
+  const q = mine.q.trim();
+  if (!KINDS[mine.kind].here && mine.of !== q) {
+    clearTimeout(typing);
+    await readPicker();
+    if (picker !== mine || mine.q.trim() !== q || mine.of !== q) return;
+  }
+  mine.el.querySelector('.pop-list .menu-item')?.click();
+}
 /** Return in the search picks the first row; called once, when the plugin starts. */
-export const startPickers = () => listenTo('keydown', event => {
-  if (!picker || event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.target.dataset?.input !== 'find-pick') return;
-  event.preventDefault();
-  picker.el.querySelector('.pop-list .menu-item')?.click();
-});
+export function startPickers() {
+  listenTo('keydown', event => {
+    if (!picker || event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.target.dataset?.input !== 'find-pick') return;
+    event.preventDefault();
+    if (!event.repeat) pickFirst();
+  });
+  atEnd(() => { clearTimeout(typing); turn.drop(); picker = null; });
+}
 
-/** The character that opened the picker goes; composer.js gives what puts a text into the box. */
-let setBox = null;
-export const boxIs = fn => { setBox = fn; };
+/** The character that opened the picker goes. */
 function picked() {
   if (!picker?.box) return false;
   const d = draftOf();
@@ -152,17 +192,23 @@ on('pick-assistant', el => {
   const s = S.chat;
   if (!picked()) closeMenu(true);
   learn(id);
-  if (s.at.key === NEW) { go(`chat/${NEW}/${id}`, { replace: true }); return; }
+  // While the first message is on its way, the choice is for the one after it.
+  if (s.at.key === NEW && draftOf().sending === null) { go(`chat/${NEW}/${id}`, { replace: true }); return; }
   draftOf().to = id === main()?.id ? null : { id, name };
   redraw();
 });
-on('new-with', el => go(`chat/${NEW}/${el.dataset.id}`));
-on('drop-to', () => { draftOf().to = null; redraw(); });
+on('new-with', el => { letNewGo(); go(`chat/${NEW}/${el.dataset.id}`); });
+on('drop-to', () => { draftOf().to = null; offerBox(); redraw(); });
 
 // ---------------------------------------------------------------- tools
 let toolsMenu = null;
 const LEVELS = { hidden: 'Hidden', summary: 'Summary', full: 'Full' };
-const toolsHtml = () => `${tools().map(([key, name, note]) => item(name, 'flip', { note, on: picksOf()[key] === true, many: true, data: { key } })).join('')}
+const SET = new Map([[true, 'On in this chat'], [false, 'Off in this chat']]);
+const toolsHtml = () => `${tools().map(([key, name, note]) => item(name, 'flip', { note: SET.get(picksOf()[key]) ?? note, on: picksOf()[key] === true, many: true, data: { key } })).join('')}
+  <p class="pop-foot">What you leave alone stays as the assistant is set.</p>
   ${SEPARATOR}${item('What it did', 'show-panel', { ic: 'eye', note: LEVELS[picksOf().level ?? S.settings.steps] })}${item('Before a tool runs', 'show-panel', { ic: 'shield', note: 'What it asks you first' })}`;
-on('tools-menu', el => { loadModels(); toolsMenu = openMenu(el, toolsHtml(), { label: 'Tools', above: true, width: 280 }); });
-on('flip', el => { const p = picksOf(); const { key } = el.dataset; p[key] = p[key] !== true; paintMenu(toolsMenu, toolsHtml()); redraw(); });
+function paintTools() { if (toolsMenu) paintMenu(toolsMenu, toolsHtml()); }
+on('tools-menu', el => { toolsMenu = openMenu(el, toolsHtml(), { label: 'Tools', above: true, width: 280 }); loadMakers(); });
+// As the assistant is set, on, off, and so on.
+on('flip', el => { const p = picksOf(); const { key } = el.dataset; p[key] = p[key] === null ? true : p[key] ? false : null; paintTools(); redraw(); });
+on('tool', el => { picksOf()[el.dataset.key] = { on: true, off: false }[el.value] ?? null; redraw(); });

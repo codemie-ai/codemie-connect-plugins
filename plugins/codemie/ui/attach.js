@@ -1,7 +1,8 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, S, toast } from './kit.js';
-import { draftOf } from './talk.js';
+import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, toast } from './kit.js';
+import { offerBox } from './box.js';
+import { draftOf } from './chat-state.js';
 
 export const MOST_FILES = 20;
 const MOST_BYTES = 100 * 1_048_576;
@@ -38,9 +39,6 @@ async function upload(chips, op, args) {
   redraw();
 }
 
-/** Why the assistant of this chat takes no files, or ''. */
-export const noFiles = who => (who && S.chat.who.get(who.id)?.item?.takesFiles === false ? `${who.name || 'This assistant'} takes no files` : '');
-
 /** Files dropped on the page, as Connect's handles. */
 export async function drop(files) {
   const d = draftOf();
@@ -69,12 +67,12 @@ function base64(bytes) {
   for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
   return btoa(text);
 }
-/** Pictures from the clipboard. A copied text wins: a table is copied as both. */
+const picturesOf = event => [...event.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/'));
+/** Whether a paste brings pictures. A copied text wins: a table is copied as both. */
+export const hasPictures = event => picturesOf(event).length > 0 && !event.clipboardData.getData('text/plain');
+/** Pictures from the clipboard. */
 export function paste(event) {
-  const { files = [], getData } = event.clipboardData ?? {};
-  const pictures = [...files].filter(f => f.type.startsWith('image/'));
-  if (!pictures.length || getData?.call(event.clipboardData, 'text/plain')) return undefined;
-  event.preventDefault();
+  const pictures = picturesOf(event);
   const d = draftOf();
   redraw();
   return Promise.all(add(d, pictures.map(f => chip(f.name || 'Picture.png', f.size, f.size > MOST_PASTED ? { state: 'bad', message: 'A pasted picture can have 8 MB. Drop the file here instead.' } : { from: f })))
@@ -91,7 +89,7 @@ export const put = (d, files) => Promise.all(files.map(f => {
   return c && upload([c], ...c.again);
 }));
 
-on('drop-file', el => { const d = draftOf(); d.files = d.files.filter(f => f.key !== el.dataset.key); d.held = false; redraw(); });
+on('drop-file', el => { const d = draftOf(); d.files = d.files.filter(f => f.key !== el.dataset.key); d.held = false; offerBox(); redraw(); });
 
 export const chipHtml = f => `<span class="file ${f.state}">${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
 export const picking = () => busy('attach');
