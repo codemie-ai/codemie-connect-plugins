@@ -280,11 +280,11 @@ test('another account, seen when a page opens: nothing of the first stays, and t
 });
 
 test('chat and analytics opened first: the account is read there too', async t => {
-  for (const id of ['chat', 'analytics']) {
-    assert.match(await (await openFrame(t, { codemie: fakeCodemie(t) })).show(id), /next version/, id);
+  for (const [id, shown] of [['chat', /data-input="draft"/], ['analytics', /next version/]]) {
+    assert.match(await (await openFrame(t, { codemie: fakeCodemie(t) })).show(id), shown, id);
     const frame = await openFrame(t, { codemie: fakeCodemie(t, { state: 'out' }) });
     assert.match(await frame.show(id), /data-act="sign-in"/, id);
-    assert.match(await frame.click('sign-in'), /next version/, id);
+    assert.match(await frame.click('sign-in'), shown, id);
   }
 });
 
@@ -316,16 +316,15 @@ test('⌘K, a meeting’s menu and the pages: what the plugin adds to Connect', 
   assert.deepEqual(frame.palette.map(p => p.label), ['New CodeMie chat', 'CodeMie assistants', 'CodeMie skills', 'CodeMie analytics']);
   for (const item of frame.palette) item.run();
   assert.deepEqual(frame.went, ['chat/new', 'assistants', 'skills', 'analytics']);
-  for (const id of ['chat', 'analytics']) {
-    const html = await frame.show(id);
-    assert.match(html, /<h1/, id);
-    assert.match(html, /next version/, `${id} is a placeholder until its own change`);
-  }
-  assert.ok(frame.styles.length === 1 && frame.styles[0].includes('.cmx'), 'one stylesheet');
+  for (const id of ['chat', 'assistants', 'skills', 'analytics']) assert.match(await frame.show(id), /<h1/, id);
+  assert.match(await frame.show('analytics'), /next version/, 'a placeholder until its own change');
+  assert.equal(frame.styles.length, 2);
+  assert.ok(frame.styles.every(css => css.includes('.cmx')), 'the base styles and the chat’s');
 });
 
 test('Ask CodeMie: a new chat with the meeting’s notes as a file', async t => {
-  const frame = await openFrame(t, { codemie: fakeCodemie(t), commands: { notes: ({ folder }) => ({ title: `Tides/2026: ${folder}`, text: 'We chose ☕.' }) } });
+  const codemie = fakeCodemie(t);
+  const frame = await openFrame(t, { codemie, commands: { notes: ({ folder }) => ({ title: `Tides/2026: ${folder}`, text: 'We chose ☕.' }) } });
   const [item] = frame.slots['call.menu'];
   const meeting = { kind: 'call', call: { name: '2026-12-20_100000 Tides', title: 'Tides', notes: true } };
   assert.equal(item.label, 'Ask CodeMie');
@@ -335,17 +334,18 @@ test('Ask CodeMie: a new chat with the meeting’s notes as a file', async t => 
   assert.deepEqual(frame.went, ['chat/new'], 'the page opens at once, while the click still counts');
   assert.equal(S.draft.reading, true);
   await settle();
-  assert.equal(S.draft.reading, false);
-  assert.deepEqual(S.draft.files.map(f => [f.name, f.type, Buffer.from(f.data, 'base64').toString('utf8')]), [['Tides-2026- 2026-12-20_100000 Tides.md', 'text/markdown', 'We chose ☕.']]);
+  assert.equal(S.draft, null, 'the chat page took it');
+  assert.deepEqual(codemie.asked('files.paste').map(f => [f.name, f.type, Buffer.from(f.data, 'base64').toString('utf8')]), [['Tides-2026- 2026-12-20_100000 Tides.md', 'text/markdown', 'We chose ☕.']]);
 });
 
 test('Ask CodeMie: notes that can’t be read are said, and the chat stays', async t => {
   const frame = await openFrame(t, { codemie: fakeCodemie(t), commands: { notes: () => { throw Object.assign(new Error('not_found: Tides: no minutes yet'), { code: 'not_found' }); } } });
   frame.slots['call.menu'][0].run({ kind: 'call', call: { name: 'x', title: 'Tides', notes: true } });
   await settle();
-  assert.equal(S.draft.reading, false);
-  assert.deepEqual(S.draft.files, []);
-  assert.match(S.draft.trouble, /notes/);
+  assert.equal(S.draft, null);
+  assert.match(frame.html(), /data-input="draft"/);
+  assert.equal(frame.notices.length, 1);
+  assert.match(frame.notices[0], /notes/);
 });
 
 test('go is Connect’s, by page and route; to the page on screen it opens that again', async t => {

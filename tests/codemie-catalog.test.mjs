@@ -140,15 +140,15 @@ test('hostile text in every field stays text, attributes included', async t => {
 });
 
 test('assistant details: what it does, what it may do, what it needs', async t => {
-  const { frame } = await start(t);
+  const { codemie, frame } = await start(t);
   const html = await frame.show('assistants', 'as-ledger');
   const words = read(html);
   for (const part of ['Ledger reader', 'by Mira Holt', 'What as-ledger does.', 'What changed this week?', 'Answer in short sentences.', 'Plain model',
     'Tracker', 'Find issue, Read issue', 'tide-server', 'Harbor handbook', 'meeting-digest', 'Tide planner', 'TRACKER_TOKEN', 'Your tracker sign-in',
     'Asks before tools that change something', 'The project']) assert.ok(words.includes(part), part);
   await frame.click('starter', { id: 'as-ledger', text: 'What changed this week?' });
-  assert.equal(frame.went.at(-1), 'chat/new/as-ledger');
-  assert.deepEqual([S.draft.assistant, S.draft.text, S.draft.send], ['as-ledger', 'What changed this week?', true]);
+  assert.equal(frame.went[0], 'chat/new/as-ledger');
+  assert.deepEqual(codemie.asked('chat.send'), [{ assistant: 'as-ledger', text: 'What changed this week?', files: [] }], 'a starter is sent at once');
 });
 
 test('details: open and edit in CodeMie, and copy the link', async t => {
@@ -432,8 +432,8 @@ test('skill details: its files, read one at a time', async t => {
   await frame.click('copy-file');
   assert.match(frame.copied[0], /# sk-lamps/);
   await frame.click('skill-chat', { id: 'sk-lamps' });
-  assert.deepEqual(S.draft.skills, [{ id: 'sk-lamps', name: 'lamp-check' }]);
   assert.equal(frame.went.at(-1), 'chat/new');
+  assert.match(read(await frame.click('toggle-panel')), /Skills lamp-check/, 'the skill is turned on in the new chat');
 });
 
 test('a very long file is drawn from its beginning only', async t => {

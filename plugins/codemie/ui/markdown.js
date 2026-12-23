@@ -14,7 +14,36 @@ const FILE = 'sandbox:/v1/files/';
  *  is a button `data-act="file"` with `data-file`, `data-name` and, for a picture, `data-picture`. */
 export function md(text, { files = [] } = {}) {
   const known = new Map((files ?? []).map(f => [f.file, f]));
-  return blocks(String(text ?? '').replace(/\r\n?/g, '\n').split('\n'), known, 0);
+  return blocks(String(text ?? '').split(LINE), known, 0).join('');
+}
+const LINE = /\r\n?|\n/;
+
+/**
+ * For a text that grows at its end: `const read = growing(); read(text)` gives `{past, now}`, where
+ * `past` are the finished blocks, each one element that never changes again, and `now` is the rest.
+ * `past` in one string and `now` after it are `md(text)`. Only what follows `past` is parsed.
+ */
+export function growing() {
+  let past = [];
+  let at = 0;
+  return text => {
+    if (text.length < at) { past = []; at = 0; }
+    const tail = text.slice(at);
+    const lines = tail.split(LINE);
+    const starts = [];
+    const out = blocks(lines, new Map(), 0, false, starts);
+    // Where a block begins is certain once its first two lines are there: the second may still make
+    // a table of them, and that would end the paragraph before.
+    let sure = 0;
+    for (let k = 1; k < starts.length; k += 1) if (starts[k] <= lines.length - 3) sure = k;
+    if (sure) {
+      past = [...past, ...out.slice(0, sure)];
+      const ends = new RegExp(LINE, 'g');
+      for (let n = 0; n < starts[sure]; n += 1) ends.exec(tail);
+      at += ends.lastIndex;
+    }
+    return { past, now: out.slice(sure).join('') };
+  };
 }
 
 /** An address that may be opened: `https:`, and not one that hides its host behind a name. */
@@ -64,20 +93,24 @@ function isRule(line) {
 }
 const quoted = line => /^ {0,3}>/.test(line);
 
-/** `inItem`: the first paragraph stands without its `<p>`, as a list item's text. */
-function blocks(lines, files, depth, inItem = false) {
+/** The blocks of `lines`, each as HTML. `inItem`: the first paragraph stands without its `<p>`, as a
+ *  list item's text. `starts` gets the line each block begins at. */
+function blocks(lines, files, depth, inItem = false, starts = []) {
   const out = [];
   let para = [];
+  let begin = 0;
   const flush = () => {
     if (!para.length) return;
     const html = inline(para.join('\n').trimEnd(), files);
     out.push(inItem && !out.length ? html : `<p>${html}</p>`);
+    starts.push(begin - para.length);
     para = [];
   };
-  const add = html => { flush(); if (inItem && !out.length) out.push(''); out.push(html); };
+  const add = html => { flush(); if (inItem && !out.length) out.push(''); out.push(html); starts.push(begin); };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
+    begin = i;
     const fence = fenceOf(line);
     if (fence) {
       const { marks, lang } = fence;
@@ -101,7 +134,7 @@ function blocks(lines, files, depth, inItem = false) {
     if (depth < DEPTH && quoted(line)) {
       const inner = [];
       while (i < lines.length && quoted(lines[i])) { inner.push(lines[i].slice(lines[i].indexOf('>') + 1).replace(/^ /, '')); i += 1; }
-      add(`<blockquote>${blocks(inner, files, depth + 1)}</blockquote>`);
+      add(`<blockquote>${blocks(inner, files, depth + 1).join('')}</blockquote>`);
       continue;
     }
     if (line.includes('|') && isDelimiter(lines[i + 1])) {
@@ -120,8 +153,9 @@ function blocks(lines, files, depth, inItem = false) {
     para.push(line.trimStart());
     i += 1;
   }
+  begin = i;
   flush();
-  return out.join('');
+  return out;
 }
 const isRun = (text, c) => { for (const x of text) if (x !== c) return false; return true; };
 /** A heading's text without the `#`s that may close it. */
@@ -160,7 +194,7 @@ function list(lines, at, first, files, depth) {
   return [`<${tag}${from}>${items.map(body => {
     const box = /^\[([ xX])\][ \t]/.exec(body[0]);
     if (box) body[0] = `${box[1] === ' ' ? '☐' : '☑'} ${body[0].slice(4)}`;
-    return `<li>${blocks(body, files, depth + 1, true)}</li>`;
+    return `<li>${blocks(body, files, depth + 1, true).join('')}</li>`;
   }).join('')}</${tag}>`, i];
 }
 

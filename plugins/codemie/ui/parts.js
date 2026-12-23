@@ -23,12 +23,13 @@ export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, disabled } = 
 export const more = (label, act, opts = {}) => ibtn('dots', label, act, opts).replace(' title=', ' aria-haspopup="menu" title=');
 /** Words that act like a link inside the plugin. */
 export const link = (label, act, d = {}) => `<button type="button" class="link" data-act="${act}"${data(d)}>${esc(label)}</button>`;
-/** A row of a menu. `note` is a second, smaller line; `on` ticks it; `href` makes it a web address. */
-export const item = (label, act, { ic, data: d = {}, note, on, danger, href } = {}) => {
+/** A row of a menu. `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
+ *  any of them; `href` makes it a web address. */
+export const item = (label, act, { ic, data: d = {}, note, on, many, danger, href } = {}) => {
   const inner = `${ic ? icon(ic) : ''}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
   const cls = `menu-item${danger ? ' danger' : ''}`;
   if (href) return `<a class="${cls}" role="menuitem" href="${esc(href)}">${inner}</a>`;
-  return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;
+  return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitem${many ? 'checkbox' : 'radio'}" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;
 };
 export const SEPARATOR = '<div class="menu-sep" role="separator"></div>';
 
@@ -77,6 +78,8 @@ export const compact = n => (n >= 1e9 ? short(n / 1e9, 'B') : n >= 999_500 ? sho
 /** 12 400. */
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
 export const kb = n => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+/** Money: $12.40, and “under $0.01” for less. */
+export const usd = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`);
 /** “1 file”, “3 files”. */
 export const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const KINDS = [[/\.(sh|py|js|mjs|ts|rb|go|sql|json|ya?ml|toml|html|css)$/i, 'file-code'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(png|jpe?g|gif|webp|svg)$/i, 'picture']];

@@ -44,7 +44,7 @@ class Text {
 }
 class Element {
   constructor(doc, tag) {
-    Object.assign(this, { ownerDocument: doc, nodeType: 1, tagName: tag.toUpperCase(), nodeName: tag.toUpperCase(), map: new Map(), childNodes: [], parentNode: null, style: {}, scrollTop: 0, offsetWidth: 0, offsetHeight: 0 });
+    Object.assign(this, { ownerDocument: doc, nodeType: 1, tagName: tag.toUpperCase(), nodeName: tag.toUpperCase(), map: new Map(), childNodes: [], parentNode: null, style: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetWidth: 0, offsetHeight: 0 });
     this.dataset = new Proxy({}, {
       get: (_, k) => (typeof k === 'string' ? this.getAttribute(`data-${k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`) ?? undefined : undefined),
     });
@@ -58,7 +58,7 @@ class Element {
   get disabled() { return this.hasAttribute('disabled'); }
   get isConnected() { return this.ownerDocument.body.contains(this); }
   get value() { return this.typed ?? (this.tagName === 'SELECT' ? (this.querySelector('option[selected]') ?? this.querySelector('option'))?.getAttribute('value') ?? '' : this.tagName === 'TEXTAREA' ? this.textContent : this.getAttribute('value') ?? ''); }
-  set value(v) { this.typed = String(v); }
+  set value(v) { this.typed = String(v); this.caret = undefined; }
   get textContent() { return this.childNodes.map(n => n.textContent).join(''); }
   get innerHTML() { return this.childNodes.map(n => (n.nodeType === 3 ? encode(n.nodeValue) : n.outerHTML)).join(''); }
   get outerHTML() {
@@ -75,6 +75,17 @@ class Element {
   closest(selector) { for (let at = this; at?.nodeType === 1; at = at.parentNode) if (matches(at, selector)) return at; return null; }
   querySelectorAll(selector) { return this.childNodes.flatMap(n => (n.nodeType === 1 ? [...(matches(n, selector) ? [n] : []), ...n.querySelectorAll(selector)] : [])); }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  get classList() { return { contains: c => this.className.split(/\s+/).includes(c) }; }
+  get children() { return this.childNodes.filter(n => n.nodeType === 1); }
+  get childElementCount() { return this.children.length; }
+  insertAdjacentHTML(where, html) {
+    const nodes = parse(this.ownerDocument, html).childNodes.slice();
+    const [home, at] = where === 'beforebegin' ? [this.parentNode, this.parentNode.childNodes.indexOf(this)] : [this, where === 'afterbegin' ? 0 : this.childNodes.length];
+    for (const n of nodes) n.parentNode = home;
+    home.childNodes.splice(at, 0, ...nodes);
+  }
+  get selectionStart() { return this.caret ?? this.value.length; }
+  setSelectionRange(from) { this.caret = from; }
   getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   focus() { if (this.isConnected && !this.disabled && this.matches(FOCUSABLE)) this.ownerDocument.focused = this; }
   click() { if (!this.disabled) this.ownerDocument.fire('click', this); }
@@ -139,6 +150,7 @@ export function createPage() {
   const doc = {
     ...hear('document'), focused: null, hidden: false, scrollingElement: { scrollTop: 0 }, hasFocus: () => true,
     createElement: tag => new Element(doc, tag),
+    getElementById: id => doc.body.querySelector(`#${id}`),
     querySelector: s => doc.body.querySelector(s), querySelectorAll: s => doc.body.querySelectorAll(s),
     changed: (el, name) => { for (const w of watchers) if (w.el === el && w.names.includes(name)) queueMicrotask(() => { if (watchers.includes(w)) w.fn([]); }); },
     /** What a browser says: an element that left the page or was turned off has no focus. */
@@ -163,5 +175,5 @@ export function createPage() {
     observe(el, { attributeFilter }) { this.watch = { el, names: attributeFilter, fn: this.fn }; watchers.push(this.watch); }
     disconnect() { watchers.splice(watchers.indexOf(this.watch), 1); }
   }
-  return { doc, win: hear('window'), install: () => Object.assign(globalThis, { document: doc, MutationObserver, innerWidth: 1200, innerHeight: 800 }) };
+  return { doc, win: hear('window'), install: () => Object.assign(globalThis, { document: doc, MutationObserver, innerWidth: 1200, innerHeight: 800, requestAnimationFrame: fn => setImmediate(fn) }) };
 }

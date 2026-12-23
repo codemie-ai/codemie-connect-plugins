@@ -10,6 +10,8 @@
 //   fake.screen = false; fake.answer = false;      // off screen; the user says No in Connect's dialog
 //   fake.person = { username: 'oskar.lind' };      // who signs in next, when it is somebody else
 //   const { stream } = await fake.call('chat.send', …); fake.write(stream, 'Hello'); fake.end(stream);
+//   fake.tick(stream); fake.drop(stream);           // 25 s went by without news; Connect let it go
+//   fake.dropped.set('h-1', 'plan.pdf'); fake.refused.set('plan.pdf', 'It is too large.');
 import assert from 'node:assert/strict';
 import { argProblem, OPS } from './codemie-contract.mjs';
 
@@ -110,7 +112,7 @@ function seed(role, state, features) {
 }
 
 export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } = {}) {
-  const fake = { data: seed(role, state, features), calls: [], problems: [], screen: true, answer: true };
+  const fake = { data: seed(role, state, features), calls: [], problems: [], screen: true, answer: true, dropped: new Map(), refused: new Map() };
   const failing = new Map();
   const held = new Map();
   const live = new Map();
@@ -159,8 +161,16 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   };
 
   // ---------------------------------------------------------------- answers that are still coming
-  const wake = s => { s.version += 1; for (const go of s.waiting.splice(0)) go(); };
+  const wake = s => { s.version += 1; fake.stir(s); };
+  fake.stir = s => { for (const go of s.waiting.splice(0)) go(); };
   const streamOf = id => live.get(id) ?? (() => { throw failure('not_found'); })();
+  const going = s => ['running', 'waiting'].includes(s.state);
+  /** The long wait is over and there was nothing new. */
+  fake.tick = id => { const s = streamOf(id); s.idle = true; fake.stir(s); };
+  /** Connect keeps the stream no longer. */
+  fake.drop = id => { const s = streamOf(id); live.delete(id); fake.stir(s); };
+  /** How many `chat.next` of a stream wait right now. */
+  fake.waiting = id => live.get(id)?.waiting.length ?? 0;
   function open(chat, at) {
     const id = `st-${++made}`;
     live.set(id, { chat: chat.id, turn: at, version: 1, epoch: 1, text: '', steps: new Map(), state: 'running', error: null, waiting: [] });
@@ -170,6 +180,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   fake.write = (id, more) => { const s = streamOf(id); s.text += more; wake(s); };
   /** The answer's text, replaced (a new epoch). */
   fake.replace = (id, all) => { const s = streamOf(id); s.text = all; s.epoch += 1; wake(s); };
+  /** The answer belongs to another turn than when it began: one came in before it. */
+  fake.move = (id, at) => { streamOf(id).turn = at; };
   /** A step, new or changed, in `Step`'s shape. */
   fake.step = (id, step) => {
     const s = streamOf(id);
@@ -191,7 +203,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   };
   async function next({ stream, after, epoch, length }) {
     const s = streamOf(stream);
-    while (s.version <= after && s.state === 'running') await new Promise(go => s.waiting.push(go));
+    s.idle = false;
+    while (s.version <= after && going(s) && !s.idle) { await new Promise(go => s.waiting.push(go)); streamOf(stream); }
     const from = epoch === s.epoch && length <= s.text.length ? length : 0;
     return {
       version: s.version, epoch: s.epoch, from, text: s.text.slice(from),
@@ -219,11 +232,12 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   }
   const assistants = () => [...data.assistants, ...data.market];
   const skills = () => [...data.skills, ...data.marketSkills];
+  const runningIn = chat => [...live].find(([, s]) => s.chat === chat && going(s))?.[0] ?? null;
   const chatItem = c => pick(c, ['id', 'name', 'folder', 'pinned', 'updated', 'assistant']);
   const uploaded = names => {
-    const files = names.map(name => ({ file: `ZmlsZS${++made}`, name, type: 'text/plain', picture: false }));
+    const files = names.filter(name => !fake.refused.has(name)).map(name => ({ file: `ZmlsZS${++made}`, name, type: /\.png$/.test(name) ? 'image/png' : 'text/plain', picture: /\.png$/.test(name) }));
     data.files.push(...files);
-    return { files: files.map(f => ({ ...f, size: 12 })), failed: [] };
+    return { files: files.map(f => ({ ...f, size: 12 })), failed: names.filter(name => fake.refused.has(name)).map(name => ({ name, message: fake.refused.get(name) })) };
   };
 
   const answers = {
@@ -247,7 +261,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const c = chatOf(chat);
       const end = before ?? c.turns.length;
       const start = Math.max(0, end - TURNS);
-      const running = [...live].find(([, s]) => s.chat === chat && ['running', 'waiting'].includes(s.state))?.[0] ?? null;
+      const running = runningIn(chat);
       const who = found(assistants(), c.assistant.id);
       const turns = copy(c.turns.slice(start, end));
       if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: who.id }));
@@ -261,20 +275,30 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'chat.send': ({ chat, assistant: who, text, files, turn: at }) => {
       const by = found(assistants(), who);
       let c = chat && chatOf(chat);
+      const sent = data.files.filter(f => files?.includes(f.file));
+      if (c && runningIn(chat)) throw failure('busy');
+      if (at != null && !c?.turns[at]) throw failure('not_found');
       if (!c) {
         c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: by.policy };
         data.chats.unshift(c);
       }
-      if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: data.files.filter(f => files?.includes(f.file)) }));
+      if (at == null) c.turns.push(turn(c.turns.length, text, [], { files: sent }));
+      else if (text) Object.assign(c.turns[at].user, { text, files: sent });
       return { chat: c.id, stream: open(c, at ?? c.turns.length - 1) };
     },
     'chat.next': next,
     'chat.join': ({ chat }) => { const c = chatOf(chat); c.busy = false; return { stream: open(c, c.turns.length - 1) }; },
     'chat.running': () => [...live].map(([stream, s]) => ({ chat: s.chat, name: data.chats.find(c => c.id === s.chat)?.name ?? null, stream, state: s.state })),
-    'chat.stop': ({ chat }) => { for (const [id, s] of live) if (s.chat === chat && ['running', 'waiting'].includes(s.state)) fake.end(id, 'stopped'); },
+    'chat.stop': ({ chat }) => { for (const [id, s] of live) if (s.chat === chat && going(s)) fake.end(id, 'stopped'); },
     'chat.review': ({ chat }) => goOn(chat, 'running'),
     'chat.deny': ({ chat }) => goOn(chat, 'denied'),
-    'chat.policy': ({ chat, policy }) => { chatOf(chat).policy = policy; return { policy }; },
+    'chat.policy': ({ chat, policy }) => {
+      const c = chatOf(chat);
+      const less = p => ['ask', 'smart', 'auto'].indexOf(p);
+      if (less(policy) > less(c.policy) && !fake.answer) throw failure('cancelled');
+      c.policy = policy;
+      return { policy };
+    },
     'chat.rename': ({ chat, name }) => { chatOf(chat).name = name; },
     'chat.pin': ({ chat, on }) => { chatOf(chat).pinned = on; },
     'chat.move': ({ chat, folder }) => { chatOf(chat).folder = folder || null; },
@@ -285,7 +309,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'chat.export': ({ chat, format }) => ({ saved: `${chatOf(chat).name}.${format}` }),
 
     'files.pick': () => uploaded(['plan.txt']),
-    'files.upload': ({ handles }) => uploaded(handles.map((_, i) => `dropped-${i + 1}.txt`)),
+    'files.upload': ({ handles }) => uploaded(handles.map(h => fake.dropped.get(h) ?? `${h}.txt`)),
     'files.paste': ({ name }) => uploaded([name]),
     'files.picture': () => ({ data: data.picture }),
     'files.save': ({ file }) => ({ saved: data.files.find(f => f.file === file)?.name ?? 'file' }),

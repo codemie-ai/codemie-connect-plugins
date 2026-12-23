@@ -1,0 +1,97 @@
+// Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
+// meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
+import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, S, toast } from './kit.js';
+import { draftOf } from './talk.js';
+
+export const MOST_FILES = 20;
+const MOST_BYTES = 100 * 1_048_576;
+/** What `files.paste` takes at most: its text goes through Connect's window. */
+const MOST_PASTED = 8 * 1_048_576;
+let made = 0;
+
+/** A file in the message box, `{key, name, size, state, message}`: `up` (on its way), `ready` (with
+ *  `file`, its token) or `bad` (it can't go, `message` says why). `again` is the call that uploads
+ *  it alone, for as long as that makes sense. */
+const chip = (name, size, more) => ({ key: `f-${made += 1}`, name, size, state: 'up', ...more });
+/** Adds chips to a draft as far as a message takes them, and says when some are left out. */
+function add(d, chips) {
+  const room = Math.max(0, MOST_FILES - d.files.length);
+  const taken = chips.slice(0, room);
+  if (chips.length > room) toast(`A message takes up to ${MOST_FILES} files. ${chips.length - room === 1 ? 'One was' : `${chips.length - room} were`} left out.`);
+  d.files = [...d.files, ...taken];
+  return taken;
+}
+/** Uploads chips with one call; each then becomes the file CodeMie made of it, or says what is wrong. */
+async function upload(chips, op, args) {
+  redraw();
+  try {
+    const { files, failed } = await call(op, args);
+    const open = [...chips];
+    // By name, since a failed one is missing from the list; a name CodeMie changed goes by the order.
+    const next = name => { const i = Math.max(0, open.findIndex(c => c.name === name)); return open.splice(i, 1)[0]; };
+    for (const f of failed) { const c = next(f.name); if (c) Object.assign(c, { state: 'bad', message: f.message || 'CodeMie didn’t take it.', again: null }); }
+    for (const f of files) { const c = next(f.name); if (c) Object.assign(c, { ...f, size: f.size ?? c.size, state: 'ready', again: null }); }
+    for (const c of open) Object.assign(c, { state: 'bad', message: 'CodeMie didn’t take it.', again: null });
+  } catch (fault) {
+    for (const c of chips) Object.assign(c, { state: 'bad', message: `${fault.title}.` });
+  }
+  redraw();
+}
+
+/** Why the assistant of this chat takes no files, or ''. */
+export const noFiles = who => (who && S.chat.who.get(who.id)?.item?.takesFiles === false ? `${who.name || 'This assistant'} takes no files` : '');
+
+/** Files dropped on the page, as Connect's handles. */
+export async function drop(files) {
+  const d = draftOf();
+  const taken = add(d, files.map(f => chip(f.name, f.size, f.size > MOST_BYTES ? { state: 'bad', message: 'It is over 100 MB.' } : { again: ['files.upload', { handles: [f.file] }] })));
+  const good = taken.filter(c => c.state === 'up');
+  if (good.length) await upload(good, 'files.upload', { handles: good.flatMap(c => c.again[1].handles) }); else redraw();
+}
+on('file-again', el => {
+  const c = draftOf().files.find(f => f.key === el.dataset.key);
+  if (c?.state !== 'bad' || !c.again) return undefined;
+  c.state = 'up';
+  return upload([c], ...c.again);
+});
+on('attach', () => {
+  const d = draftOf();
+  return once('attach', async () => {
+    const { files, failed } = await call('files.pick', {});
+    add(d, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
+    redraw();
+  });
+});
+
+/** Bytes as base64, a piece at a time: a call takes only so many arguments. */
+function base64(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+  return btoa(text);
+}
+/** Pictures from the clipboard. A copied text wins: a table is copied as both. */
+export function paste(event) {
+  const { files = [], getData } = event.clipboardData ?? {};
+  const pictures = [...files].filter(f => f.type.startsWith('image/'));
+  if (!pictures.length || getData?.call(event.clipboardData, 'text/plain')) return undefined;
+  event.preventDefault();
+  const d = draftOf();
+  redraw();
+  return Promise.all(add(d, pictures.map(f => chip(f.name || 'Picture.png', f.size, f.size > MOST_PASTED ? { state: 'bad', message: 'A pasted picture can have 8 MB. Drop the file here instead.' } : { from: f })))
+    .filter(c => c.state === 'up').map(async c => {
+      const { from } = c;
+      delete c.from;
+      c.again = ['files.paste', { name: c.name, type: from.type, data: base64(new Uint8Array(await from.arrayBuffer())) }];
+      await upload([c], ...c.again);
+    }));
+}
+/** Files that came as text already, `[{name, type, data}]`: a meeting's notes. */
+export const put = (d, files) => Promise.all(files.map(f => {
+  const [c] = add(d, [chip(f.name, null, { again: ['files.paste', f] })]);
+  return c && upload([c], ...c.again);
+}));
+
+on('drop-file', el => { const d = draftOf(); d.files = d.files.filter(f => f.key !== el.dataset.key); d.held = false; redraw(); });
+
+export const chipHtml = f => `<span class="file ${f.state}">${f.state === 'up' ? '<span class="spin"></span>' : icon(f.state === 'bad' ? 'alert' : f.picture ? 'picture' : fileIcon(f.name))}<span class="cut">${esc(f.name || 'File')}<small>${esc(f.state === 'up' ? 'Uploading…' : f.state === 'bad' ? f.message : f.size ? kb(f.size) : '')}</small></span>${f.state === 'bad' && f.again ? ibtn('refresh', `Upload ${f.name || 'the file'} again`, 'file-again', { cls: 'sm', data: { key: f.key } }) : ''}${ibtn('close', `Remove ${f.name || 'the file'}`, 'drop-file', { cls: 'sm', data: { key: f.key } })}</span>`;
+export const picking = () => busy('attach');

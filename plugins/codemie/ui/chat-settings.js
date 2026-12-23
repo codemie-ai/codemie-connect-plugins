@@ -1,0 +1,81 @@
+// The panel for one chat: who answers and what its tools ask first, the model, skills and data, how
+// much of the steps is shown, the folder and what the chat has used. The pickers are the message
+// box's own (pickers.js); what is chosen here goes with every message of this chat.
+import { btn, call, closeMenu, data, esc, face, ibtn, num, on, once, redraw, S, usd } from './kit.js';
+import { modelName, projectOf, tools } from './pickers.js';
+import { learn, main, NEW, picksOf, readTotals } from './talk.js';
+
+const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
+const LEVELS = [['hidden', 'Hidden', 'Only the answer'], ['summary', 'Summary', 'One line that opens'], ['full', 'Full', 'Every step']];
+
+/** One of several, as buttons: `list` holds `[id, label, what it means]`. */
+const choose = (label, act, list, value, { d = {}, off = [] } = {}) => `<div class="policy" role="group" aria-label="${esc(label)}">${list.map(([id, title, words]) =>
+  `<button type="button" data-act="${act}"${data({ ...d, id })} aria-pressed="${id === value}"${off.includes(id) ? ' aria-disabled="true"' : ''}><span>${esc(title)}</span><small>${esc(words)}</small></button>`).join('')}</div>`;
+const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
+
+/** What an assistant asks before its tools run. */
+function policyHtml(a, isNew) {
+  const { ask } = picksOf();
+  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
+  if (S.account.features?.approvals === false) return `${who}<p>Your company’s CodeMie can’t hold a tool back: they run without asking.</p>`;
+  const now = ask ? 'ask' : a.policy;
+  if (a.policyLocked) return `${who}<p>${esc(POLICIES.find(([id]) => id === a.policy)?.[1] ?? 'It asks as its author decided')}. The author has fixed this.</p>`;
+  return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, now, { d: { assistant: a.id }, off: isNew ? ['auto'] : [] })}
+    ${isNew ? '<p>“Never ask” can be chosen once the chat has begun.</p>' : ''}`;
+}
+const chosen = (list, act) => (list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>${ibtn('close', `Remove ${x.name}`, act, { cls: 'sm', data: { id: x.id, name: x.name } })}</li>`).join('')}</ul>` : '');
+const add = (label, kind, disabled) => btn(label, 'open-picker', { ic: 'plus', cls: 'sm', data: { kind }, disabled }).replace(' data-act=', ' aria-haspopup="dialog" data-act=');
+/** What a chat has used so far, as rows; CodeMie may not know a part of it. */
+export function totalsHtml(totals) {
+  if (!totals) return '<p>Nothing yet.</p>';
+  const { input, output, cost, partial } = totals;
+  const least = partial ? 'at least ' : '';
+  const tokens = n => (n === null ? 'not known' : `${least}${num(n)} tokens`);
+  return `<dl class="facts"><dt>Sent to the model</dt><dd>${tokens(input)}</dd><dt>Answers</dt><dd>${tokens(output)}</dd><dt>Cost</dt><dd>${cost === null ? 'not known' : `${least}${usd(cost)}`}</dd></dl>`;
+}
+
+export function settingsHtml() {
+  const { one, at, who } = S.chat;
+  const p = picksOf();
+  const isNew = at.key === NEW;
+  const first = main();
+  const full = who.get(first?.id)?.item;
+  const people = one ? one.assistants : full ? [full] : [];
+  const hides = people.length > 0 && people.every(a => a.hidesSteps);
+  const project = projectOf();
+  return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
+    ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
+    ${part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' } })}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`)}
+    ${part('Skills', chosen(p.skills, 'pick-skill') + add(p.skills.length ? 'Add another' : 'Add a skill', 'skill'))}
+    ${part('Data sources', `${chosen(p.sources, 'pick-source')}${add(p.sources.length ? 'Add another' : 'Add a source', 'source', !project)}${full?.sources?.length ? `<p>Always on: ${esc(full.sources.map(s => s.name).join(', '))}</p>` : ''}`)}
+    ${part('Tools', `${tools().map(([key, name, words]) => `<div class="opt"><div class="grow"><b>${name}</b><p>${words}</p></div><button type="button" class="sw${p[key] ? ' on' : ''}" role="switch" aria-checked="${p[key] === true}" aria-label="${name}" data-act="flip" data-key="${key}"></button></div>`).join('')}<p>What you leave alone stays as the assistant is set.</p>`)}
+    ${part('What it did before it answered', hides ? '<p>The author of this assistant hides its steps. A tool that needs your OK is still shown.</p>' : choose('What it did before it answered', 'level', LEVELS, p.level ?? S.settings.steps))}
+    ${one ? part('Folder', `${btn(one.folder || 'No folder', 'folder-menu', { ic: 'folder', cls: 'sm wide', data: { id: one.id } })}`) : ''}
+    ${full?.helpers?.length ? part('Assistants it can ask', `<div class="chips">${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${esc(h.id)}">${face(h.name, { size: 's', key: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
+    ${one ? part('Used so far', totalsHtml(one.totals)) : ''}</aside>`;
+}
+
+on('toggle-panel', () => { S.chat.panel = !S.chat.panel; if (S.chat.panel) { learn(main()?.id); freshTotals(); } redraw(); });
+on('show-panel', () => { closeMenu(); S.chat.panel = true; learn(main()?.id); freshTotals(); redraw(); });
+const freshTotals = () => { const { one } = S.chat; if (one?.state === 'ready') readTotals(one).then(redraw, () => {}); };
+on('level', el => {
+  const { chat } = S;
+  picksOf().level = el.dataset.id;
+  // What was opened by hand was opened against the old level.
+  for (const key of chat.folds) if (chat.one && key.startsWith(`${chat.one.id}:`)) chat.folds.delete(key);
+  redraw();
+});
+on('policy', el => {
+  const { id: policy, assistant } = el.dataset;
+  const { one, at } = S.chat;
+  const p = picksOf(at.key);
+  // A new chat has nothing to keep it in: every message then says it itself.
+  if (!one) { p.ask = policy === 'ask'; redraw(); return undefined; }
+  return once('policy', async () => {
+    // Asking less than now opens Connect's dialog; what it gives back is what applies.
+    const got = await call('chat.policy', { chat: one.id, assistant, policy });
+    p.ask = false;
+    const a = one.assistants.find(x => x.id === assistant);
+    if (a) a.policy = got.policy;
+  });
+});

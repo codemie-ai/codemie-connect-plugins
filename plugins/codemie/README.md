@@ -8,7 +8,12 @@ Claude Code or GitHub Copilot, ask about a meeting, and see your last chats and 
 - **Skills**: the same, with every file of a skill readable before you install it. **Install…** asks in Connect's own
   window which coding agent it is for and where it goes: all projects or one. **On this Mac** lists what Connect
   installed, with an update, the folder and Remove for each.
-- **Chat** and **Analytics** have their places in the sidebar; their pages come next.
+- **Chat**: your chats with search, pins and folders, and a message box that takes files, pasted pictures, up to ten
+  skills, data sources and a model. **@** lets another assistant answer one message, **/** adds a skill. Above an answer
+  you see what the assistant did, as much of it as you like: Hidden, Summary or Full. A tool that waits for your OK is
+  shown in the chat, and **Review…** opens Connect's own window with everything it would send. What you type stays until
+  CodeMie has it.
+- **Analytics** has its place in the sidebar; its page comes next.
 - **Today** has a CodeMie widget with your budget and your last chats, the ones that wait for you first.
 - **Notices**, each with its switch in Settings → Plugins → CodeMie: an answer is ready or waits for your OK while its
   chat isn't on screen, and a budget is 80 % used (once until it starts again).

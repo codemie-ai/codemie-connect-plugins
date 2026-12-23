@@ -118,7 +118,7 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .rows{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .cmx .rows>*{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}
 .cmx .rows>*:first-child{border-top:0}
-.cmx .chips{display:flex;flex-wrap:wrap;gap:8px}
+.cmx .chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cmx .chip{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:30px;padding:3px 11px 3px 6px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;letter-spacing:inherit;text-align:left;cursor:pointer}
 .cmx .chip:hover{background:var(--hover);border-color:var(--line-strong)}
 .cmx .chip span:last-child{overflow:hidden;text-overflow:ellipsis}

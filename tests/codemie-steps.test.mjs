@@ -1,0 +1,197 @@
+// What an assistant did before it answered: steps as sentences, folded by the Activity level, and
+// the calls that wait for the user. And the answer's Markdown while it still grows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { askHtml, groupsOf, pickedApart, sentence, stepsHtml, waitingOf } from '../plugins/codemie/ui/steps.js';
+import { growing, md } from '../plugins/codemie/ui/markdown.js';
+
+const EVIL = `"><img src=x onerror=alert(1)>'`;
+let made = 0;
+const step = (name, input, more = {}) => ({ id: `s-${++made}`, parent: null, kind: 'tool', name, input: typeof input === 'string' ? input : JSON.stringify(input ?? {}), output: 'ok', state: 'done', cut: false, ...more });
+const remark = text => step(null, null, { kind: 'text', input: null, output: text });
+const read = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replace(/&#39;|&quot;/g, '"').replace(/\s+/g, ' ').trim();
+const answer = (steps, more = {}) => ({ text: 'Done.', steps, files: [], assistant: 'as-ledger', state: 'done', seconds: 12, ...more });
+const draw = (a, more = {}) => stepsHtml(a, { key: 'k', level: 'summary', open: new Set(), whole: new Map(), ...more });
+/** The same with the calls that wait, which come under the answer’s text. */
+const drawAll = (a, more) => draw(a, more) + askHtml(a, more);
+const safe = html => assert.doesNotMatch(html, /<img|onerror=alert\(1\)>(?!&)/);
+
+test('steps in a sentence', () => {
+  const files = ['a.md', 'b.md', 'c.md'].map(path => step('read_file', { path }));
+  const code = [step('search_code', { query: 'tide' }), step('search_code', { query: 'moon' })];
+  assert.equal(sentence([...files, ...code]), 'Read 3 files, searched code twice');
+  assert.equal(sentence([...files, ...code], { now: true }), 'Reading 3 files, searching code twice');
+  assert.equal(sentence([files[0]]), 'Read a.md');
+  assert.equal(sentence([...code, code[0]]), 'Searched code 3 times');
+  assert.equal(sentence([step('Find issue', { jql: 'x' })]), 'Searched issues');
+  assert.deepEqual(['send_mail', 'send_message', 'reply_to_message'].map(name => sentence([step(name)])), ['Sent mail', 'Sent a message', 'Sent a message']);
+  const shell = step('run_shell_command', { command: 'ls' });
+  assert.deepEqual([[shell], [shell, shell], [step('run_tests')], [step('execute_python'), step('execute_python')], [step('bash')]].map(list => sentence(list)),
+    ['Ran a shell command', 'Ran 2 shell commands', 'Ran tests', 'Ran python twice', 'Ran a command']);
+  assert.equal(sentence([step('mcp__tracker__get_issue', { key: 'TIDE-1' })]), 'Read an issue');
+  assert.equal(sentence([step('get_issue', {}), step('get_issue', {})]), 'Read 2 issues');
+  assert.equal(sentence([step('get_entry', {}), step('get_entry', {})]), 'Read 2 entries');
+  assert.equal(sentence([step('create_issue', {}), step('Bash', { command: 'ls' })]), 'Created an issue, ran a command');
+  assert.equal(sentence([step('list_branches', {})]), 'Listed branches');
+  assert.equal(sentence([step('Harbor pilot', {}), step('Harbor pilot', {})]), 'Used Harbor pilot twice');
+  assert.equal(sentence([step(null, 'x')]), 'Used a tool');
+});
+
+test('a long story ends after three parts', () => {
+  const all = [step('read_file', { path: 'a' }), step('search_code'), step('create_issue'), step('run_tests'), step('delete_branch')];
+  assert.equal(sentence(all, { most: 3 }), 'Read a, searched code, created an issue and 2 more');
+});
+
+test('a tool’s name or input of any shape makes a sentence, and no HTML', () => {
+  for (const input of [null, '', '[]', '"text"', '{"path":', '{"path":{"a":1}}', '{"path":["x"]}', 'null', '42', '{"command":5}']) assert.match(sentence([step('read_file', input)]), /^Read /);
+  for (const name of ['', '   ', '___', '123', 'GET', 'constructor', '__proto__', 'toString', EVIL]) {
+    assert.match(sentence([step(name, '{}')]), /^\p{Lu}/u, JSON.stringify(name));
+    safe(draw(answer([step(name, JSON.stringify({ path: EVIL }), { output: EVIL })]), { level: 'full' }));
+  }
+});
+
+test('neighbours of one kind fold together; a remark, a helper and a refused call stand alone', () => {
+  const steps = [step('read_file'), step('search_code'), remark('Now the issues.'), step('get_issue'), step('create_issue'), step('create_issue'), step('delete_file', {}, { state: 'denied' })];
+  assert.deepEqual(groupsOf(steps).map(g => g.steps.length), [2, 1, 1, 2, 1]);
+  const helper = step('Tide planner', { message: 'When?' });
+  assert.deepEqual(groupsOf([step('read_file'), helper, step('read_file', {}, { parent: helper.id })]).map(g => [g.steps.length, g.inner?.length ?? 0]), [[1, 0], [1, 1]]);
+  assert.deepEqual(groupsOf([step('read_file', {}, { parent: 'nobody' })]).map(g => g.steps.length), [1], 'a step whose parent isn’t there is shown all the same');
+});
+
+test('the Activity level: Hidden has nothing after the answer, Summary one line that opens, Full every step', () => {
+  const steps = [step('read_file', { path: 'a.md' }, { output: 'first file' }), step('search_code', { query: 'tide' }, { output: 'second' })];
+  assert.equal(draw(answer(steps), { level: 'hidden' }), '');
+  const summary = draw(answer(steps));
+  assert.match(read(summary), /^Read a\.md, searched code · 12 s$/);
+  assert.match(summary, /aria-expanded="false"/);
+  assert.doesNotMatch(summary, /first file/);
+  const [, key] = /data-key="([^"]+)"/.exec(summary);
+  const opened = draw(answer(steps), { open: new Set([key]) });
+  assert.match(opened, /aria-expanded="true"/);
+  assert.match(read(opened), /Read a\.md Searched code tide$/, 'one row for each call');
+  assert.doesNotMatch(opened, /first file/, 'a step opens by itself');
+  const full = draw(answer(steps), { level: 'full' });
+  assert.match(read(full), /Tool read_file/, 'with the name its author gave it');
+  assert.match(full, /first file[\s\S]*second/);
+  assert.equal(draw(answer([])), '');
+});
+
+test('an assistant that hides its steps shows none at any level, but a call that waits', () => {
+  const steps = [step('read_file', { path: 'a.md' })];
+  assert.equal(draw(answer(steps), { level: 'full', hidden: true }), '');
+  assert.match(read(draw(answer(steps, { state: 'running', text: '' }), { level: 'full', hidden: true })), /^Working…$/);
+  const html = drawAll(answer([...steps, step('create_issue', {}, { state: 'waiting' })], { state: 'waiting', text: '' }), { level: 'full', hidden: true });
+  assert.match(html, /data-act="review"/);
+  assert.doesNotMatch(html, /a\.md/);
+});
+
+test('while it works: what it does now, and a line when nothing runs', () => {
+  const steps = [step('read_file', { path: 'a.md' }), step('read_file', { path: 'b.md' }, { state: 'running', output: null })];
+  assert.match(read(draw(answer(steps, { state: 'running', text: '' }))), /Reading 2 files…/);
+  assert.match(read(draw(answer([steps[0]], { state: 'running', text: '' }))), /Read a\.md Thinking…/);
+  assert.match(read(draw(answer([], { state: 'running', text: '' }))), /^Thinking…$/);
+  assert.doesNotMatch(draw(answer([steps[0]], { state: 'running', text: 'The answer' })), /Thinking/);
+  assert.match(read(draw(answer([], { state: 'running', text: '' }), { level: 'hidden' })), /^Working…$/);
+});
+
+test('calls that wait stay open at every level, with Review and Don’t allow, and nothing is claimed', () => {
+  const steps = [step('read_file', { path: 'a.md' }), step('Create issue', { title: EVIL }, { state: 'waiting', output: null }), step('delete_file', {}, { state: 'waiting', output: null })];
+  assert.deepEqual(waitingOf(steps).map(s => s.name), ['Create issue', 'delete_file']);
+  for (const level of ['hidden', 'summary', 'full']) {
+    const html = drawAll(answer(steps, { state: 'waiting', text: '' }), { level });
+    assert.match(read(html), /2 tools wait for your OK/);
+    assert.match(read(html), /Create issue[\s\S]*delete_file/);
+    assert.equal((html.match(/data-act="review"/g) ?? []).length, 1, 'one Review for all of them');
+    assert.equal((html.match(/data-act="deny"/g) ?? []).length, 1);
+    assert.doesNotMatch(read(html), /\ballowed\b/i);
+    safe(html);
+  }
+  assert.match(askHtml(answer([], { state: 'waiting' }), { busy: true }), /aria-disabled="true"/);
+  assert.match(read(askHtml(answer([], { state: 'waiting' }))), /waits for your OK/, 'also when the service names no call');
+  assert.equal(askHtml(answer(steps, { state: 'done' })), '', 'nothing to decide once it ended');
+});
+
+test('a call that still waited when the answer went on or ended is never said to have run', () => {
+  const steps = [step('read_file', { path: 'a.md' }), step('send_mail', { to: 'mira@example.com' }, { state: 'waiting', output: null }), step('delete_page', {}, { state: 'waiting', output: null })];
+  for (const state of ['running', 'stopped', 'error', 'done']) {
+    for (const level of ['summary', 'full']) {
+      const words = read(draw(answer(steps, { state }), { level }));
+      assert.doesNotMatch(words, /Sent mail|Deleted/i, `${state}, ${level}`);
+      if (state === 'running' || level === 'full') assert.match(words, /Waited for your OK: send_mail[\s\S]*Waited for your OK: delete_page/, `${state}, ${level}`);
+    }
+  }
+  assert.match(read(draw(answer(steps, { state: 'stopped' }))), /Read a\.md · 2 calls waited for your OK/);
+  assert.match(read(draw(answer([steps[1]], { state: 'stopped' }))), /^One call waited for your OK/);
+});
+
+test('what the service says of a step is what is shown', () => {
+  const html = read(draw(answer([step('create_issue', {}, { state: 'denied' }), step('read_file', { path: 'a' }, { state: 'error' }), step('read_file', { path: 'b' }, { state: 'stopped' })]), { level: 'full' }));
+  assert.match(html, /Not allowed: create_issue/);
+  assert.match(html, /failed/);
+  assert.match(html, /stopped/);
+});
+
+test('a long output is cut on screen, and one the service cut has a way to the rest', () => {
+  const lines = Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n');
+  const s = step('read_file', { path: 'a.md' }, { output: lines, cut: true });
+  const html = draw(answer([s]), { level: 'full', stored: true });
+  assert.doesNotMatch(html, /line 40/);
+  assert.match(read(html), /Show all 60 lines/);
+  assert.match(html, new RegExp(`data-act="step-rest"[^>]*data-step="${s.id}"`));
+  assert.doesNotMatch(draw(answer([s]), { level: 'full' }), /step-rest/, 'not before the answer is stored');
+  const whole = new Map([[`k/${s.id}`, { input: '{"path":"a.md"}', output: `${lines}\nthe very end` }]]);
+  const rest = draw(answer([s]), { level: 'full', stored: true, whole, open: new Set([`k/${s.id}:all`]) });
+  assert.match(rest, /the very end/);
+  assert.doesNotMatch(rest, /step-rest/);
+});
+
+test('a remark between two calls is Markdown, escaped', () => {
+  const html = draw(answer([step('read_file'), remark(`**Now** ${EVIL}`)]), { level: 'full' });
+  assert.match(html, /<b>Now<\/b>/);
+  safe(html);
+});
+
+test('arguments are drawn as a list when they are one', () => {
+  assert.deepEqual(pickedApart('{"title":"Tide","labels":["a","b"],"deep":{"x":1}}'), [['title', 'Tide'], ['labels', '["a","b"]'], ['deep', '{"x":1}']]);
+  assert.equal(pickedApart('not json'), null);
+  assert.equal(pickedApart('[1]'), null);
+});
+
+test('an answer that grows: at every length the finished blocks and the rest are the whole', () => {
+  const text = '# Tides\r\n\r\nLow **tide** at 14:20.\nSecond line\n\n- one\n- two\n  - deep\n\n  more\n1. first\n\ntext\na|b\n-|-\n1|2\n\n```js\nlet a = 1;\n\n- no list\n```\nafter\n---\n> said\n> twice\nlazy\n\n***\n\n~~~\nopen';
+  const g = growing();
+  let kept = 0;
+  for (let n = 0; n <= text.length; n += 1) {
+    const { past, now } = g(text.slice(0, n));
+    assert.equal(past.join('') + now, md(text.slice(0, n)), JSON.stringify(text.slice(0, n)));
+    assert.ok(past.length >= kept, 'a finished block stays finished');
+    kept = past.length;
+  }
+  assert.ok(kept > 8);
+  const start = g('Another answer');
+  assert.deepEqual([start.past, start.now], [[], '<p>Another answer</p>'], 'a shorter text starts afresh');
+});
+
+test('an answer that grows by pieces of any size', () => {
+  const pieces = ['a', '\n', '\n\n', '- x', ' ', '|', '-|-', '```', '> ', '#', '# h\n', '1. ', '\r', '\r\n', '**b**', '---', '  ', '[x](https://a.example.com)'];
+  let seed = 7;
+  const next = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let run = 0; run < 300; run += 1) {
+    const g = growing();
+    let text = '';
+    for (let i = 0; i < 24; i += 1) {
+      text += pieces[next(pieces.length)];
+      const { past, now } = g(text);
+      assert.equal(past.join('') + now, md(text), JSON.stringify(text));
+    }
+  }
+});
+
+test('finished blocks aren’t parsed again', () => {
+  const g = growing();
+  let text = '';
+  const from = performance.now();
+  for (let i = 0; i < 3000; i += 1) { text += `Paragraph ${i} with **bold** and \`code\` in it.\n\n`; g(text); }
+  const spent = performance.now() - from;
+  assert.ok(spent < 1500, `3000 paragraphs, each drawn as it came: ${spent.toFixed(0)} ms`);
+});

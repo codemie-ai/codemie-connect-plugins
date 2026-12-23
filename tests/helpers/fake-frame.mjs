@@ -10,6 +10,8 @@
 //   frame.html()                                          // what was drawn last
 //   frame.menu(), frame.sheet, frame.doc                  // the open menu's HTML, the sheet, the page
 //   await frame.key('Escape')                             // at what has the focus
+//   await frame.write('Hello'); await frame.key('Enter')  // in the message box
+//   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]); await frame.paste({ files: [file] })
 //   await frame.follow('Edit in CodeMie')                 // a link by its words; frame.opened has it
 //   frame.went, frame.notices, frame.copied               // ctx.go, ctx.ui.notice, ctx.ui.copy
 //
@@ -21,14 +23,14 @@ import { createPage, parse, patch } from './fake-dom.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** What a person sees in `el`, as text to compare: a field with the value it holds, the field
- *  `typing` without. */
+/** What a person sees in `el`, as text to compare: attributes in one order, a field with the value
+ *  it holds, the field `typing` without. */
 const seen = (el, typing) => el.childNodes.map(n => {
   if (n.nodeType === 3) return n.nodeValue;
   const field = ['INPUT', 'TEXTAREA'].includes(n.tagName);
   const attributes = [...n.map].filter(([k, v]) => !(field && k === 'value') && !(k === 'aria-expanded' && v === 'true'));
   if (field) attributes.push(['value', n === typing ? '…' : n.value]);
-  return `<${n.tagName.toLowerCase()}${attributes.map(([k, v]) => ` ${k}="${v}"`).join('')}>${field ? '' : `${seen(n, typing)}</>`}`;
+  return `<${n.tagName.toLowerCase()}${attributes.sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ` ${k}="${v}"`).join('')}>${field ? '' : `${seen(n, typing)}</>`}`;
 }).join('');
 /** The way from `root` down to `el`, as positions; null when it isn't in there. */
 function placeIn(root, el) {
@@ -196,6 +198,9 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   frame.click = (name, data = {}) => press(drawn('act', name, data), 'click');
   frame.change = (name, value, data = {}) => press(drawn('act', name, data), 'change', value);
   frame.type = (name, value, data = {}) => press(drawn('input', name, data), 'input', value);
+  frame.write = text => frame.type('draft', text);
+  frame.dropFiles = files => { frame.drop(files); return rest(); };
+  frame.paste = async ({ files = [], text = '' }) => { const event = doc.fire('paste', doc.activeElement, { clipboardData: { files, getData: () => text } }); await rest(); return event; };
   frame.follow = words => {
     const el = doc.querySelectorAll('a[href]').find(a => a.textContent.includes(words));
     assert.ok(el, `no link on screen says “${words}”`);

@@ -1,10 +1,106 @@
-// Chat: a placeholder until its own change. It keeps the page's name and what a new chat brings.
-import { blank, frame, heading, page } from './kit.js';
-import { gate, ready } from './account.js';
+// The chat page: the list of chats, the thread with its bar and message box, and the panel, put
+// together. What is behind them is in talk.js; this file has the bar and its menus.
+import {
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paintMenu, redraw, S, SEPARATOR, sheet, toast,
+} from './kit.js';
+import { gate, projectTitle, signInButton } from './account.js';
+import { settingsHtml, totalsHtml } from './chat-settings.js';
+import { composerHtml, focusBox, showDraft, startComposer, takeDraft } from './composer.js';
+import { startLive, stay } from './live.js';
+import { projectOf, startPickers } from './pickers.js';
+import { chatItems, chatMenu, itemOf, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
+import { unfollowAll } from './stream.js';
+import { closeChat, emptied, fresh, main, NEW, openChat, readTotals } from './talk.js';
+import { exportAs, exportItems, threadHtml } from './thread.js';
 
-export const addChat = () => page('chat', {
-  label: 'Chat',
-  open: () => { ready(); },
-  view: () => frame(heading('Chat', 'Talk to your assistants.')
-    + (gate() || blank('chat', 'Chat comes with the next version', 'This one has your assistants, your skills and your account.'))),
+/** The chat was just opened: the message box gets the focus once it is there. */
+let wantsBox = false;
+
+// ---------------------------------------------------------------- the bar
+function headHtml() {
+  const { one, at, panel } = S.chat;
+  const who = main();
+  const project = projectOf();
+  const title = at.key === NEW ? 'New chat' : titleOf(itemOf(at.id) ?? (one?.state === 'ready' ? one : { name: 'Chat' }));
+  const others = (one?.assistants.length ?? 0) - 1;
+  const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : at.key === NEW ? 'Choose an assistant to start' : '';
+  const menu = (ic, label, act) => ibtn(ic, label, act).replace(' title=', ' aria-haspopup="menu" title=');
+  return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
+    <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}${menu('download', 'Export', 'export-chat')}` : ''}${ibtn('sliders', panel ? 'Hide the chat’s settings' : 'Chat settings', 'toggle-panel', { on: panel })}${one?.state === 'ready' ? more('More', 'head-menu') : ''}</div>`;
+}
+/** The sign-in ended while something is here: it stays readable, and what was typed stays. */
+const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
+const hasSomething = () => S.chat.kept.size > 0 || S.chat.rail.items.length > 0 || [...S.chat.drafts.values()].some(d => d.text || d.files.length);
+
+function view() {
+  const { panel, narrow, said } = S.chat;
+  const closed = S.account.state !== 'in' && !(['expired', 'out'].includes(S.account.state) && hasSomething());
+  if (closed) return `<section class="cmx page">${gate()}</section>`;
+  return `<section class="cmx full chat${panel ? ' with-panel' : ''}${narrow ? ' with-rail' : ''}" aria-label="CodeMie chat">
+    <div class="rail">${railHtml()}</div>
+    <div class="thread"><header class="thread-head">${headHtml()}</header><div class="banner-slot">${bannerHtml()}</div>
+      <div class="msgs" role="region" aria-label="Messages" tabindex="0"><div class="msgs-in">${threadHtml()}</div></div>
+      <div class="composer-wrap">${composerHtml()}</div></div>
+    <div class="config-slot">${panel ? settingsHtml() : ''}</div>
+    <p class="sr said" role="status">${esc(said)}</p></section>`;
+}
+function after() {
+  showDraft();
+  stay();
+  if (wantsBox && document.querySelector('.cmx .composer')) {
+    wantsBox = false;
+    // Who is typing somewhere, or has a sheet open, stays there.
+    if (document.hasFocus() && !document.activeElement?.closest?.('input,textarea,select,.plug-sheet,.pop')) focusBox();
+  }
+  takeDraft();
+}
+
+export function addChat() {
+  startLive();
+  startPickers();
+  startComposer();
+  unfollowAll();
+  page('chat', { label: 'Chat', state: fresh, view, after, open(route) { wantsBox = true; openChat(route); }, close() { closeChat(); leaveRail(); } });
+  listenTo('visibilitychange', seenAgain);
+  // Return in a sheet with one field is its main button.
+  listenTo('keydown', event => {
+    const act = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && event.target.dataset?.enter;
+    if (act) { event.preventDefault(); document.querySelector(`.plug-sheet [data-act=${act}]`)?.click(); }
+  });
+  atEnd(() => { unfollowAll(); leaveRail(); });
+}
+
+// ---------------------------------------------------------------- its menus
+on('toggle-rail', () => { S.chat.narrow = !S.chat.narrow; redraw(); });
+on('usage', async el => {
+  const { one } = S.chat;
+  const html = () => `<div class="pop-title">This chat so far</div>${totalsHtml(one.totals)}<p class="pop-foot">It counts against your budget in CodeMie. ${link('Analytics', 'go', { to: 'analytics' })}</p>`;
+  const menu = openMenu(el, html(), { label: 'What this chat used', role: 'dialog', right: true, width: 290 });
+  if (!menu) return;
+  // The figures change with each answer; what is known shows at once.
+  await readTotals(one).catch(() => {});
+  paintMenu(menu, html());
+});
+on('chat-files', el => {
+  const { one } = S.chat;
+  const all = one.turns.flatMap(t => [...t.user.files.map(f => [f, 'You']), ...t.answers.flatMap(a => a.files.map(f => [f, 'Assistant']))]);
+  const files = [...new Map(all.map(x => [x[0].file, x])).values()];
+  openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">${files.map(([f, who]) => item(f.name || 'File', 'file', { ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`, data: { file: f.file, name: f.name || 'File', picture: f.picture ? 'true' : null } })).join('') || '<p class="pop-none">No files yet.</p>'}</div>${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
+});
+on('share-chat', () => once('share', async () => {
+  const { url } = await call('chat.share', { chat: S.chat.one.id });
+  sheet('Link to this chat', `<p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p><label class="form"><span>Link</span><input class="field" type="text" readonly value="${esc(url)}"></label>`, { foot: btn('Done', 'close-sheet') + btn('Copy the link', 'copy-share', { cls: 'primary', ic: 'copy' }) });
+}));
+on('copy-share', () => copy(document.querySelector('.plug-sheet input')?.value));
+on('export-chat', el => openMenu(el, `<div class="pop-title">Save this chat as</div>${exportItems('export-chat-as')}`, { label: 'Export', right: true, width: 200 }));
+on('export-chat-as', el => exportAs({ format: el.dataset.format }));
+on('head-menu', el => {
+  const { one } = S.chat;
+  const who = main();
+  chatMenu(el, `${who ? item('New chat with this assistant', 'new-with', { ic: 'plus', data: { id: who.id } }) : ''}${item('Clear messages…', 'clear-chat', { ic: 'minus' })}${SEPARATOR}${chatItems(one)}`, { label: 'More', right: true, width: 290 });
+});
+on('clear-chat', () => {
+  const { one } = S.chat;
+  closeMenu(true);
+  return once('clear', async () => { await call('chat.clear', { chat: one.id }); emptied(one); toast('The messages were deleted.'); });
 });

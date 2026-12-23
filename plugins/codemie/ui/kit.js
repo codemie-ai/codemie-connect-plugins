@@ -145,6 +145,13 @@ export function told(e) {
  *  Connect: only its code is named, since its text may be CodeMie's. */
 const report = (where, e) => console.error('CodeMie plugin:', where, e?.code ? `failed with “${String(e.code).slice(0, 60)}”` : e);
 
+/** Listens to the page's document as long as the plugin runs; for a page's own keys and paste. */
+export const listenTo = (type, fn, capture = false) => ctx.listen(type, fn, capture);
+/** `fn` runs when the plugin is switched off or loaded anew: for timers and loops. */
+export const atEnd = fn => ctx.onUnload(fn);
+/** `fn` gets the files dropped on the page, as `[{file, name, size}]`: handles, never paths. */
+export const onFiles = fn => ctx.onFileDrop(fn);
+
 const FIELD = 'select,textarea,input:not([type=button])';
 function listen() {
   ctx.listen('click', event => {

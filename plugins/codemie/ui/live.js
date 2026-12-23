@@ -1,0 +1,118 @@
+// What the chat page does to the document by itself: it draws the answer that arrives, and only
+// that, at most once a frame; keeps the thread at its end while the reader is there; and keeps the
+// reader's place when older turns come in above. Everything else is drawn by a redraw.
+import { esc, listenTo, paint, S } from './kit.js';
+import { growing, md } from './markdown.js';
+
+// ---------------------------------------------------------------- an answer's text
+const texts = new WeakMap();
+/** An answer's text as HTML, in finished blocks (`past`) and the rest (`now`). While it arrives
+ *  (`live`), a finished block is never parsed again; afterwards the whole text is parsed once. */
+export function textOf(answer, live) {
+  let t = texts.get(answer);
+  if (live) {
+    // Another epoch is another text.
+    if (!t?.read || t.epoch !== live.epoch) texts.set(answer, t = { epoch: live.epoch, read: growing() });
+    return t.read(answer.text);
+  }
+  if (!t || t.read || t.text !== answer.text || t.files !== answer.files) {
+    texts.set(answer, t = { text: answer.text, files: answer.files, whole: { past: answer.text ? [md(answer.text, { files: answer.files })] : [], now: '' } });
+  }
+  return t.whole;
+}
+
+/** Which answer of a turn is on screen: the newest, or the one the user went back to. */
+export const shownOf = (one, turn) => Math.min(S.chat.variants.get(`${one.id}:${turn.index}`) ?? Infinity, turn.answers.length - 1);
+
+/** What a painted answer shows: its element, epoch and steps, to change only what differs. */
+let painted = {};
+let queued = false;
+/** What draws the steps of the answer under way, above its text and under it; from thread.js. */
+let steps = null;
+export const drawSteps = parts => { steps = parts; };
+
+/** Draws the new part of the chat's answer in the next frame. */
+export function paintAnswer() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; draw(); });
+}
+function draw() {
+  const one = S.chat?.one;
+  const turn = one?.turns.at(-1);
+  const answer = turn?.answers.at(-1);
+  // Another variant of the turn is looked at: the answer goes on out of sight.
+  if (!one?.live || !answer || shownOf(one, turn) !== turn.answers.length - 1) return;
+  const el = document.getElementById(`cm-a-${turn.index}`);
+  const [past, now] = el?.querySelectorAll('.answer .md') ?? [];
+  if (!now) return;
+  const { epoch, steps: known } = one.live;
+  const at = `#cm-a-${turn.index}`;
+  if (painted.el !== el || painted.known !== known || !answer.text !== painted.silent) {
+    paint(`${at} .did`, steps.did(one, turn));
+    paint(`${at} .asks`, steps.asks(one, turn));
+  }
+  const text = textOf(answer, one.live);
+  const there = painted.el === el && painted.epoch === epoch && past.childElementCount <= text.past.length;
+  if (there) past.insertAdjacentHTML('beforeend', text.past.slice(past.childElementCount).join('')); else paint(`${at} .answer .md`, text.past.join(''));
+  paint(`${at} .answer .now`, text.now);
+  painted = { el, epoch, known, silent: !answer.text };
+  stay();
+}
+
+// ---------------------------------------------------------------- where the reader is
+const NEAR = 60;
+/** Whether the thread keeps to its end, after it moved from `was` to `is` (`{top, height, view}`):
+ *  yes near the end, no once the reader goes up, else as before. */
+export function keepsToEnd(was, is, stick) {
+  const gap = is.height - is.view - is.top;
+  // Less height moves the reader up too; that is not their doing.
+  if (is.top < was.top && is.height >= was.height) return gap <= 2;
+  return gap < NEAR || stick;
+}
+let stick = true;
+let last = { top: 0, height: 0, view: 0 };
+/** Older turns are about to come in above: `{top, height}` from before. */
+let held = null;
+const thread = () => document.querySelector('.cmx .msgs');
+const measure = el => ({ top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight });
+
+/** From the next drawing on the thread is at its end: a chat was opened, a message was sent. */
+export function toEnd() { stick = true; held = null; }
+/** Something in the thread is about to be opened or folded: it stays where the reader looks at it.
+ *  Scrolled to its end, the thread keeps to it again. */
+export function letGo() { stick = false; }
+/** Turns come in above: what the reader looks at stays where it is. */
+function holdPlace() { const el = thread(); held = el ? measure(el) : null; }
+/** Older turns come in above, already drawn: the ones that are here stay the elements they are. */
+export function putAbove(html) {
+  holdPlace();
+  document.querySelector('.cmx .turns')?.insertAdjacentHTML('afterbegin', html);
+}
+/** After something was drawn: at the end, or where the reader was. */
+export function stay() {
+  const el = thread();
+  if (!el) return;
+  if (held) { el.scrollTop = held.top + el.scrollHeight - held.height; held = null; } else if (stick) el.scrollTop = el.scrollHeight;
+  last = measure(el);
+}
+/** Listens to the thread's scrolling; called once, when the plugin starts. */
+export function startLive() {
+  toEnd();
+  painted = {};
+  queued = false;
+  // A scroll inside the page is heard on its way down only.
+  listenTo('scroll', event => {
+    if (!event.target?.classList?.contains('msgs')) return;
+    const now = measure(event.target);
+    stick = keepsToEnd(last, now, stick);
+    last = now;
+  }, true);
+}
+
+/** Tells a screen reader, once, that something has happened. */
+export function announce(words) {
+  // The same words again are only heard when the text differs.
+  S.chat.said = S.chat.said === words ? `${words}\u00a0` : words;
+  paint('.cmx .said', esc(S.chat.said));
+}
