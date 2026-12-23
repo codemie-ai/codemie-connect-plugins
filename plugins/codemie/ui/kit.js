@@ -239,6 +239,13 @@ function listen() {
   ctx.listenWindow('keydown', keys, true);
   ctx.listen('scroll', () => { if (here) here.top = document.scrollingElement?.scrollTop ?? 0; });
   ctx.listenWindow('resize', () => closeMenu());
+  // Who scrolls a menu's button away has done with the menu. A redraw, an answer that grows and the
+  // keyboard scroll too, without the wheel; and the wheel may be for the menu's own list.
+  ctx.listen('wheel', () => { if (menu) menu.wheel = Date.now(); }, true);
+  ctx.listen('scroll', event => {
+    if (menu?.el.contains(event.target)) menu.wheel = 0;
+    else if (menu && Date.now() - menu.wheel < 500 && event.target.contains(menu.anchor)) closeMenu();
+  }, true);
   ctx.listen('visibilitychange', tellShown);
   // With its menu goes what a search in it waits for.
   ctx.onUnload(() => closeMenu());
@@ -400,9 +407,9 @@ on('close-sheet', closeSheet);
 /** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
 export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
 
-/** The open menu: `{el, anchor, was, at, right, above, onClose, find, wants}`; `was`: what its button stands
- *  for; `at`: where that was when the menu opened, and there the menu stays, under the mouse, whatever moves on
- *  the page; `wants`: a Return waits for what is looked for. One at a time. */
+/** The open menu: `{el, anchor, was, at, right, above, onClose, find, wants, wheel}`; `was`: what its button
+ *  stands for; `at`: where that was when the menu opened, and there the menu stays, under the mouse, whatever
+ *  moves on the page; `wants`: a Return waits for what is looked for; `wheel`: when that last turned. One at a time. */
 let menu = null;
 const isTicked = row => row.getAttribute('role') === 'menuitemcheckbox' && row.getAttribute('aria-checked') === 'true';
 /** Return in a menu's search picks the first row, among several choices the first that isn't made
@@ -439,7 +446,7 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
-  menu = { el, anchor, was: what(anchor), at: anchor.getBoundingClientRect(), right, above, onClose, find, wants: false };
+  menu = { el, anchor, was: what(anchor), at: anchor.getBoundingClientRect(), right, above, onClose, find, wants: false, wheel: 0 };
   place();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });

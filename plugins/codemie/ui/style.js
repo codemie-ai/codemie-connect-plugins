@@ -70,9 +70,9 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 
 /* ---------------------------------------------------------------- menu and sheet */
 .cmx.pop{position:fixed;z-index:110;display:flex;flex-direction:column;max-width:calc(100vw - 16px);max-height:min(460px,calc(100vh - 16px));
-  padding:6px;overflow:auto;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+  padding:6px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.3)}
 .cmx.pop .search-box{flex:none;margin:2px 2px 6px}
-.cmx .pop-list{min-height:0;overflow:auto}
+.cmx .pop-list{min-height:0;overflow:auto;overscroll-behavior:contain}
 .cmx .pop-list :focus-visible{outline-offset:-2px}
 .cmx .pop-title{padding:6px 10px 4px;font-size:11px;line-height:16px;font-weight:600;color:var(--text-2)}
 .cmx .pop-none{padding:10px;color:var(--text-2)}

@@ -75,6 +75,49 @@ for (const [kind, act, ids, list] of [['source', 'pick-source', ['src-0', 'src-1
   });
 }
 
+/** The wheel turns over `el`, and `scrolled` (the page, unless told otherwise) moves under it. */
+const wheel = (frame, el = frame.doc.body, scrolled = frame.doc.body) => { frame.doc.fire('wheel', el); frame.doc.fire('scroll', scrolled); };
+
+for (const kind of ['people', 'projects']) {
+  test(`Analytics: the open menu of ${kind} closes when the page is scrolled away under it, and only then`, async t => {
+    const { frame } = await analytics(t);
+    const button = () => frame.find('an-choose', { kind });
+    await frame.click('an-choose', { kind });
+    const list = frame.doc.querySelector('.pop-list') ?? frame.doc.querySelector('.pop');
+    frame.scroll(120);
+    assert.ok(frame.menu(), 'a redraw or the keyboard moved the page');
+    wheel(frame, list, list);
+    assert.ok(frame.menu(), 'its own list is scrolled');
+    frame.scroll(160);
+    assert.ok(frame.menu(), 'the wheel was for the list');
+    frame.doc.fire('wheel', frame.doc.body);
+    t.mock.timers.tick(600);
+    frame.scroll(200);
+    assert.ok(frame.menu(), 'the wheel has been at rest');
+    wheel(frame);
+    assert.ok(!frame.menu(), 'the page is scrolled');
+    assert.equal(button().getAttribute('aria-expanded'), null);
+    same(frame.doc.activeElement, button(), 'the keyboard was in the menu and goes to its button');
+    // What the wheel did before it was opened says nothing.
+    frame.doc.fire('wheel', frame.doc.body);
+    await frame.click('an-choose', { kind });
+    frame.scroll(240);
+    assert.ok(frame.menu(), 'opened while the page came to rest');
+  });
+}
+
+test('a menu of a chat closes with what its button is in, and stays when something else is scrolled', async t => {
+  const { frame } = await withPanel(t);
+  inPanel(frame, 'source').click();
+  await settle();
+  const thread = frame.doc.querySelector('.msgs');
+  wheel(frame, thread, thread);
+  assert.ok(frame.menu(), 'the messages');
+  const panel = frame.doc.querySelector('.config');
+  wheel(frame, panel, panel);
+  assert.ok(!frame.menu(), 'the panel with its button');
+});
+
 test('a row that was ticked with the keyboard is scrolled into sight; with the mouse nothing jumps', async t => {
   const { frame, codemie } = await analytics(t);
   codemie.data.people = Array.from({ length: 40 }, (_, i) => ({ id: `u-${i}`, name: `Dana ${String.fromCharCode(65 + i % 26)}${i}`, email: null }));
