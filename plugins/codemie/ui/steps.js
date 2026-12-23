@@ -2,7 +2,7 @@
 // that wait for the user's OK. All of it is worked out from a call's name, its input and its state,
 // as the service tells them; how a tool's name is spelled is its author's affair, so a name nothing
 // is known about is shown as it is.
-import { btn, count, data, esc, icon, link, took } from './parts.js';
+import { btn, count, data, esc, icon, link, plain, took } from './parts.js';
 import { md } from './markdown.js';
 
 // ---------------------------------------------------------------- one call: what it does, to what
@@ -250,6 +250,6 @@ export function askHtml({ state, steps }, { busy = false } = {}) {
   const waiting = waitingOf(steps);
   const n = waiting.length;
   return `<div class="ask" role="group" aria-label="Tools that wait for your OK"><div class="ask-head">${icon('shield')}<div><b>${n > 1 ? `${n} tools wait` : 'A tool waits'} for your OK</b><p>Review shows what ${n > 1 ? 'each of them' : 'it'} would send. The answer goes on after that.</p></div></div>
-    ${n ? `<ul>${waiting.map(s => { const { target } = sense(s); return `<li><b>${esc(nameOf(s))}</b>${target ? ` <span>${esc(short(target))}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
+    ${n ? `<ul>${waiting.map(s => { const { target } = sense(s); return `<li><b>${esc(plain(nameOf(s)))}</b>${target ? ` <span>${esc(plain(short(target)))}</span>` : ''}</li>`; }).join('')}</ul>` : ''}
     <div class="ask-acts">${btn(busy ? 'Waiting for Connect…' : 'Review…', 'review', { cls: 'primary', disabled: busy })}${btn('Don’t allow', 'deny', { disabled: busy })}</div></div>`;
 }

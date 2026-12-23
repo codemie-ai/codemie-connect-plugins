@@ -83,19 +83,19 @@ export function gate() {
   const { state, fault } = S.account;
   if (state === 'in') return '';
   if (state === 'loading') return waiting('Looking for your CodeMie account…');
-  const html = state === 'trouble' ? trouble(fault)
-    : state === 'expired' ? blank('lock', 'Your CodeMie sign-in has ended', 'Sign in again to load this page. Nothing you installed is affected.', signInButton() + mac())
-      : `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton() + mac())}
+  const isGate = true;
+  return state === 'trouble' ? trouble(fault, { isGate })
+    : state === 'expired' ? blank('lock', 'Your CodeMie sign-in has ended', 'Sign in again to load this page. Nothing you installed is affected.', signInButton() + mac(), { isGate })
+      : `${blank('cloud', 'Sign in to use CodeMie here', 'Your assistants, chats and skills live in your company’s CodeMie. Connect opens your browser and asks you to sign in there.', signInButton() + mac(), { isGate })}
     <p class="under">${icon('shield')}The plugin never sees your password or your sign-in.</p>`;
-  return html.replace('<div class="blank">', '<div class="blank gate" tabindex="-1">');
 }
 
 const ICONS = { offline: 'cloud', permission: 'lock', not_found: 'search', unavailable: 'minus', slow: 'clock' };
 /** A failure as a page's content, with its way on. `back` is `[label, route]` of the page before. */
-export function trouble(fault, { back, title, text } = {}) {
+export function trouble(fault, { back, title, text, isGate } = {}) {
   const ways = (['signed_out', 'expired'].includes(fault.code) ? signInButton() : again())
     + (fault.code === 'offline' ? mac() : '') + (back ? btn(back[0], 'go', { data: { to: back[1] } }) : '');
-  return blank(ICONS[fault.code] ?? 'alert', title ?? fault.title, text ?? fault.text, ways)
+  return blank(ICONS[fault.code] ?? 'alert', title ?? fault.title, text ?? fault.text, ways, { isGate })
     + (fault.said ? `<p class="under">${esc(fault.said)}</p>` : '');
 }
 

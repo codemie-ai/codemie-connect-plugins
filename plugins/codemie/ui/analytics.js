@@ -90,7 +90,7 @@ function view(route) {
     if (!personAt(at.id)) return frame(heading('Analytics', '') + blank('person', 'Open this person from the list', 'Connect was loaded anew, and the address doesn’t say who it was.', btn('People', 'go', { cls: 'primary', data: { to: 'analytics/ai/people' } })));
     return frame(personHead(at.id, from[1] ?? 'ai/people') + filterRow({ people: false }) + (wrong() || about() + list.map(section).join('')) + progress());
   }
-  const top = heading('Analytics', 'What AI use costs and what it delivers.').replace(' tabindex="-1"', byTab ? '' : ' tabindex="-1"') + tabs('an-tab', 'Analytics', offered().map(([id, words]) => [id, words]), at.tab);
+  const top = heading('Analytics', 'What AI use costs and what it delivers.', '', { stays: byTab }) + tabs('an-tab', 'Analytics', offered().map(([id, words]) => [id, words]), at.tab);
   if (turnedOff(at)) { const { title, text } = new Fault('unavailable'); return frame(top + blank('minus', title, text)); }
   const subs = at.tab === 'ai' ? tabs('an-sub', 'AI Attribution', SUBS.filter(s => s[0] !== 'people' || seesOthers()), at.sub) : '';
   return frame(top + filterRow() + subs + (wrong() || (at.tab === 'ai' ? about() : '') + (at.sub === 'repositories' ? crumbs() : '') + emptyNote(at, list) + list.map(section).join('')) + progress());

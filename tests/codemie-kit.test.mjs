@@ -101,7 +101,7 @@ test('markdown: https links open through Connect, a picture from another site is
 
 test('markdown: a file CodeMie made is a button with its token', () => {
   const files = [{ file: 'QUJD', name: 'tide "table".csv', type: 'text/csv', picture: false }];
-  assert.match(md('[here](sandbox:/v1/files/QUJD)', { files }), /<button type="button" class="file" data-act="file" data-file="QUJD" data-name="tide &quot;table&quot;\.csv">/);
+  assert.match(md('[here](sandbox:/v1/files/QUJD)', { files }), /<button type="button" class="file" data-act="file" data-file="QUJD" data-name="tide &quot;table&quot;\.csv" title="/);
   assert.match(md('![A chart](sandbox:/v1/files/WFla+/=)'), /data-file="WFla\+\/=" data-name="A chart" data-picture="true"/);
 });
 

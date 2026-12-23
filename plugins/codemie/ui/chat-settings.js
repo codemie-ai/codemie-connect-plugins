@@ -1,7 +1,7 @@
 // The panel for one chat: who answers and what its tools ask first, the model, skills and data, how
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
-import { btn, closeMenu, data, esc, face, facts, handOn, ibtn, icon, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
+import { btn, closeMenu, data, esc, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
 import { learn, main, takesWords } from './chat-state.js';
 import { asksLess, modelName, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
@@ -31,8 +31,7 @@ function policyHtml(a, isNew) {
 }
 /** What is chosen of a kind. Its place stays when nothing is, or the button after it would become another one. */
 const chosen = (list, kind) => `<div class="slot">${list.length ? `<ul class="chosen">${list.map(x => `<li><span class="cut grow">${esc(x.name)}</span>${ibtn('close', `Remove ${x.name}`, 'unpick', { cls: 'sm', data: { id: x.id, kind } })}</li>`).join('')}</ul>` : ''}</div>`;
-const opens = html => html.replace(' data-act=', ' aria-haspopup="dialog" data-act=');
-const add = (label, kind, disabled) => opens(btn(label, 'open-picker', { ic: 'plus', cls: 'sm', data: { kind }, disabled }));
+const add = (label, kind, disabled) => btn(label, 'open-picker', { ic: 'plus', cls: 'sm', data: { kind }, opens: 'dialog', disabled });
 /** What a chat has used so far, as rows; CodeMie may not know a part of it. */
 export function totalsHtml(totals) {
   if (!totals) return '<p>Nothing yet.</p>';
@@ -57,7 +56,7 @@ export function settingsHtml() {
   const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${hereKey()}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
     ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
-    ${own(part('Model', `${opens(btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' } })).replace('</button>', `${icon('chevron-down')}</button>`)}${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
+    ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' }, opens: 'dialog', end: 'chevron-down' })}${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
     ${own(part('Skills', chosen(p.skills, 'skill') + add(p.skills.length ? 'Add another' : 'Add a skill', 'skill')))}
     ${part('Data sources', `${chosen(p.sources, 'source')}${add(p.sources.length ? 'Add another' : 'Add a source', 'source', !project)}${full?.sources?.length ? `<p>Always on: ${esc(full.sources.map(s => s.name).join(', '))}</p>` : ''}`)}
     ${own(part('Tools', tools().map(tool).join('')))}

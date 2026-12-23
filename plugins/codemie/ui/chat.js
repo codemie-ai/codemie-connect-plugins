@@ -1,7 +1,7 @@
 // The chat page: the list of chats, the thread with its bar and message box, and the panel, put
 // together. What is behind them is in talk.js; this file has the bar and its menus.
 import {
-  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paintMenu, redraw, S, SEPARATOR, sheet, toast,
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paintMenu, plain, redraw, S, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
@@ -27,7 +27,7 @@ function headHtml() {
   const title = !at.id ? 'New chat' : titleOf(itemOf(at.id) ?? (one?.state === 'ready' ? one : { name: 'Chat' }));
   const others = (one?.assistants.length ?? 0) - 1;
   const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : !at.id ? 'Choose an assistant to start' : '';
-  const menu = (ic, label, act) => ibtn(ic, label, act).replace(' title=', ' aria-haspopup="menu" title=');
+  const menu = (ic, label, act) => ibtn(ic, label, act, { opens: 'menu' });
   return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
     <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}${menu('download', 'Export', 'export-chat')}` : ''}${ibtn('sliders', panel ? 'Hide the chat’s settings' : 'Chat settings', 'toggle-panel', { on: panel })}${one?.state === 'ready' ? more('More', 'head-menu') : ''}</div>`;
 }
@@ -89,7 +89,7 @@ on('chat-files', el => {
   const of = (x, who) => (Array.isArray(x?.files) ? x.files.map(f => [f, who]) : []);
   const all = one.turns.flatMap(t => [...of(t.user, 'You'), ...t.answers.flatMap(a => of(a, 'Assistant'))]);
   const files = [...new Map(all.map(x => [x[0].file, x])).values()];
-  openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">${files.map(([f, who]) => item(f.name || 'File', 'file', { ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`, data: { file: f.file, name: f.name || 'File', picture: f.picture ? 'true' : null } })).join('') || '<p class="pop-none">No files yet.</p>'}</div>${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
+  openMenu(el, `<div class="pop-title">Files in this chat</div><div class="pop-list">${files.map(([f, who]) => item(plain(f.name) || 'File', 'file', { ic: f.picture ? 'picture' : fileIcon(f.name), note: `${who} · ${f.picture ? 'opens here' : 'saves to this Mac'}`, data: { file: f.file, name: plain(f.name) || 'File', picture: f.picture ? 'true' : null } })).join('') || '<p class="pop-none">No files yet.</p>'}</div>${one.earlier === null ? '' : '<p class="pop-foot">Files of earlier messages are listed once those are shown.</p>'}`, { label: 'Files in this chat', right: true, width: 320 });
 });
 on('share-chat', () => once('share', async () => {
   const { url } = await call('chat.share', { chat: S.chat.one.id });

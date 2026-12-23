@@ -1,7 +1,7 @@
 // The thread: what was asked and answered, as HTML from the chat's state, and what can be done with
 // a message. The answer that arrives is drawn by live.js between two redraws, from the same pieces.
 import {
-  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileIcon, ibtn, icon, isStill, item, kb, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, took, usd, waiting,
+  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileButton, ibtn, icon, isStill, item, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, took, usd, waiting,
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
@@ -17,9 +17,7 @@ import { draftOf, picksOf } from './unsent.js';
 const when = iso => clock(iso) && (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : `${day(iso)}, ${clock(iso)}`);
 
 // ---------------------------------------------------------------- files
-/** A file of a message: a picture opens, any other is saved. */
-const fileButton = f => `<button type="button" class="file" data-act="file" data-file="${esc(f.file)}" data-name="${esc(f.name || 'File')}"${f.picture ? ' data-picture="true"' : ''} title="${f.picture ? 'Open' : 'Save'} ${esc(f.name || 'the file')}">${icon(f.picture ? 'picture' : fileIcon(f.name))}<span>${esc(f.name || 'File')}</span>${f.size ? `<small>${esc(kb(f.size))}</small>` : ''}</button>`;
-const filesRow = files => (files?.length ? `<div class="files">${files.map(fileButton).join('')}</div>` : '');
+const filesRow = files => (files?.length ? `<div class="files">${files.map(f => fileButton(f)).join('')}</div>` : '');
 const save = file => once(`save:${file}`, async () => { const { saved } = await call('files.save', { file }); toast(`Saved as ${saved}.`); });
 on('save-file', el => { closeMenu(); return save(el.dataset.file); });
 on('file', async el => {
@@ -28,7 +26,8 @@ on('file', async el => {
   if (!picture) { await save(file); return; }
   const foot = btn('Save…', 'save-file', { ic: 'download', data: { file } }) + btn('Done', 'close-sheet', { cls: 'primary' });
   let open = true;
-  const draw = body => { if (open) sheet(name, body, { foot, onClose: () => { open = false; } }); };
+  // Its name is somebody else's words: under the sheet's title, not in its place.
+  const draw = body => { if (open) sheet('Picture', `<p class="small muted">${esc(name)}</p>${body}`, { foot, onClose: () => { open = false; } }); };
   draw(waiting('Loading the picture…'));
   try {
     const { data } = await call('files.picture', { file });

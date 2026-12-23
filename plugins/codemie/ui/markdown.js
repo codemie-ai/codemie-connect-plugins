@@ -2,7 +2,7 @@
 // HTML in it is text, a link is `https:` or it is no link, and a picture from another site is a
 // link to it. One pass over a line finds what pairs with what, so the time grows with the length of
 // the text whatever it holds; nesting stops at a depth.
-import { esc, icon } from './parts.js';
+import { esc, fileButton, icon } from './parts.js';
 
 const DEPTH = 8;
 /** The longest address of a link; a longer one stays text. */
@@ -369,24 +369,22 @@ function addressEnd(s, from) {
 }
 const anchor = (url, html, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${esc(url.href)}" title="${esc(url.href)}">${html}</a>`;
 function linkTo(text, address, files, depth) {
-  if (address.startsWith(FILE)) return fileButton(text, address, files, false);
+  if (address.startsWith(FILE)) return fileOf(text, address, files, false);
   const url = webAddress(address);
   return url && depth < DEPTH ? anchor(url, inline(text, files, depth + 1, true) || esc(url.host)) : '';
 }
 function picture(alt, address, files, linked) {
   const words = alt.trim();
   if (address === 'data:') return `<span class="remote">${icon('picture')}<span>Picture left out${words ? `: ${esc(words)}` : ''}</span></span>`;
-  if (address.startsWith(FILE)) return linked ? `<span class="remote">${icon('picture')}<span>${esc(words || 'Picture')}</span></span>` : fileButton(words, address, files, true);
+  if (address.startsWith(FILE)) return linked ? `<span class="remote">${icon('picture')}<span>${esc(words || 'Picture')}</span></span>` : fileOf(words, address, files, true);
   const url = webAddress(address);
   if (!url) return '';
   const inner = `${icon('picture')}<span>Picture on ${esc(url.host)}${words ? `: ${esc(words)}` : ''}</span>`;
   return linked ? `<span class="remote">${inner}</span>` : anchor(url, inner, 'remote');
 }
-function fileButton(text, address, files, isPicture) {
+function fileOf(text, address, files, isPicture) {
   const file = address.slice(FILE.length);
   if (!TOKEN.test(file) || file.split('/').some(part => part === '.' || part === '..')) return '';
   const known = files.get(file);
-  const name = known?.name || text.trim() || 'File';
-  const drawn = known ? known.picture : isPicture;
-  return `<button type="button" class="file" data-act="file" data-file="${esc(file)}" data-name="${esc(name)}"${drawn ? ' data-picture="true"' : ''}>${icon(drawn ? 'picture' : 'file')}<span>${esc(name)}</span></button>`;
+  return fileButton({ file, name: known?.name || text.trim(), picture: known ? known.picture : isPicture }, { isOwn: !!known });
 }

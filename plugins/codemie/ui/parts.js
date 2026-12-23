@@ -8,21 +8,29 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 /** Text as HTML, for an element's content and for a quoted attribute. */
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 
+const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+/** A name that somebody else wrote, as text: characters nobody sees, or that turn what follows them
+ *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
+export const plain = v => String(v ?? '').replace(UNSEEN, c => `\\u{${c.codePointAt(0).toString(16)}}`);
+
 /** `data-…` attributes; a value of null or undefined leaves its attribute out. */
 export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${esc(v)}"`)).join('');
 
 /** A button that is off for now: it keeps the focus (`disabled` would drop it), and kit.js ignores it. */
 const off = disabled => (disabled ? ' aria-disabled="true"' : '');
-/** A button. `ic` goes before its words, `title` says more, `data` are its `data-…` values. */
-export const btn = (label, act, { ic, cls = '', data: d = {}, title, disabled } = {}) =>
-  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span></button>`;
+/** What a button opens: a `menu` or a `dialog`. */
+const popup = opens => (opens ? ` aria-haspopup="${opens}"` : '');
+/** A button. `ic` goes before its words and `end` after them, both icons; `title` says more, `data` are its
+ *  `data-…` values, `opens` is what it opens. */
+export const btn = (label, act, { ic, end, cls = '', data: d = {}, title, opens, disabled } = {}) =>
+  `<button type="button" class="btn${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}${title ? ` title="${esc(title)}"` : ''}${popup(opens)}${off(disabled)}>${ic ? icon(ic) : ''}<span>${esc(label)}</span>${end ? icon(end) : ''}</button>`;
 /** A button that is an icon: `label` is what it says to a screen reader and on hover. `on` makes it a toggle. */
-export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, disabled } = {}) =>
-  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${on === undefined ? '' : ` aria-pressed="${!!on}"`}${off(disabled)}>${icon(ic)}</button>`;
+export const ibtn = (ic, label, act, { cls = '', data: d = {}, on, opens, disabled } = {}) =>
+  `<button type="button" class="icon-btn${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="${act}"${data(d)} title="${esc(label)}" aria-label="${esc(label)}"${popup(opens)}${on === undefined ? '' : ` aria-pressed="${!!on}"`}${off(disabled)}>${icon(ic)}</button>`;
 /** An icon button that opens a menu. */
-export const more = (label, act, opts = {}) => ibtn('dots', label, act, opts).replace(' title=', ' aria-haspopup="menu" title=');
+export const more = (label, act, opts = {}) => ibtn('dots', label, act, { ...opts, opens: 'menu' });
 /** Words that act like a link inside the plugin. */
-export const link = (label, act, d = {}) => `<button type="button" class="link" data-act="${act}"${data(d)}>${esc(label)}</button>`;
+export const link = (label, act, d = {}, cls = '') => `<button type="button" class="link${cls ? ` ${cls}` : ''}" data-act="${act}"${data(d)}>${esc(label)}</button>`;
 /** A row of a menu. `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
  *  any of them; `href` makes it a web address. */
 export const item = (label, act, { ic, data: d = {}, note, on, many, danger, href } = {}) => {
@@ -49,8 +57,9 @@ export const mark = (ic, size = 'm') => `<span class="face ${size} plain" aria-h
 
 /** A page of the plugin around its content (`full`: it fills the frame and scrolls inside itself). */
 export const frame = (html, { full } = {}) => `<section class="cmx ${full ? 'full' : 'page'}">${html}</section>`;
-/** A page's title and what it is for. The title takes the keyboard's focus when the page changes. */
-export const heading = (title, intro, actions = '') => `<header class="page-head"><div class="grow"><h1 tabindex="-1">${esc(title)}</h1><p>${esc(intro)}</p></div>${actions}</header>`;
+/** A page's title and what it is for. The title takes the keyboard's focus when the page changes, unless
+ *  the keyboard `stays` where it is. */
+export const heading = (title, intro, actions = '', { stays = false } = {}) => `<header class="page-head"><div class="grow"><h1${stays ? '' : ' tabindex="-1"'}>${esc(title)}</h1><p>${esc(intro)}</p></div>${actions}</header>`;
 /** A framed part of a page; `html` is HTML. */
 export const panel = (title, html, action = '') => `<section class="panel"><div class="panel-head"><h3>${esc(title)}</h3>${action}</div>${html}</section>`;
 
@@ -59,9 +68,10 @@ export const facts = (rows, cls = '') => `<dl class="facts${cls ? ` ${cls}` : ''
 /** The way back from a page that was opened out of another: that one's name and its route. */
 export const back = (label, to) => `<div>${btn(label, 'go', { ic: 'chevron-left', cls: 'ghost sm', data: { to } })}</div>`;
 
-/** A page or part with nothing to show: what, why, and what to do (`actions` is HTML). */
-export const blank = (ic, title, text, actions = '') =>
-  `<div class="blank"><span class="blank-ic">${icon(ic)}</span><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}${actions ? `<div class="blank-act">${actions}</div>` : ''}</div>`;
+/** A page or part with nothing to show: what, why, and what to do (`actions` is HTML). `isGate`: it stands
+ *  for the whole page, and the keyboard goes on from it. */
+export const blank = (ic, title, text, actions = '', { isGate = false } = {}) =>
+  `<div class="blank${isGate ? ' gate" tabindex="-1' : ''}"><span class="blank-ic">${icon(ic)}</span><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}${actions ? `<div class="blank-act">${actions}</div>` : ''}</div>`;
 export const waiting = text => `<div class="blank" role="status"><span class="spin"></span><p>${esc(text)}</p></div>`;
 /** A framed remark; `html` is HTML. `tone`: info or warn. */
 export const note = (tone, ic, html) => `<div class="note ${tone}">${icon(ic)}<div>${html}</div></div>`;
@@ -103,3 +113,10 @@ export function took(seconds) {
 export const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const KINDS = [[/\.(sh|py|js|mjs|ts|rb|go|sql|json|ya?ml|toml|html|css)$/i, 'file-code'], [/\.(csv|tsv|xlsx?)$/i, 'table'], [/\.(png|jpe?g|gif|webp|svg)$/i, 'picture']];
 export const fileIcon = name => KINDS.find(([ends]) => ends.test(String(name)))?.[1] ?? 'file';
+/** A file of a message as a button: a picture opens, any other is saved. `isOwn`: CodeMie says that it
+ *  belongs there and what it is called; else only the text around it does, and the button says that it is
+ *  a file, whatever its name asks for. */
+export function fileButton({ file, name, picture, size }, { isOwn = true } = {}) {
+  const said = plain(name) || 'File';
+  return `<button type="button" class="file" data-act="file"${data({ file, name: said, picture: picture ? 'true' : null })} title="${picture ? 'Open' : 'Save'} ${esc(said)}">${icon(picture ? 'picture' : fileIcon(name))}<span>${esc(isOwn || !name ? said : `File: ${said}`)}</span>${size ? `<small>${esc(kb(size))}</small>` : ''}</button>`;
+}

@@ -116,7 +116,7 @@ on('an-only', el => {
   only(kind, kind === 'people' ? { id: name, name, email: name } : { id: name, name: projectTitle(name) });
 });
 /** A name that narrows the page to itself, when the server can be asked for it. */
-const narrows = (kind, name, words) => (name && name !== 'unknown' && !name.includes(',') ? link(words, 'an-only', { kind, name }).replace('class="link"', 'class="link name"') : esc(words || 'No name'));
+const narrows = (kind, name, words) => (name && name !== 'unknown' && !name.includes(',') ? link(words, 'an-only', { kind, name }, 'name') : esc(words || 'No name'));
 
 function where(kind, answers) {
   const t = readTable(answers);
