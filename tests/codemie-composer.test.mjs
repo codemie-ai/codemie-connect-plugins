@@ -1,6 +1,7 @@
 // The message box: what is typed is never lost, what sends it and what doesn't, and files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { redraw, S } from '../plugins/codemie/ui/kit.js';
 import { begin, boxOf as box, chips, choose, endAll, hint, HOSTILE, last, listed, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
@@ -63,6 +64,53 @@ test('Return while an answer runs: nothing is sent, nothing is lost, and it says
   assert.deepEqual(sent(fake).map(a => a.text), ['First', 'Second']);
   fake.end(await last(fake));
   await settle();
+});
+test('a chat that was found has no assistant in the list: a Return that can’t send in a new chat still says why', async t => {
+  // One chat stands for “Pin”, “Rename” and “Move”: each brings a found one into the list, as Connect gives it.
+  const { fake, frame } = await open(t, 'new', { before: f => { f.data.chats = Array.from({ length: 60 }, (_, i) => ({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Winter leaves' : `Old chat ${i}` })); } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await frame.type('find-chat', 'winter');
+  t.mock.timers.tick(300);
+  t.mock.timers.reset();
+  await settle();
+  await frame.click('chat-menu', { id: 'ch-old-58' });
+  await frame.click('pin-chat');
+  assert.equal(S.chat.rail.items.at(-1).assistant, null);
+  await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+  box(frame).focus();
+  await frame.key('Enter');
+  assert.match(hint(frame), /^Write a few words to go with the files\./);
+  assert.deepEqual([chips(frame).length, sent(fake).length], [1, 0]);
+});
+test('what is said under the message box can’t be drawn: the box and what was typed are there', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { frame } = await open(t, 'new');
+  await frame.write('Half a thought');
+  S.chat.units.values().next().value.draft.trouble = {};
+  redraw();
+  await settle();
+  assert.equal(box(frame).value, 'Half a thought');
+  await frame.write('Half a thought more');
+  assert.match(hint(frame), /^Return sends/);
+  assert.ok(frame.errors.splice(0).length, 'it doesn’t pass unseen here');
+});
+test('a chat that can’t be drawn: “New chat” leads out of it, and its draft is kept', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { frame } = await open(t, 'ch-1');
+  await frame.write('Half a thought');
+  const { one } = S.chat;
+  const { assistants } = one;
+  one.assistants = null;
+  redraw();
+  await settle();
+  assert.match(frame.html(), /This part can’t be shown\. What you typed is kept\./);
+  await frame.click('new-chat');
+  assert.doesNotMatch(frame.html(), /can’t be shown/);
+  assert.equal(box(frame).value, '');
+  one.assistants = assistants;
+  await frame.show('chat', 'ch-1');
+  assert.equal(box(frame).value, 'Half a thought');
+  assert.ok(frame.errors.splice(0).length, 'it doesn’t pass unseen here');
 });
 test('not taken: the text and the files stay, and only a real failure has words', async t => {
   const { fake, frame } = await open(t);

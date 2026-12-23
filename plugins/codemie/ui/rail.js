@@ -1,7 +1,7 @@
 // The list of chats beside the thread: search, pinned, folders and days, what a chat's ⋯ menu does,
 // and the marks of answers that are under way in other chats.
 import {
-  btn, call, closeMenu, closeSheet, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, mark, more, newIn, on, once, openMenu, paint, paintMenu, redraw, resting, S, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, mark, more, newIn, on, once, openMenu, paint, paintMenu, redraw, resting, S, safe, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
 import { asFault, itemOf, nameOf, NEW } from './chat-state.js';
@@ -202,7 +202,8 @@ export function railHtml() {
   // A row that comes or goes above the one with the keyboard would leave that on another chat, which
   // Return would open.
   keepRow('.cmx .rail-list', field);
-  return `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div><nav class="rail-list" aria-label="Chats"><div class="slot">${unsentPart()}</div>${rows()}</nav>`;
+  return `<div class="rail-top">${btn('New chat', 'new-chat', { ic: 'plus', cls: 'primary' })}${search('find-chat', 'Search chats', S.chat.rail.q)}</div>`
+    + `<nav class="rail-list" aria-label="Chats">${safe(() => `<div class="slot">${unsentPart()}</div>${rows()}`)}</nav>`;
 }
 /** Draws the list alone. */
 function paintRail() { paint('.cmx .rail', railHtml()); }

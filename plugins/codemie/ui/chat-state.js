@@ -72,6 +72,8 @@ export function main() {
 }
 /** An assistant's name as far as anybody here heard it; '' when nobody did. */
 export function nameOf(id) {
+  // Nobody answered yet; and a chat in the list may have no assistant.
+  if (!id) return '';
   const { who, one, rail } = S.chat;
   return who.get(id)?.item?.name ?? one?.assistants.find(a => a.id === id)?.name ?? rail.items.find(c => c.assistant?.id === id)?.assistant.name
     ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';

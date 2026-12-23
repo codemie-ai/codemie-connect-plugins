@@ -198,6 +198,10 @@ export function told(e) {
 /** Passes on a failure that has no words of its own. One that came with a code came through
  *  Connect: only its code is named, since its text may be CodeMie's. */
 const report = (where, e) => console.error('CodeMie plugin:', where, e?.code ? `failed with “${String(e.code).slice(0, 60)}”` : e);
+/** A part of a page. One that can't be drawn says so in its place: the rest, and the way out, stay. */
+export function safe(draw) {
+  try { return draw(); } catch (e) { report('a part of the page', e); return '<p class="failed muted small">This part can’t be shown. What you typed is kept.</p>'; }
+}
 
 /** Listens to the page's document as long as the plugin runs; for a page's own keys and paste. */
 export const listenTo = (type, fn, capture = false) => ctx.listen(type, fn, capture);

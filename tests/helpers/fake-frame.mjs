@@ -64,6 +64,12 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   let drawing = false;
   let queued = false;
   let last = '';
+  /** The page's HTML. A part that couldn't be drawn (`safe()` in ui/kit.js) is a failure in every test. */
+  function render() {
+    const html = String(view.render() ?? '');
+    if (html.includes('class="failed')) frame.errors.push(new Error('a part of the page can’t be drawn'));
+    return html;
+  }
   function draw() {
     queued = false;
     frame.draws += 1;
@@ -71,8 +77,10 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
     if (where.view !== 'settings' && view?.editing?.()) return;
     drawing = true;
     try {
-      last = view ? String(view.render() ?? '') : '';
+      last = view ? render() : '';
     } catch (e) {
+      // As in Connect: the page goes for the reason.
+      last = `<p class="error">${esc(e.message)}</p>`;
       frame.errors.push(e);
     } finally {
       drawing = false;
@@ -89,7 +97,7 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
     drawing = true;
     try {
       const place = placeIn(main, doc.activeElement);
-      const [is, should] = [main, parse(doc, String(view.render() ?? ''))].map(root => seen(root, place?.reduce((el, n) => el?.childNodes[n], root)));
+      const [is, should] = [main, parse(doc, render())].map(root => seen(root, place?.reduce((el, n) => el?.childNodes[n], root)));
       if (is === should) return;
       let at = 0;
       while (is[at] === should[at]) at += 1;

@@ -144,6 +144,7 @@ export const chatCss = `
 
 /* ---------------------------------------------------------------- the panel */
 .cmx .config-slot{min-height:0;background:var(--surface)}
+.cmx .config-slot>.failed{padding:16px}
 .cmx .config{display:grid;align-content:start;gap:18px;width:304px;height:100%;padding:14px 16px 24px;border-left:1px solid var(--line);overflow:auto}
 .cmx .config header{display:flex;align-items:center;justify-content:space-between}
 .cmx .config h2{font-size:13px;line-height:20px}

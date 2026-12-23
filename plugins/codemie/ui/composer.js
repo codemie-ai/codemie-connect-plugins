@@ -1,6 +1,6 @@
 // The message box: what is typed, the files and choices that go with it, and the keys. What is
 // typed stays until CodeMie has taken it, whatever happens on the way.
-import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, toast, whyOf } from './kit.js';
+import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
@@ -49,7 +49,7 @@ function hint() {
   const known = [unkept(), blind && `${esc(blind)} can’t read pictures. Choose another model, or send it without them.`].filter(Boolean);
   return known.length ? [known.join(' '), true] : ['Return sends, Shift+Return starts a new line.'];
 }
-const hintHtml = () => { const [words, now] = hint(); return `<p class="hint${now ? ' now' : ''}"${now ? ' role="status"' : ''}>${words}</p>`; };
+const hintHtml = () => safe(() => { const [words, now] = hint(); return `<p class="hint${now ? ' now' : ''}"${now ? ' role="status"' : ''}>${words}</p>`; });
 export function composerHtml() {
   const d = draftOf();
   const p = picksOf();

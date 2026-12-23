@@ -1,7 +1,7 @@
 // The chat page: the list of chats, the thread with its bar and message box, and the panel, put
 // together. What is behind them is in talk.js; this file has the bar and its menus.
 import {
-  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, SEPARATOR, sheet, toast,
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, safe, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
@@ -28,8 +28,7 @@ function headHtml() {
   const others = (one?.assistants.length ?? 0) - 1;
   const under = who ? `${link(who.name || 'Assistant', 'go', { to: `assistants/${who.id}` })}${others > 0 ? ` and ${count(others, 'other')}` : ''}${project ? ` · ${esc(projectTitle(project))}` : ''}` : !at.id ? 'Choose an assistant to start' : '';
   const menu = (ic, label, act) => ibtn(ic, label, act, { opens: 'menu' });
-  return `${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}`
-    + `${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}`
+  return `${who ? face(who.name, { size: 'm', key: who.id }) : mark('chat')}`
     + `<div class="grow"><h1 class="cut" title="${esc(title)}">${esc(title)}</h1><div class="under-title cut">${under}</div></div>
     <div class="head-acts">${one?.state === 'ready' ? `${menu('coins', 'What this chat used', 'usage')}${menu('paperclip', 'Files in this chat', 'chat-files')}`
       + `${ibtn('share', busy('share') ? 'Waiting for Connect…' : 'Share…', 'share-chat', { disabled: busy('share') })}`
@@ -41,7 +40,7 @@ function headHtml() {
 const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
 const hasSomething = () => [...S.chat.kept.values()].some(one => one.state === 'ready') || S.chat.rail.items.length > 0 || hasUnsent();
 
-const panelHtml = () => (S.chat.panel ? settingsHtml() : '');
+const panelHtml = () => (S.chat.panel ? safe(settingsHtml) : '');
 
 function view() {
   const { panel, narrow, said } = S.chat;
@@ -49,16 +48,16 @@ function view() {
   if (closed) return `<section class="cmx page">${gate()}</section>`;
   return `<section class="cmx full chat${panel ? ' with-panel' : ''}${narrow ? ' with-rail' : ''}" aria-label="CodeMie chat">
     <div class="rail">${railHtml()}</div>
-    <div class="thread"><header class="thread-head">${headHtml()}</header><div class="banner-slot">${bannerHtml()}</div>
-      <div class="msgs" role="region" aria-label="Messages" tabindex="0"><div class="msgs-in">${threadHtml()}</div></div>
-      <div class="newest-slot">${newestHtml()}</div><div class="composer-wrap">${composerHtml()}</div></div>
+    <div class="thread"><header class="thread-head">${ibtn('list', 'Your chats', 'toggle-rail', { cls: 'only-narrow' })}${safe(headHtml)}</header><div class="banner-slot">${bannerHtml()}</div>
+      <div class="msgs" role="region" aria-label="Messages" tabindex="0"><div class="msgs-in">${safe(threadHtml)}</div></div>
+      <div class="newest-slot">${newestHtml()}</div><div class="composer-wrap">${safe(composerHtml)}</div></div>
     <div class="config-slot">${panelHtml()}</div>
     <p class="sr said" role="status">${esc(said)}</p></section>`;
 }
 drawSides(() => {
   if (!document.querySelector('.cmx .config-slot')) return;
   paint('.cmx .config-slot', panelHtml());
-  paint('.cmx .composer-wrap', composerHtml());
+  paint('.cmx .composer-wrap', safe(composerHtml));
   showDraft();
 });
 function after() {
