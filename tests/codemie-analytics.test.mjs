@@ -336,6 +336,8 @@ test('sessions: CodeMie sorts, searches and filters them; a cost that isn’t th
   assert.equal(last(codemie, 'ai.sessions').framework, 'Tide charts');
   const before = asked(codemie, 'ai.sessions').length;
   await frame.type('an-find', 'ti', { w: 'sessions' });
+  await wait(100);
+  assert.equal(asked(codemie, 'ai.sessions').length, before, 'not while the user types');
   await frame.type('an-find', 'tide', { w: 'sessions' });
   await wait(350);
   await settle();

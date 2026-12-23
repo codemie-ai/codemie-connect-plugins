@@ -1,7 +1,8 @@
 // What the chat page does to the document by itself: it draws the answer that arrives, and only
 // that, at most once a frame; keeps the thread at its end while the reader is there; and keeps the
 // reader's place when older turns come in above. Everything else is drawn by a redraw.
-import { esc, listenTo, paint, redraw, S } from './kit.js';
+import { btn, esc, listenTo, paint, redraw, S } from './kit.js';
+import { isGoing } from './chat-state.js';
 import { growing, md } from './markdown.js';
 
 // ---------------------------------------------------------------- an answer's text
@@ -30,13 +31,31 @@ let queued = false;
 /** What draws the steps of the answer under way, above its text and under it; from thread.js. */
 let steps = null;
 export const drawSteps = parts => { steps = parts; };
+/** Draws what stands beside the thread, the message box and the panel, and leaves the thread alone; from
+ *  chat.js. With many steps the thread is most of the page. */
+let sides = null;
+export const drawSides = fn => { sides = fn; };
+export const paintSides = () => sides?.();
 
-/** Draws the new part of the chat's answer in the next frame. */
+/** A drawing that took longer than this many ms, such as a very long table's, is followed by a rest of
+ *  `REST` times as long: there is time for the keys. */
+const SLOW = 8;
+const REST = 5;
+let rest = 0;
+/** Draws the new part of the chat's answer in the next frame, or after the rest. The end of an answer
+ *  doesn't come this way: it is drawn at once. */
 export function paintAnswer() {
   if (queued) return;
   queued = true;
-  // What can't be drawn here says so in the thread.
-  requestAnimationFrame(() => { queued = false; try { draw(); } catch { redraw(); } });
+  const soon = () => requestAnimationFrame(() => {
+    queued = false;
+    const began = performance.now();
+    // What can't be drawn here says so in the thread.
+    try { draw(); } catch { redraw(); }
+    const cost = performance.now() - began;
+    rest = cost > SLOW ? cost * REST : 0;
+  });
+  if (rest) setTimeout(soon, rest); else soon();
 }
 function draw() {
   const one = S.chat?.one;
@@ -73,7 +92,8 @@ export function keepsToEnd(was, is, stick) {
 }
 let stick = true;
 let last = { top: 0, height: 0, view: 0 };
-/** Older turns are about to come in above: `{top, height}` from before. */
+/** What the reader's place is found by after the next drawing: `{top, height}` from before older turns
+ *  come in above, or `{first, at}`, the first thing in sight and where it was. */
 let held = null;
 const thread = () => document.querySelector('.cmx .msgs');
 const measure = el => ({ top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight });
@@ -90,24 +110,53 @@ export function putAbove(html) {
   holdPlace();
   document.querySelector('.cmx .turns')?.insertAdjacentHTML('afterbegin', html);
 }
+const topOf = el => el.getBoundingClientRect().top;
+/** The messages are about to get another width: what the reader sees first stays where it is. */
+export function holdSight() {
+  const el = thread();
+  if (!el || stick) return;
+  const top = topOf(el);
+  let first = null;
+  // From the message down to its paragraph: a long one grows or shrinks above the reader, too.
+  for (let list = el.querySelectorAll('.msg'); list.length; list = first.children) {
+    const next = [...list].find(x => x.getBoundingClientRect().bottom > top);
+    if (!next) break;
+    first = next;
+  }
+  if (first) held = { first, at: topOf(first) - top };
+}
 /** After something was drawn: at the end, or where the reader was. */
 export function stay() {
   const el = thread();
   if (!el) return;
-  if (held) { el.scrollTop = held.top + el.scrollHeight - held.height; held = null; } else if (stick) el.scrollTop = el.scrollHeight;
+  if (held?.first) el.scrollTop += topOf(held.first) - topOf(el) - held.at;
+  else if (held) el.scrollTop = held.top + el.scrollHeight - held.height;
+  else if (stick) el.scrollTop = el.scrollHeight;
+  held = null;
   last = measure(el);
+  lookBelow();
+}
+/** The way to the end of an answer that is being written, for a reader who went up. */
+export const newestHtml = () => (S.chat.below && isGoing(S.chat.one) ? btn('Newest', 'newest', { ic: 'chevron-down', cls: 'sm' }) : '');
+function lookBelow() {
+  const below = !stick && last.height - last.view - last.top > NEAR;
+  if (below === S.chat.below) return;
+  S.chat.below = below;
+  paint('.cmx .newest-slot', newestHtml());
 }
 /** Listens to the thread's scrolling; called once, when the plugin starts. */
 export function startLive() {
   toEnd();
   painted = {};
   queued = false;
+  rest = 0;
   // A scroll inside the page is heard on its way down only.
   listenTo('scroll', event => {
     if (!event.target?.classList?.contains('msgs')) return;
     const now = measure(event.target);
     stick = keepsToEnd(last, now, stick);
     last = now;
+    lookBelow();
   }, true);
 }
 

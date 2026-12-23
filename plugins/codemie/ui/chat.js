@@ -1,14 +1,14 @@
 // The chat page: the list of chats, the thread with its bar and message box, and the panel, put
 // together. What is behind them is in talk.js; this file has the bar and its menus.
 import {
-  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paintMenu, plain, redraw, S, SEPARATOR, sheet, toast,
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
 import { settingsHtml, totalsHtml } from './chat-settings.js';
 import { fresh, itemOf, main } from './chat-state.js';
 import { composerHtml, startComposer, takeDraft } from './composer.js';
-import { startLive, stay } from './live.js';
+import { drawSides, newestHtml, paintSides, startLive, stay } from './live.js';
 import { projectOf, wantLists } from './pickers.js';
 import { chatItems, chatMenu, leaveRail, railHtml, seenAgain, titleOf } from './rail.js';
 import { unfollowAll, wakeAll } from './stream.js';
@@ -35,6 +35,8 @@ function headHtml() {
 const bannerHtml = () => (S.account.state === 'in' ? '' : `<div class="banner" role="status">${icon('alert')}<span class="grow">Your CodeMie sign-in has ended. What you typed is kept.</span>${signInButton('sm')}</div>`);
 const hasSomething = () => [...S.chat.kept.values()].some(one => one.state === 'ready') || S.chat.rail.items.length > 0 || hasUnsent();
 
+const panelHtml = () => (S.chat.panel ? settingsHtml() : '');
+
 function view() {
   const { panel, narrow, said } = S.chat;
   const closed = S.account.state !== 'in' && !(['expired', 'out'].includes(S.account.state) && hasSomething());
@@ -43,10 +45,16 @@ function view() {
     <div class="rail">${railHtml()}</div>
     <div class="thread"><header class="thread-head">${headHtml()}</header><div class="banner-slot">${bannerHtml()}</div>
       <div class="msgs" role="region" aria-label="Messages" tabindex="0"><div class="msgs-in">${threadHtml()}</div></div>
-      <div class="composer-wrap">${composerHtml()}</div></div>
-    <div class="config-slot">${panel ? settingsHtml() : ''}</div>
+      <div class="newest-slot">${newestHtml()}</div><div class="composer-wrap">${composerHtml()}</div></div>
+    <div class="config-slot">${panelHtml()}</div>
     <p class="sr said" role="status">${esc(said)}</p></section>`;
 }
+drawSides(() => {
+  if (!document.querySelector('.cmx .config-slot')) return;
+  paint('.cmx .config-slot', panelHtml());
+  paint('.cmx .composer-wrap', composerHtml());
+  showDraft();
+});
 function after() {
   showDraft();
   stay();
@@ -83,6 +91,7 @@ on('usage', async el => {
   // The figures change with each answer; what is known shows at once.
   await readTotals(one).catch(() => {});
   paintMenu(menu, html());
+  paintSides();
 });
 on('chat-files', el => {
   const { one } = S.chat;

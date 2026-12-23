@@ -152,7 +152,8 @@ function morph(from, to) {
 }
 
 // ---------------------------------------------------------------- the page
-/** A document and what a frame's code finds beside it; `install()` makes them the globals. */
+/** A document and what a frame's code finds beside it; `install()` makes them the globals. Its clock stands
+ *  still: this page takes longer to draw than a browser's, and the plugin rests after a slow drawing. */
 export function createPage() {
   const listeners = [];
   const watchers = [];
@@ -189,5 +190,5 @@ export function createPage() {
     observe(el, { attributeFilter }) { this.watch = { el, names: attributeFilter, fn: this.fn }; watchers.push(this.watch); }
     disconnect() { watchers.splice(watchers.indexOf(this.watch), 1); }
   }
-  return { doc, win: hear('window'), install: () => Object.assign(globalThis, { document: doc, MutationObserver, innerWidth: 1200, innerHeight: 800, requestAnimationFrame: fn => setImmediate(fn) }) };
+  return { doc, win: hear('window'), install: () => Object.assign(globalThis, { document: doc, MutationObserver, innerWidth: 1200, innerHeight: 800, requestAnimationFrame: fn => setImmediate(fn), performance: { now: () => 0 } }) };
 }

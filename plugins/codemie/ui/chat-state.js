@@ -37,6 +37,8 @@ export const fresh = () => ({
   /** Models and data sources by project, skills and assistants to pick from. */
   lists: new Map(),
   panel: false, narrow: false, said: '',
+  /** There is more of the thread below what the reader looks at. */
+  below: false,
   rail: { items: [], folders: [], page: 0, more: false, state: 'idle', fault: null, at: 0, q: '', hits: null, looking: false, failed: null, open: new Set() },
   /** Answers under way in any chat, by chat: `{stream, state}`; the streams that ended here; and the
    *  chats with an answer not seen yet. */
@@ -46,7 +48,7 @@ export const fresh = () => ({
 // ---------------------------------------------------------------- one chat
 export const blankOne = (id, more = {}) => ({
   id, state: 'loading', fault: null, name: null, folder: null, pinned: false, project: null, model: null, asks: false, assistants: [], turns: [], earlier: null,
-  totals: null, busy: false, stream: null, live: null, trouble: null, losses: 0, told: '', isNew: false, checking: null, reads: guard(), counts: guard(), ...more,
+  totals: null, counted: false, busy: false, stream: null, live: null, trouble: null, losses: 0, told: '', isNew: false, checking: null, reads: guard(), counts: guard(), ...more,
 });
 export const blankAnswer = assistant => ({ text: '', steps: [], files: [], assistant, state: 'running', date: null, seconds: null, input: null, output: null, cost: null, costPending: false, mark: null, error: null });
 /** This answer runs or waits for the user. */

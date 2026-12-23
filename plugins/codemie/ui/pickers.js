@@ -3,6 +3,7 @@
 import { call, closeMenu, esc, go, guard, item, link, on, openMenu, paintMenu, redraw, resting, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
 import { isOutside, learn, main, modelsKey, nameOf, NEW, takesWords } from './chat-state.js';
+import { paintSides } from './live.js';
 import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, picksOf, takeAlong } from './unsent.js';
 
 const TYPING = 250;
@@ -21,7 +22,7 @@ export async function listOf(key, read) {
   s.lists.set(key, { reading: true });
   const got = await read().then(items => ({ items }), fault => ({ fault }));
   s.lists.set(key, got);
-  if (S.chat === s) { redraw(); paintPicker(); paintTools(); }
+  if (S.chat === s) { paintSides(); paintPicker(); paintTools(); }
 }
 const sourcesKey = () => `sources:${projectOf()}`;
 export const models = () => S.chat.lists.get(modelsKey(projectOf()));

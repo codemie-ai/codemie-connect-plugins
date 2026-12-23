@@ -3,13 +3,14 @@
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
 import { btn, closeMenu, data, esc, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
 import { learn, main, takesWords } from './chat-state.js';
+import { holdSight, paintSides } from './live.js';
 import { asksLess, modelName, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
 import { asksAll, draftOf, hereKey, picksOf } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
 const SETS = [['', 'Assistant’s own'], ['on', 'On'], ['off', 'Off']];
-const LEVELS = [['hidden', 'Hidden', 'Only the answer'], ['summary', 'Summary', 'One line that opens'], ['full', 'Full', 'Every step']];
+const LEVELS = [['hidden', 'Hidden', 'Only the answer'], ['summary', 'Summary', 'One line that opens'], ['full', 'Full', 'Every step of the newest answers']];
 
 /** One of several, as buttons: `list` holds `[id, label, what it means]`. */
 const choose = (label, act, list, value, { d = {}, off = [] } = {}) => `<div class="policy" role="group" aria-label="${esc(label)}">${list.map(([id, title, words]) =>
@@ -67,13 +68,14 @@ export function settingsHtml() {
 }
 
 on('toggle-panel', () => {
+  holdSight();
   S.chat.panel = !S.chat.panel;
   // Its own Close button goes with it.
   if (S.chat.panel) { learn(main()?.id); freshTotals(); } else document.querySelector('.cmx .head-acts [data-act=toggle-panel]')?.focus({ preventScroll: true });
   redraw();
 });
-on('show-panel', () => { closeMenu(); S.chat.panel = true; learn(main()?.id); freshTotals(); redraw(); });
-const freshTotals = () => { const { one } = S.chat; if (one?.state === 'ready') readTotals(one).then(redraw, () => {}); };
+on('show-panel', () => { closeMenu(); holdSight(); S.chat.panel = true; learn(main()?.id); freshTotals(); redraw(); });
+const freshTotals = () => { const { one } = S.chat; if (one?.state === 'ready') readTotals(one).then(paintSides, () => {}); };
 on('unpick', el => {
   const { kind, id } = el.dataset;
   const p = picksOf();

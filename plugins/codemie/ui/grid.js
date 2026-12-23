@@ -1,7 +1,7 @@
 // The tables and ranked lists of Analytics. CodeMie gives rows in one order and a page at a time,
 // so sorting and searching happen here over what is loaded, and the foot says how much that is.
 // Where the server can search or sort by itself (AI Attribution), the page asks it instead.
-import { atEnd, btn, data, esc, handOn, on, redraw, S, search } from './kit.js';
+import { atEnd, btn, data, esc, handOn, on, redraw, resting, S, search } from './kit.js';
 import { dash, show } from './figures.js';
 import { bars } from './charts.js';
 import { update } from './reports.js';
@@ -83,15 +83,14 @@ on('an-sort', el => {
 
 /** The search box of a list; `server`: CodeMie looks, once the typing rests. */
 export const findBox = (id, label, server) => search('an-find', label, listState(id).q, { w: id, server: server ? '' : null });
-let typing = null;
+const typing = resting();
 on('an-find', el => {
   const { w, server } = el.dataset;
   const l = listState(w);
   l.q = el.value;
   l.shown = 0;
   if (server === undefined) { redraw(); return; }
-  clearTimeout(typing);
-  typing = setTimeout(() => {
+  typing.set(() => {
     if (l !== S.analytics.lists.get(w) || l.asked === l.q.trim()) return;
     Object.assign(l, { asked: l.q.trim(), pages: 1 });
     update();
@@ -99,5 +98,5 @@ on('an-find', el => {
   redraw();
 });
 /** The page left the screen, or the plugin ends. */
-export const stopTyping = () => clearTimeout(typing);
+export const stopTyping = () => typing.drop();
 export const startGrids = () => atEnd(stopTyping);

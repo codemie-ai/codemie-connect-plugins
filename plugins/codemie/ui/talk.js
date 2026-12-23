@@ -5,7 +5,7 @@ import { ready } from './account.js';
 import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
-import { announce, paintAnswer, toEnd } from './live.js';
+import { announce, paintAnswer, paintSides, toEnd } from './live.js';
 import { freshen, noteChat, refreshChats } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
@@ -118,7 +118,7 @@ function merge(one, got) {
   // Older turns that were loaded stay in front, if nothing is missing between them.
   const older = turns.length ? one.turns.filter(t => t.was === undefined && t.index < turns[0].index) : [];
   const joins = older.length && older.at(-1).index === turns[0].index - 1;
-  Object.assign(one, rest, { assistants: rest.assistants ?? [], state: 'ready', fault: null, trouble: null, stream: running, turns: joins ? [...older, ...turns] : turns, earlier: joins ? one.earlier : earlier });
+  Object.assign(one, rest, { assistants: rest.assistants ?? [], counted: true, state: 'ready', fault: null, trouble: null, stream: running, turns: joins ? [...older, ...turns] : turns, earlier: joins ? one.earlier : earlier });
   if (!isGoing(one)) one.losses = 0;
   mend(one);
   dropEdit(one);
@@ -194,9 +194,10 @@ const listener = one => ({
     const { state, error } = live;
     const stored = live.turn && tidy(live.turn);
     one.reads.drop();
+    one.counts.drop();
     const { stream } = one;
     S.chat.over.add(stream);
-    Object.assign(one, { stream: null, live: null, busy: false, trouble: null, losses: 0, told: '' });
+    Object.assign(one, { counted: false, stream: null, live: null, busy: false, trouble: null, losses: 0, told: '' });
     noteRunning(one);
     // It takes the place of the turn it was written in; with another index than ours, a turn came
     // in before it that isn't here.
@@ -212,7 +213,7 @@ const listener = one => ({
     // Then the chat itself says how it is now: after an answer that isn't whole, whether CodeMie has
     // its question at all; after somebody else's, who goes on.
     if (state !== 'done') { const checking = readOne(one).finally(() => { if (one.checking === checking) { one.checking = null; redraw(); } }); one.checking = checking; }
-    else if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(redraw, () => {});
+    else if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(paintSides, () => {});
   },
   async lost() {
     one.losses += 1;
@@ -257,12 +258,15 @@ export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () =
   mend(one);
   if (isShown(one)) joined(one.turns.slice(0, first ? one.turns.indexOf(first) : undefined));
 });
-/** What the panel shows of a chat, as it is after an answer or another setting. */
+/** What the panel shows of a chat, as it is after an answer. The whole chat is read for it, so only when
+ *  something was answered since the last time, or a cost was still to come. */
 export async function readTotals(one) {
+  if (one.counted && !one.turns.some(t => t.answers.some(a => a.costPending))) return;
   const mine = one.counts.take();
   const { totals, name, asks, assistants } = await call('chat.get', { chat: one.id });
   if (!mine()) return;
-  Object.assign(one, { totals, asks, name: name ?? one.name });
+  Object.assign(one, { totals, asks, counted: true });
+  if (name && name !== one.name) { one.name = name; redraw(); }
   for (const a of one.assistants) { const { policy, policyLocked } = assistants.find(x => x.id === a.id) ?? a; Object.assign(a, { policy, policyLocked }); }
 }
 /** What one of the chat's assistants asks from now on. Asking less than now opens Connect's dialog: what it
@@ -314,7 +318,7 @@ export function emptied(one) {
   const { over, ends, variants } = S.chat;
   if (one.stream) { unfollow(one.stream); over.add(one.stream); }
   one.reads.drop();
-  Object.assign(one, { turns: [], earlier: null, stream: null, live: null, busy: false, totals: null, trouble: null, losses: 0, told: '' });
+  Object.assign(one, { turns: [], earlier: null, stream: null, live: null, busy: false, totals: null, counted: true, trouble: null, losses: 0, told: '' });
   ends.delete(one.id);
   for (const key of variants.keys()) if (key.startsWith(`${one.id}:`)) variants.delete(key);
   noteRunning(one);

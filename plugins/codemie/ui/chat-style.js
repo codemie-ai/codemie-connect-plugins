@@ -103,6 +103,8 @@ export const chatCss = `
 .cmx .ask-acts{display:flex;gap:8px;padding-left:26px}
 
 /* ---------------------------------------------------------------- the message box */
+.cmx .newest-slot{position:relative;height:0;z-index:2}
+.cmx .newest-slot .btn{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);border-radius:16px;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .cmx .composer-wrap{flex:none;padding:8px 24px 14px}
 .cmx .composer-wrap>*{max-width:780px;margin-inline:auto}
 .cmx .overs{display:grid;gap:6px;margin-bottom:6px}

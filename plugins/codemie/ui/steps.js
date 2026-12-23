@@ -212,16 +212,19 @@ const now = words => `<p class="step-now">${esc(words)}</p>`;
  * What an answer's assistant did, for above the answer; '' when there is nothing to show.
  *   key       what the open rows of this answer are kept under, in the set `open`
  *   level     hidden, summary or full
+ *   old       at the level full: it is one line that opens to every step
  *   hidden    the assistant's author hides its steps: then no level shows them
  *   whole     outputs read in full, by `key/step`; `loading` the one on its way
  *   stored    the answer is kept in CodeMie, so the rest of an output can be read
  * The calls that wait for the user are askHtml's.
  */
-export function stepsHtml(answer, { key, level, hidden = false, open, whole, loading = null, stored = false }) {
+export function stepsHtml(answer, { key, level, old = false, hidden = false, open, whole, loading = null, stored = false }) {
   const { state, seconds } = answer;
   // Nothing is shown as running in an answer that has ended.
   const steps = ['running', 'waiting'].includes(state) ? answer.steps : answer.steps.map(s => (s.state === 'running' ? { ...s, state: 'lost' } : s));
-  const x = { key, open, whole, loading, stored, isOpen: k => (level === 'full') !== open.has(k) };
+  // Its line has a key of its own: one that was folded by hand doesn't open when its answer gets old.
+  const fold = level === 'full' && old ? `${key}:old` : null;
+  const x = { key, open, whole, loading, stored, isOpen: k => (level === 'full' && k !== fold) !== open.has(k) };
   const shown = level === 'hidden' || hidden ? [] : steps;
   if (state === 'waiting') return listed(x, shown.filter(s => s.state !== 'waiting'));
   if (state === 'running') {
@@ -239,7 +242,7 @@ export function stepsHtml(answer, { key, level, hidden = false, open, whole, loa
   const own = did.filter(s => !s.parent || !shown.some(p => p.id === s.parent));
   const words = [did.length ? (esc(sentence(own, { most: 3 })) || 'Worked on it') + endings(did) : calls.length ? '' : 'Worked on it',
     others('denied', 'not allowed'), others('waiting', 'waited for your OK'), others('stopped', 'stopped'), others('lost', 'without a result'), seconds ? took(seconds) : ''].filter(Boolean).join(' · ');
-  return `<div class="steps">${row(x, key, icon('tools'), words[0].toUpperCase() + words.slice(1), ' fold')}${x.isOpen(key) ? listed(x, shown, true) : ''}</div>`;
+  return `<div class="steps">${row(x, fold ?? key, icon('tools'), words[0].toUpperCase() + words.slice(1), ' fold')}${x.isOpen(fold ?? key) ? listed(x, shown, true) : ''}</div>`;
 }
 
 /** The calls an answer waits with, for under its text, where the reader is; '' when it doesn't wait.

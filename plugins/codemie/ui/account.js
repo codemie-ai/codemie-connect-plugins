@@ -167,7 +167,7 @@ on('find-project-again', () => { find.el?.querySelector('input')?.focus(); look(
 
 // ---------------------------------------------------------------- Settings
 const ROLES = { member: 'Member', project_admin: 'Project admin', auditor: 'Auditor', admin: 'Admin' };
-const STEPS = [['hidden', 'Hidden: only the answer'], ['summary', 'Summary: one line that opens'], ['full', 'Full: every step']];
+const STEPS = [['hidden', 'Hidden: only the answer'], ['summary', 'Summary: one line that opens'], ['full', 'Full: every step of the newest answers']];
 /** Reads the plugin's settings from its host half. */
 export async function loadSettings() {
   Object.assign(S.settings, await ask('settings').catch(() => ({})));

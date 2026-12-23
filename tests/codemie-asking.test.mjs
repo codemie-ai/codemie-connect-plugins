@@ -248,12 +248,15 @@ test('an assistant that asks less, in a chat that asks: one line under the box a
     }
   }
 });
-test('the chat and its assistant are changed in CodeMie meanwhile: the panel reads it, and the line is there', async t => {
-  const { fake, frame } = await open(t, 'ch-2');
-  fixed('auto')(fake);
-  fake.data.chats[1].policy = 'ask';
-  await frame.click('toggle-panel');
-  assert.equal(hint(frame), LESS[0][2]);
+test('the chat and its assistant are changed in CodeMie meanwhile: the line is there after the next answer, and when the chat is opened again', async t => {
+  for (const how of ['answered', 'opened']) {
+    const { fake, frame } = await open(t, 'ch-2');
+    await frame.click('toggle-panel');
+    fixed('auto')(fake);
+    fake.data.chats[1].policy = 'ask';
+    if (how === 'answered') { await send(fake, frame, 'And tomorrow?'); await endAll(fake); } else { await frame.show('chat', 'ch-1'); await frame.show('chat', 'ch-2'); }
+    assert.equal(hint(frame), LESS[0][2], how);
+  }
 });
 test('the line stays when the message wasn’t taken: Return sends it once more', async t => {
   const { fake, frame } = await open(t, 'ch-2', { before: f => { fixed('auto')(f); f.data.chats[1].policy = 'ask'; } });

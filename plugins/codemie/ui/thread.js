@@ -1,13 +1,13 @@
 // The thread: what was asked and answered, as HTML from the chat's state, and what can be done with
 // a message. The answer that arrives is drawn by live.js between two redraws, from the same pieces.
 import {
-  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileButton, ibtn, icon, isStill, item, link, mark, note, on, once, openMenu, redraw, S, sheet, toast, took, usd, waiting,
+  blank, btn, busy, call, clock, closeMenu, closeSheet, copy, day, esc, face, Fault, fileButton, ibtn, icon, isStill, item, link, mark, note, on, once, openMenu, paint, redraw, S, sheet, toast, took, usd, waiting,
 } from './kit.js';
 import { trouble, webLink } from './account.js';
 import { offerBox } from './box.js';
 import { hidesSteps, isGoing, isUnderWay, lastAnswer, main, nameOf } from './chat-state.js';
 import { numberOf } from './ends.js';
-import { drawSteps, letGo, putAbove, shownOf, textOf } from './live.js';
+import { drawSteps, letGo, putAbove, shownOf, stay, textOf, toEnd } from './live.js';
 import { askHtml, stepsHtml } from './steps.js';
 import { answerAgain, say } from './send.js';
 import { answerCalls, loadEarlier, loadRest, rate, readOne, stop } from './talk.js';
@@ -40,12 +40,15 @@ on('file', async el => {
 });
 
 // ---------------------------------------------------------------- messages
+/** So many turns show every step at the level Full. A long chat has thousands of them, so an older turn is
+ *  one line, which opens all of its own. */
+const NEWEST = 3;
 /** The steps of the answer on screen, above its text. */
 function did(one, turn, n = shownOf(one, turn)) {
   const answer = turn.answers[n];
   const { folds, whole, loading } = S.chat;
   return stepsHtml(answer, {
-    key: `${one.id}:${turn.index}:${n}`, level: picksOf(one.id).level ?? S.settings.steps,
+    key: `${one.id}:${turn.index}:${n}`, level: picksOf(one.id).level ?? S.settings.steps, old: one.turns.indexOf(turn) < one.turns.length - NEWEST,
     // An author's wish counts until it is known that there is none.
     hidden: hidesSteps(one, answer.assistant ?? one.assistants[0]?.id) !== false,
     open: folds, whole, loading, stored: !isUnderWay(answer) && numberOf(turn, n) !== null,
@@ -165,12 +168,22 @@ on('earlier', async () => {
   if (one === S.chat.one && one.earlier === null) document.querySelector('.cmx .msgs')?.focus({ preventScroll: true });
 });
 on('read-again', () => { const { one } = S.chat; one.losses = 0; offerBox(); return readOne(one); });
-on('step-open', el => { const { folds } = S.chat; letGo(); if (!folds.delete(el.dataset.key)) folds.add(el.dataset.key); redraw(); });
+/** The answer a row of steps belongs to, by its key: `chat:turn:n`, and for a step `/step` after it. */
+const answerOf = key => key.split('/', 1)[0].split(':').slice(1, 3).map(Number);
+on('step-open', el => {
+  const { one, folds } = S.chat;
+  const { key } = el.dataset;
+  const [index, n] = answerOf(key);
+  letGo();
+  if (!folds.delete(key)) folds.add(key);
+  try { paint(`[id="cm-a-${index}"] .did`, did(one, one.turns.find(t => t.index === index), n)); } catch { redraw(); }
+  stay();
+});
+on('newest', () => { toEnd(); stay(); offerBox(); });
 on('step-rest', el => {
   const { key, step } = el.dataset;
   [...document.querySelectorAll('.cmx .step-row')].find(row => row.dataset.key === key)?.focus({ preventScroll: true });
-  // The key names the answer: `chat:turn:n/step`.
-  const [index, n] = key.slice(0, key.length - step.length - 1).split(':').slice(-2).map(Number);
+  const [index, n] = answerOf(key);
   return loadRest(S.chat.one, { turn: index, answer: n, step, key });
 });
 on('review', async () => { await answerCalls(S.chat.one, 'chat.review'); offerBox(); });
