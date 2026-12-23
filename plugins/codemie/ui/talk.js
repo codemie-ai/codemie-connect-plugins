@@ -6,7 +6,7 @@ import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAn
 import { keepEnd, mend, numberOf } from './ends.js';
 import { follow, unfollow } from './stream.js';
 import { announce, paintAnswer, toEnd } from './live.js';
-import { freshen, noteChat, refreshChats, titleOf } from './rail.js';
+import { freshen, noteChat, refreshChats } from './rail.js';
 import { draftOf, dropEdit, letGo, tell } from './unsent.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;

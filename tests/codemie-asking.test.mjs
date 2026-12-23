@@ -9,7 +9,7 @@ const STARTER = 'What changed this week?';
 const pressed = (frame, id, assistant = 'as-ledger') => frame.find('policy', { id, assistant }).getAttribute('aria-pressed') === 'true';
 /** What the panel says under “Before a tool runs”. */
 const panel = frame => words(frame.doc.querySelector('.config section').innerHTML).trim();
-/** Tide planner's author has fixed how much it asks. */
+/** How much Tide planner asks can't be changed. */
 const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
 const free = f => { f.data.models[1].waits = false; };
 /** The starter on an assistant's own page. */
@@ -90,7 +90,7 @@ test('“ask” goes with the first message only: from then on the chat has it, 
   }
 });
 test('what applies shows as soon as the chat is there, before anything of it is read', async t => {
-  const says = 'Tide planner’s author has fixed “Never ask”: its tools run without asking.';
+  const says = 'Tools of Tide planner run without asking, and that can’t be changed here.';
   for (const [first, change, shows] of [['as-ledger', {}, null], ['as-tides', {}, says], ['as-ledger', { unsure: true }, 'Connect doesn’t know yet whether its tools wait']]) {
     const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { fixed('auto')(f); Object.assign(f.data.assistants[0], change); } });
     await choose(frame, { ask: true });
@@ -212,8 +212,8 @@ test('a chat that was told to ask is deleted under a message before it was read 
 
 // ---------------------------------------------------------------- who asks less all the same
 const LESS = [
-  ['fixed “never”', fixed('auto'), 'Tide planner’s author has fixed “Never ask”: its tools run without asking.'],
-  ['fixed “changes”', fixed('smart'), 'Tide planner’s author has fixed “Ask before changes”: looking things up runs on its own.'],
+  ['fixed “never”', fixed('auto'), 'Tools of Tide planner run without asking, and that can’t be changed here.'],
+  ['fixed “changes”', fixed('smart'), 'Tools of Tide planner ask before changes only, and that can’t be changed here.'],
   ['outside', f => { f.data.assistants[1].type = 'a2a'; }, 'Tide planner runs outside CodeMie: its tools run without asking.'],
   ['its model', f => { free(f); f.data.assistants[1].model = 'Deep model'; }, '“Ask before every tool” can’t be kept with Deep model: its tools run without asking.'],
 ];
@@ -260,7 +260,7 @@ test('the line stays when the message wasn’t taken: Return sends it once more'
   fake.fail('chat.send', 'offline');
   await frame.write('And tomorrow?');
   await frame.key('Enter');
-  assert.match(hint(frame), /^Not sent\. .* Tide planner’s author has fixed “Never ask”: its tools run without asking\.$/);
+  assert.match(hint(frame), /^Not sent\. .* Tools of Tide planner run without asking, and that can’t be changed here\.$/);
 });
 test('the assistant’s own model can’t wait and another one is chosen: nobody knows what applies then, and that is said', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; f.data.chats[0].policy = 'ask'; } });
@@ -269,10 +269,27 @@ test('the assistant’s own model can’t wait and another one is chosen: nobody
   await choose(frame, { model: 'deep' });
   assert.match(hint(frame), /^Connect doesn’t know yet whether its tools wait\. It checks before each message\.$/);
 });
+test('an assistant whose rule the page doesn’t know, in a chat that asks: that is said, while it is read and when it can’t be', async t => {
+  const says = 'Connect doesn’t know yet whether its tools wait. It checks before each message.';
+  for (const how of ['reading', 'failed']) {
+    const { fake, frame } = await open(t, 'ch-1', { before: f => { fixed('auto')(f); f.data.chats[0].policy = 'ask'; } });
+    const held = how === 'reading' ? fake.hold('assistants.get') : fake.fail('assistants.get', 'offline');
+    await toTides(frame, 'How high?');
+    assert.equal(hint(frame), says, how);
+    if (how === 'failed') continue;
+    held.release();
+    await settle();
+    assert.equal(hint(frame), LESS[0][2]);
+  }
+  const { fake, frame } = await open(t);
+  fake.fail('assistants.get', 'offline');
+  await toTides(frame, 'How high?');
+  assert.match(hint(frame), /^Return sends/, 'nothing was to ask');
+});
 test('an assistant’s name never becomes a tag in these words', async t => {
   const { frame } = await open(t, 'ch-2', { before: f => { fixed('auto')(f); f.data.chats[1].policy = 'ask'; f.data.assistants[1].name = HOSTILE; f.data.chats[1].assistant.name = HOSTILE; } });
   await frame.click('toggle-panel');
-  assert.match(hint(frame), /^<img .*’s author has fixed/);
+  assert.match(hint(frame), /^Tools of <img .* run without asking/);
   assert.equal(frame.doc.querySelectorAll('img').length, 0);
 });
 test('a policy that is fixed and that nobody knows, in a new chat that asks: the panel says so, and not only the name', async t => {

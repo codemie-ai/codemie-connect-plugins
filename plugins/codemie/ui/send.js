@@ -1,7 +1,7 @@
 // Sending: what keeps a message from going, what goes with it, and what becomes of the message box
 // when CodeMie has taken it or hasn't. A message is sent from the unit it was written in (unsent.js)
 // and touches no other, whatever is opened or chosen meanwhile. The chats themselves are in talk.js.
-import { call, go, redraw, S, showing, toast } from './kit.js';
+import { call, go, redraw, S, showing, told, whyOf } from './kit.js';
 import { MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
 import { blankAnswer, blankOne, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, noFiles, takesWords } from './chat-state.js';
@@ -99,8 +99,8 @@ function tellRefused({ one, unit, assistant, fault, hasBox, isDeleted }) {
   const isSeen = !isDeleted && pageOpen() && (one ? S.chat.at.id === one.id : isHere(unit));
   // The dialog was answered with No, or the page says already that the sign-in ended.
   const isSaid = ['cancelled', 'signed_out', 'expired'].includes(fault.code);
-  if (isSeen || (one && isSaid && !isDeleted)) { if (!hasBox && !isSaid) toast(fault.message); return; }
-  const why = fault.code === 'cancelled' || (isDeleted && fault.code === 'not_found') ? '' : ` ${fault.title}.`;
+  if (isSeen || (one && isSaid && !isDeleted)) { if (!hasBox && !isSaid) told(fault); return; }
+  const why = fault.code === 'cancelled' || (isDeleted && fault.code === 'not_found') ? '' : ` ${whyOf(fault)}`;
   if (!hasBox) { tell(`“${titleOf(one)}” didn’t get another answer.${why}`); return; }
   const name = assistant.name || nameOf(assistant.id) || 'the assistant';
   const here = isHere(unit);

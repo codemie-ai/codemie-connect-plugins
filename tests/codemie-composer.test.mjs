@@ -1,7 +1,7 @@
 // The message box: what is typed is never lost, what sends it and what doesn't, and files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { begin, boxOf as box, chips, choose, endAll, hint, last, listed, notice, open, send, sent, words } from './helpers/chat-page.mjs';
+import { begin, boxOf as box, chips, choose, endAll, hint, HOSTILE, last, listed, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 import { same } from './helpers/same.mjs';
@@ -68,14 +68,21 @@ test('not taken: the text and the files stay, and only a real failure has words'
   const { fake, frame } = await open(t);
   await frame.write('And winter?');
   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
-  for (const [code, says] of [['cancelled', /^Return sends/], ['offline', /Not sent\. Can’t reach codemie\.example\.com\. Your message is still here/], ['limit', /Not sent\. That is too much/], ['server', /Not sent\. CodeMie had a problem/]]) {
-    fake.fail('chat.send', code);
+  for (const [code, says, own] of [
+    ['cancelled', /^Return sends/], ['offline', /^Not sent\. Can’t reach codemie\.example\.com\. Your message is still here/],
+    ['server', /^Not sent\. CodeMie had a problem\. Your/, ''],
+    // Why, in the service's own words where it has some.
+    ['limit', /^Not sent\. Your budget for this month is used up\. Your/, 'Your budget for this month is used up.'],
+    ['bad', /^Not sent\. This assistant can’t ask before every tool <img .*\. Your/, `This assistant can’t ask before every tool ${HOSTILE}`],
+  ]) {
+    fake.fail('chat.send', code, own);
     box(frame).focus();
     await frame.key('Enter');
     assert.equal(box(frame).value, 'And winter?', code);
     assert.equal(chips(frame).length, 1, code);
     assert.match(hint(frame), says, code);
   }
+  assert.equal(frame.doc.querySelectorAll('img').length, 0);
   assert.deepEqual(frame.notices, []);
   fake.heal('chat.send');
   await frame.key('Enter');

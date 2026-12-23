@@ -268,9 +268,10 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     return { files: files.map(f => ({ ...f, size: 12 })), failed: names.filter(name => fake.refused.has(name)).map(name => ({ name, message: fake.refused.get(name) })) };
   };
 
-  /** Whether nothing holds this assistant's tools back, with the model that would run them. */
-  const runsFree = (who, model) => who.type !== 'codemie' || data.account.features.approvals === false
-    || data.models.find(m => m.id === (model ?? who.model) || m.name === (model ?? who.model))?.waits === false;
+  /** Whether nothing holds this assistant's tools back. As in Connect each model counts that may run them: its
+   *  own, the chat's, whoever answers there, and the message's. */
+  const runsFree = (who, ...models) => who.type !== 'codemie' || data.account.features.approvals === false
+    || [who.model, ...models].some(name => data.models.find(m => m.id === name || m.name === name)?.waits === false);
   /** What really applies to an assistant that a message is sent to with `policy`. Where nothing is held back at
    *  all, an assistant isn't fixed for that. */
   const applied = (who, policy, model) => (runsFree(who, model) ? { policy: 'auto', policyLocked: who.policyLocked || data.account.features.approvals !== false } : { policy: who.policyLocked ? who.policy : policy, policyLocked: who.policyLocked });
@@ -279,7 +280,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const toldOf = (who, ...more) => { const now = { ...applied(who, ...more), ...(who.unsure ? { policy: null } : {}) }; assert.ok(isPolicy(now.policy)); return now; };
   /** When Connect asks before it does what it is told. */
   const needsYes = {
-    'chat.send': ({ chat, assistant: who, model }) => runsFree(found(assistants(), who), model ?? data.chats.find(c => c.id === chat)?.model),
+    'chat.send': ({ chat, assistant: who, model }) => runsFree(found(assistants(), who), model, data.chats.find(c => c.id === chat)?.model),
     'chat.deny': ({ chat }) => { const c = chatOf(chat); return runsFree(found(assistants(), c.assistant.id), c.model); },
     'chat.policy': ({ chat, assistant: id, policy }) => rank(policy) < rank(policyOf(chatOf(chat), found(assistants(), id))),
   };

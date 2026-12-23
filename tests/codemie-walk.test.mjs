@@ -18,10 +18,10 @@ const otherOf = who => (who === 'L' ? 'T' : 'L');
 const STARTER = 'What changed this week?';
 const IS_ALL = process.env.WALK === 'all';
 const REPLIES = ['ok', 'offline', 'cancelled'];
-/** Tide planner's author has fixed how much it asks. */
+/** How much Tide planner asks can't be changed. */
 const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
 /** What stands under the box then, in a chat that asks before every tool. */
-const LESS = /Tide planner’s author has fixed “(Never ask|Ask before changes)”/;
+const LESS = /Tools of Tide planner (run without asking|ask before changes only), and that can’t be changed here/;
 
 /** One walk through the page: what the user did in it, as the test remembers it by itself. */
 async function begin(t, most, before) {
@@ -72,19 +72,23 @@ const setting = (who, id) => ({ can: w => isBegun(w) && policyOf(w, who, id)?.ge
 const boxText = w => boxOf(w.frame)?.value ?? '';
 const isSending = w => w.frame.doc.querySelector('.go-slot .spin') !== null;
 const asks = w => LESS.test(hint(w.frame)) || w.frame.doc.querySelectorAll('[data-act=policy]').some(b => b.dataset.id === 'ask' && b.getAttribute('aria-pressed') === 'true');
-/** Return in the box. In a chat that asks before every tool, one who asks less is named under the box before
- *  anything goes there; and nobody else ever is. */
-async function press(w) {
+/** Something is sent by `go`. In a chat that asks before every tool, one who asks less is named under the box
+ *  before anything goes there; and nobody else ever is. */
+async function judge(w, go) {
   const said = hint(w.frame);
+  // The line is about who is named in the box. “Answer again” goes to who answered last: when that is somebody
+  // else, nothing under the box is about them.
+  const { id, name } = WHO[namedAt(w)];
   const all = sent(w.fake).length;
-  boxOf(w.frame).focus();
-  await w.frame.key('Enter');
+  await go();
   const args = sent(w.fake)[all];
   if (!args) return;
-  const who = w.fake.data.assistants.find(a => a.id === args.assistant);
   const isAsked = args.ask || w.fake.data.chats.find(c => c.id === args.chat)?.policy === 'ask';
-  assert.equal(LESS.test(said), !!isAsked && who.policyLocked, `a message to ${who.name} went with “${said}” under the box`);
+  assert.equal(LESS.test(said), !!isAsked && w.fake.data.assistants.find(a => a.id === id).policyLocked, `with ${name} in the box a message to ${args.assistant} went with “${said}” under it`);
+  if (args.turn === undefined) assert.equal(args.assistant, id);
 }
+/** Return in the box. */
+const press = w => judge(w, async () => { boxOf(w.frame).focus(); await w.frame.key('Enter'); });
 
 /** The steps: `can` they be taken now, and how. */
 const STEPS = {
@@ -152,7 +156,7 @@ const STEPS = {
   } },
   again: { can: w => isBegun(w) && !isSending(w) && !!w.frame.find('answer-again'), async go(w) {
     w.held.push(w.fake.hold('chat.send'));
-    await w.frame.click('answer-again');
+    await judge(w, () => w.frame.click('answer-again'));
     assert.equal(sent(w.fake).at(-1).turn, begunOf(w).turns.length - 1);
   } },
   // The other one is the first that CodeMie names from now on.
@@ -332,7 +336,7 @@ test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(
 test(`two assistants, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'offline0', 'offline1'), ...ALL, write: 2, send: 2, choose: 1 }));
 test(`another assistant chosen in the box, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }));
 test(`a starter and the page closed in between, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), ...ALL, write: 1, send: 1, choose: 1, starter: 1 }));
-test(`another assistant chosen in the box, whose author fixed that it never asks: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }, 400, (own, most) => begin(own, most, fixed('auto'))));
+test(`another assistant chosen in the box, who never asks: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }, 400, (own, most) => begin(own, most, fixed('auto'))));
 const KEEPS = 'the page shows what the chat asks, no message goes with less than that, and one who asks less is named first';
 test(`a chat that has begun with “ask”, and one who never asks, in whatever order: ${KEEPS}`, t => walkAll(t, {
   ...often('ok0', 'offline0', 'back', 'leave'), write: 2, send: 2, to: 1, again: 1, lessL: 1, askL: 1, reopen: 1, arrive: 1, drop: 1,

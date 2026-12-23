@@ -21,7 +21,7 @@ const isUnsure = a => a?.policy === null;
 function policyHtml(a, isNew) {
   const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', key: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
   const say = words => (words ? `<p>${words}</p>` : '');
-  if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. The author has fixed this.'));
+  if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. That can’t be changed here.'));
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
   const isGone = isNew && draftOf().sending !== null;
   const isAsked = isNew && asksAll();

@@ -47,6 +47,22 @@ test('“ask” goes along to an assistant whose own model is one of these: said
   await frame.click('toggle-panel');
   assert.match(panel(frame), /can’t be kept with Deep model/);
 });
+test('the chat’s model is one of these: that counts for somebody picked with @ too, whose own model waits', async t => {
+  const says = '“Ask before every tool” can’t be kept with Deep model: its tools run without asking.';
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.chats[0], { model: 'deep', policy: 'ask' }); } });
+  await frame.write('How high? @');
+  await frame.click('pick-assistant', { id: 'as-tides' });
+  assert.equal(hint(frame), says);
+  await frame.key('Enter');
+  await endAll(fake);
+  await frame.click('toggle-panel');
+  assert.ok(panel(frame).includes(`Tide planner ${says}`), 'as Connect tells it once they answered there');
+  // The other way round: the chat's model waits, and their own doesn't. It isn't the one that answers.
+  const other = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.chats[0], { model: 'plain', policy: 'ask' }); f.data.assistants[1].model = 'Deep model'; } });
+  await other.frame.write('How high? @');
+  await other.frame.click('pick-assistant', { id: 'as-tides' });
+  assert.equal(hint(other.frame), 'Tools of Tide planner run without asking, and that can’t be changed here.');
+});
 test('Connect can’t keep “ask” as it was asked to: it is said under the box, and the panel shows what applies', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: free });
   await frame.click('toggle-panel');
@@ -66,22 +82,22 @@ test('a model’s name never becomes a tag, wherever these words stand', async t
   await frame.click('open-picker', { kind: 'model' });
   assert.equal(frame.doc.querySelectorAll('img').length, 0);
 });
-test('an assistant whose own model is one of these: the panel gives that reason, and not the author', async t => {
+test('an assistant whose own model is one of these: the panel gives that reason', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { f.data.models[0].waits = false; } });
   await frame.click('toggle-panel');
   assert.match(panel(frame), /can’t be kept with Plain model: its tools run without asking\./);
-  assert.doesNotMatch(panel(frame), /author has fixed/);
+  assert.doesNotMatch(panel(frame), /author|can’t be changed/);
   await frame.click('open-picker', { kind: 'model' });
   assert.match(words(frame.find('pick-model', { id: '' }).innerHTML), /The assistant’s own Plain model · Its tools run without asking/);
   await frame.click('pick-model', { id: 'deep' });
-  assert.doesNotMatch(panel(frame), /author has fixed/, 'nor for a message to another model');
+  assert.doesNotMatch(panel(frame), /author|can’t be changed/, 'nor for a message to another model');
 });
-test('the author fixed “never ask”: a chosen model whose tools can’t wait doesn’t read as if another one would ask', async t => {
+test('“never ask” can’t be changed: a chosen model whose tools can’t wait doesn’t read as if another one would ask', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.assistants[0], { policy: 'auto', policyLocked: true }); } });
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /Ledger reader’s author has fixed “Never ask”/);
+  assert.match(panel(frame), /Tools of Ledger reader run without asking, and that can’t be changed here\./);
   await choose(frame, { model: 'deep' });
-  assert.match(panel(frame), /Ledger reader’s author has fixed “Never ask”/);
+  assert.match(panel(frame), /Tools of Ledger reader run without asking, and that can’t be changed here\./);
   assert.doesNotMatch(panel(frame), /with Deep model/);
 });
 test('Connect couldn’t find out in time what applies: the panel says that, and not that tools never ask', async t => {
@@ -90,7 +106,7 @@ test('Connect couldn’t find out in time what applies: the panel says that, and
     const { fake, frame } = await open(t, 'ch-1', { before: f => Object.assign(f.data.assistants[0], { unsure: true, policyLocked }) });
     await frame.click('toggle-panel');
     assert.match(panel(frame), says);
-    assert.doesNotMatch(panel(frame), /author has fixed|asked as its author|run without asking/);
+    assert.doesNotMatch(panel(frame), /author|run without asking/);
     const all = frame.doc.querySelectorAll('.config [data-act=policy]');
     assert.equal(all.length, policyLocked ? 0 : 3, 'nothing is offered that may be fixed');
     assert.ok(all.every(b => b.getAttribute('aria-pressed') === 'false'));
@@ -113,12 +129,12 @@ test('why tools run without asking isn’t known before the models are: no reaso
   const held = fake.hold('models.list');
   await frame.click('toggle-panel');
   assert.match(panel(frame), /Tools of Ledger reader run without asking\./);
-  assert.doesNotMatch(panel(frame), /author has fixed/);
+  assert.doesNotMatch(panel(frame), /author|can’t be changed/);
   held.release();
   await settle();
   assert.match(panel(frame), /can’t be kept with Plain model: its tools run without asking\./);
 });
-test('the author fixed “ask”, and the message goes to such a model: that is said, and nothing else', async t => {
+test('“ask” can’t be changed, and the message goes to such a model: that is said, and nothing else', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.assistants[0], { policy: 'ask', policyLocked: true }); } });
   await choose(frame, { model: 'deep' });
   await frame.click('toggle-panel');

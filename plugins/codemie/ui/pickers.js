@@ -36,11 +36,11 @@ export function modelName(id = picksOf().model ?? S.chat.one?.model) {
   if (id) return models()?.items?.find(m => m.id === id)?.name ?? id;
   return S.chat.who.get(main()?.id)?.item?.model ?? '';
 }
-/** The model that answers for `who`, as far as the list of models has it; `chosen`: the one that was
- *  chosen here. */
+/** The model that answers for `who`, as far as the list of models has it: `chosen`, the one that was
+ *  chosen here, else the chat's, whoever answers there, else its own. */
 function modelOf(who, chosen = picksOf().model) {
   if (!who || takesWords(who)) return null;
-  const name = chosen ?? (who.id === main()?.id ? S.chat.one?.model : null) ?? S.chat.who.get(who.id)?.item?.model;
+  const name = chosen ?? S.chat.one?.model ?? S.chat.who.get(who.id)?.item?.model;
   return models()?.items?.find(m => m.id === name || m.name === name) ?? null;
 }
 /** The model the message in the box goes to, by its name, when it has pictures and that model is known
@@ -62,13 +62,14 @@ export function asksLess(who) {
   if (S.account.features?.approvals === false) return 'Your company’s CodeMie can’t hold a tool back: they run without asking.';
   const { policy, policyLocked } = ruleOf(who);
   const isFree = policyLocked && policy === 'auto';
-  // Not the author's doing: what applies is what its own model allows. For another model nobody knows.
+  // What applies is what its model allows, the chat's or its own. For another one nobody knows.
   const isModel = isFree && unasked(who, null);
-  if (isFree && !isModel) return models()?.items ? `${name}’s author has fixed “Never ask”: its tools run without asking.` : `Tools of ${name} run without asking.`;
+  if (isFree && !isModel) return `Tools of ${name} run without asking${models()?.items ? ', and that can’t be changed here' : ''}.`;
   const model = unasked(who);
   if (model) return `“Ask before every tool” can’t be kept with ${esc(model)}: its tools run without asking.`;
-  if (isModel) return UNSURE;
-  return policyLocked && policy === 'smart' ? `${name}’s author has fixed “Ask before changes”: looking things up runs on its own.` : '';
+  // Its rule is still being read, or couldn't be.
+  if (isModel || policy === undefined) return UNSURE;
+  return policyLocked && policy === 'smart' ? `Tools of ${name} ask before changes only, and that can’t be changed here.` : '';
 }
 /** The same when `who` is to ask before every tool; else ''. */
 export const unkept = (who = answerer()) => (who && (asksAll() || ruleOf(who).policy === 'ask') ? asksLess(who) : '');

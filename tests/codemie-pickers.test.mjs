@@ -232,14 +232,17 @@ test('a picture for a chat whose own model reads none: said without opening any 
   await failing.frame.write('Hello');
   assert.equal(failing.fake.asked('models.list').length, 2, 'each list is asked for once, not at each redraw');
 });
-test('a picture in a chat on a model that reads none, for another assistant: that one has a model of its own', async t => {
+test('a picture in a chat on a model that reads none, for another assistant: the chat’s model counts for everybody who answers there', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].model = 'deep'; } });
   fake.dropped.set('h-1', 'chart.png');
   await frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
   assert.match(hint(frame), /Deep model can’t read pictures/);
   await frame.write('What is this? @');
   await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.match(hint(frame), /^Return sends/);
+  assert.match(hint(frame), /Deep model can’t read pictures/);
+  await frame.click('open-picker', { kind: 'model' });
+  await frame.click('pick-model', { id: 'plain' });
+  assert.match(hint(frame), /^Return sends/, 'but for the one chosen for this message');
 });
 test('“Make images” is there when CodeMie has a model that makes them', async t => {
   const { fake, frame } = await open(t);

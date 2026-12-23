@@ -68,7 +68,7 @@ export const isHere = unit => !S.chat.at.id && unitOf() === nowOf(unit);
 // ---------------------------------------------------------------- moving
 const nameFor = id => nameOf(id) || (main()?.id === id && main().name) || 'This assistant';
 /** A page of a plugin is on screen, and not one of Connect's own. */
-export const onScreen = () => ['activity', 'section'].includes(document.body.getAttribute('data-view'));
+const onScreen = () => ['activity', 'section'].includes(document.body.getAttribute('data-view'));
 /** Says what became of a message. Connect shows no notice of a plugin that isn't on screen, so then the
  *  words wait for the chat page (`tellRest`). */
 export function tell(words) { if (onScreen()) toast(words); else S.chat.untold.push(words); }

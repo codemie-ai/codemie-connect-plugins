@@ -1,6 +1,6 @@
 // The message box: what is typed, the files and choices that go with it, and the keys. What is
 // typed stays until CodeMie has taken it, whatever happens on the way.
-import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, toast } from './kit.js';
+import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, takesWords } from './chat-state.js';
@@ -28,7 +28,7 @@ function hint() {
   const { draft: d, check } = unitOf();
   const why = whyNot();
   if (why === 'sending') return ['Sending…'];
-  if (d.trouble) return [`<b>Not sent. ${esc(d.trouble.title)}.</b> Your message is still here. ${unkept()}`, true];
+  if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
   const held = d.held && {
     answering: `${esc(nameOf(lastAnswer(S.chat.one)?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,

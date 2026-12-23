@@ -179,7 +179,7 @@ test('the panel: what a tool asks first, and how much of the steps is shown', as
 test('the panel: a fixed policy, and a CodeMie that can’t hold tools back, are said', async t => {
   const { frame } = await open(t, 'ch-1', { before: f => Object.assign(f.data.assistants[0], { policyLocked: true, policy: 'ask' }) });
   await frame.click('toggle-panel');
-  assert.match(words(frame.html()), /Ask before every tool\. The author has fixed this/);
+  assert.match(words(frame.html()), /Ask before every tool\. That can’t be changed here\./);
   assert.ok(!frame.doc.querySelector('[data-act=policy]'));
   const other = await open(t, 'ch-1', { features: { approvals: false } });
   await other.frame.click('toggle-panel');

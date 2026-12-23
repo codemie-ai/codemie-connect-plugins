@@ -38,6 +38,27 @@ for (const [kind, act, ids, list] of [['source', 'pick-source', ['src-0', 'src-1
     same(frame.doc.activeElement, inPanel(frame, kind), 'and Escape puts the keyboard there');
   });
 
+  test(`Chat settings: the menu of “Add a ${kind}” stays where it opened while the list above its button grows`, async t => {
+    const { frame } = await withPanel(t);
+    const at = top => { inPanel(frame, kind).getBoundingClientRect = () => ({ top, bottom: top + 30, left: 40, right: 160, width: 120, height: 30 }); };
+    at(100);
+    inPanel(frame, kind).click();
+    await settle();
+    const { style } = frame.doc.querySelector('.pop');
+    assert.equal(style.top, '94px');
+    for (const id of ids) {
+      at(200);
+      await frame.click(act, { id });
+      assert.equal(style.top, '94px', id);
+    }
+    same(frame.doc.querySelector('.pop').style, style, 'the same menu');
+    // Opened anew it is at its button again.
+    await frame.key('Escape');
+    inPanel(frame, kind).click();
+    await settle();
+    assert.equal(frame.doc.querySelector('.pop').style.top, '194px');
+  });
+
   test(`Chat settings: “Remove” of a ${kind} leaves the keyboard where a second Return removes nothing`, async t => {
     const { frame } = await withPanel(t);
     inPanel(frame, kind).click();
@@ -120,24 +141,26 @@ test('on this Mac: a menu stays with its skill when an update is found for one o
   assert.equal(frame.doc.activeElement.dataset.key, 'in-2');
 });
 
-test('a chat goes while its menu is open: the keyboard goes to the search, not to the next chat’s menu', async t => {
-  const { frame, fake } = await chats(t, 3);
-  await frame.click('chat-menu', { id: 'ch-1' });
-  fake.data.chats = fake.data.chats.filter(c => c.id !== 'ch-1');
-  await refreshChats();
-  await settle();
-  assert.deepEqual([frame.menu(), at(frame)], ['', 'find-chat']);
-  assert.ok(!S.chat.rail.items.some(c => c.id === 'ch-1'));
-});
+for (const [which, id, key] of [['a', 'ch-1', 'in-1'], ['the last', 'ch-2', 'in-2']]) {
+  test(`${which} chat goes while its menu is open: the keyboard goes to the search, not to another chat’s menu`, async t => {
+    const { frame, fake } = await chats(t, 3);
+    await frame.click('chat-menu', { id });
+    fake.data.chats = fake.data.chats.filter(c => c.id !== id);
+    await refreshChats();
+    await settle();
+    assert.deepEqual([frame.menu(), at(frame)], ['', 'find-chat']);
+    assert.ok(!S.chat.rail.items.some(c => c.id === id));
+  });
 
-test('a skill goes while its menu is open, on a page without a search: the keyboard goes to the title', async t => {
-  const { frame, codemie } = await start(t);
-  codemie.data.installed = [installed('in-1', { name: 'Knots' }), installed('in-2', { name: 'Tides' })];
-  await frame.show('skills');
-  await frame.click('tab', { page: 'skills', id: 'installed' });
-  await frame.click('installed-menu', { key: 'in-1' });
-  codemie.data.installed = [installed('in-2', { name: 'Tides' })];
-  S.skills.installed.items = codemie.data.installed;
-  await again();
-  assert.deepEqual([frame.menu(), at(frame)], ['', 'Skills']);
-});
+  test(`${which} skill goes while its menu is open, on a page without a search: the keyboard goes to the title`, async t => {
+    const { frame, codemie } = await start(t);
+    codemie.data.installed = [installed('in-1', { name: 'Knots' }), installed('in-2', { name: 'Tides' })];
+    await frame.show('skills');
+    await frame.click('tab', { page: 'skills', id: 'installed' });
+    await frame.click('installed-menu', { key });
+    codemie.data.installed = codemie.data.installed.filter(x => x.key !== key);
+    S.skills.installed.items = codemie.data.installed;
+    await again();
+    assert.deepEqual([frame.menu(), at(frame)], ['', 'Skills']);
+  });
+}

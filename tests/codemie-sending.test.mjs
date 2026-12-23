@@ -417,6 +417,19 @@ test('a message that isn’t taken is in the box, whatever happened to the box m
   await settle();
   assert.equal(box(three.frame).value, 'First of all');
 });
+test('what isn’t taken says why in the service’s own words: “Answer again”, here and after the user left, and a message', async t => {
+  const why = 'Your budget for this month is used up';
+  for (const [how, isAway, says] of [['again', false, `${why}.`], ['again', true, `“Autumn figures” didn’t get another answer. ${why}.`], ['message', true, `Your message to Ledger reader wasn’t sent. ${why}. It is still in the message box of its chat.`]]) {
+    const { fake, frame } = await open(t);
+    const held = fake.hold('chat.send');
+    if (how === 'again') await frame.click('answer-again'); else { await frame.write('Hello'); await frame.key('Enter'); }
+    if (isAway) await frame.show('chat', 'ch-2');
+    fake.fail('chat.send', 'limit', `${why}.`);
+    held.release();
+    await settle();
+    assert.deepEqual(frame.notices, [says]);
+  }
+});
 test('“Answer again” isn’t taken after the user left: no box is named, since there is nothing in it', async t => {
   const { fake, frame } = await open(t);
   const held = fake.hold('chat.send');

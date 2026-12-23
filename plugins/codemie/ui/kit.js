@@ -187,11 +187,13 @@ export function dispatch(name, el, event) {
     told(e);
   }
 }
+/** Why something failed, as a sentence: in the service's own words where it has some, else the title. */
+export const whyOf = fault => (fault.said || fault.title).replace(/[.\s]*$/, '.');
 /** Says a failure once; a dialog the user cancelled needs no words. */
 export function told(e) {
   const f = e instanceof Fault ? e : new Fault(e?.code, e?.message);
   if (f !== e && f.code === 'unknown') report('an action', e);
-  if (f.code !== 'cancelled') toast(f.said ? f.said.replace(/[.\s]*$/, '.') : f.message);
+  if (f.code !== 'cancelled') toast(f.said ? whyOf(f) : f.message);
 }
 /** Passes on a failure that has no words of its own. One that came with a code came through
  *  Connect: only its code is named, since its text may be CodeMie's. */
@@ -377,8 +379,9 @@ on('close-sheet', closeSheet);
 /** The button `el` still stands for what it did: its sheet wasn't closed or changed meanwhile. */
 export const isStill = (el, d) => el.isConnected && Object.entries(d).every(([k, v]) => (el.dataset[k] ?? '') === (v ?? ''));
 
-/** The open menu: `{el, anchor, was, right, above, onClose, find, wants}`; `was`: what its button stands
- *  for; `wants`: a Return waits for what is looked for. One at a time. */
+/** The open menu: `{el, anchor, was, at, right, above, onClose, find, wants}`; `was`: what its button stands
+ *  for; `at`: where that was when the menu opened, and there the menu stays, under the mouse, whatever moves on
+ *  the page; `wants`: a Return waits for what is looked for. One at a time. */
 let menu = null;
 const isTicked = row => row.getAttribute('role') === 'menuitemcheckbox' && row.getAttribute('aria-checked') === 'true';
 /** Return in a menu's search picks the first row, among several choices the first that isn't made
@@ -415,7 +418,7 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.
   (anchor.closest('.plug-sheet') ?? document.body).append(el);
-  menu = { el, anchor, was: what(anchor), right, above, onClose, find, wants: false };
+  menu = { el, anchor, was: what(anchor), at: anchor.getBoundingClientRect(), right, above, onClose, find, wants: false };
   place();
   anchor.setAttribute('aria-expanded', 'true');
   (el.querySelector('input,[aria-checked=true]') ?? el.querySelector('button,a[href]'))?.focus({ preventScroll: true });
@@ -452,12 +455,11 @@ export function closeMenu(focus = false) {
   anchor.removeAttribute('aria-expanded');
   if (!focus && !inside) return;
   // What its button stood for may be gone, and the button another one's: the keyboard never lands on that.
-  const to = is(anchor, was) ? anchor : document.querySelector('.cmx [type=search]') ?? document.querySelector('.cmx h1[tabindex]');
+  const to = anchor.isConnected && is(anchor, was) ? anchor : document.querySelector('.cmx .gate') ?? document.querySelector('.cmx [type=search]') ?? document.querySelector('.cmx h1[tabindex]');
   to?.focus({ preventScroll: true });
 }
 function place() {
-  const { el, anchor, right, above } = menu;
-  const a = anchor.getBoundingClientRect();
+  const { el, at: a, right, above } = menu;
   const [w, h] = [el.offsetWidth, el.offsetHeight];
   const under = a.bottom + 6;
   const over = a.top - h - 6;
