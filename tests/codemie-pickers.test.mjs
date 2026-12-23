@@ -154,6 +154,33 @@ test('a Marketplace assistant of a project the user isn’t in: its chat has mod
     assert.deepEqual(f.asked('sources.list'), []);
   }
 });
+test('a menu is open when its chat’s project becomes known: it gets that project’s list and never stays at “Loading…”', async t => {
+  // A new chat: the assistant, and with it the project, is still being read.
+  for (const [menu, use] of [
+    [['open-picker', { kind: 'model' }], async frame => { await frame.type('find-pick', 'deep'); assert.match(words(frame.menu()), /Deep model/); }],
+    [['tools-menu'], async frame => { await frame.click('flip', { key: 'web' }); assert.match(words(frame.menu()), /Make images/); }],
+  ]) {
+    let held;
+    const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { held = f.hold('assistants.get'); } });
+    await frame.click(...menu);
+    held.release();
+    await settle();
+    await use(frame);
+    await frame.key('Escape');
+    assert.deepEqual(fake.asked('models.list').map(a => a.project), [undefined, 'harbor'], 'once each');
+  }
+  // A chat that is still being read, in another project than its assistant is.
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  const held = fake.hold('chat.get');
+  await frame.show('chat', 'ch-1');
+  await frame.click('open-picker', { kind: 'source' });
+  fake.data.assistants[0].project = 'lantern';
+  held.release();
+  await settle();
+  await frame.type('find-pick', 'handbook');
+  assert.match(words(frame.menu()), /Harbor handbook/);
+  assert.deepEqual(fake.asked('sources.list'), [{ project: 'harbor' }, { project: 'lantern' }]);
+});
 test('Return in a picker picks from what is typed, not from the rows of before', async t => {
   const { frame } = await open(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });

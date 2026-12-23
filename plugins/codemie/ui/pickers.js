@@ -79,7 +79,10 @@ export function wantLists() {
   if (S.account.state !== 'in') return;
   const { lists, panel } = S.chat;
   if ((panel || asksAll() || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
-  if (panel && !lists.has(makersKey())) loadMakers();
+  if ((panel || toolsMenu) && !lists.has(makersKey())) loadMakers();
+  // The project may have become known under an open menu: its rows are another list now.
+  const k = picker && KINDS[picker.kind];
+  if (k?.here && !k.here()) k.load();
 }
 const TOOLS = [
   ['web', 'Web search', 'Look things up online', () => S.account.features?.webSearch !== false],
@@ -241,7 +244,7 @@ const toolsHtml = () => `${tools().map(([key, name, note]) => item(name, 'flip',
   <p class="pop-foot">What you leave alone stays as the assistant is set.</p>
   ${SEPARATOR}${item('What it did', 'show-panel', { ic: 'eye', note: LEVELS[picksOf().level ?? S.settings.steps] })}${item('Before a tool runs', 'show-panel', { ic: 'shield', note: 'What it asks you first' })}`;
 function paintTools() { if (toolsMenu) paintMenu(toolsMenu, toolsHtml()); }
-on('tools-menu', el => { toolsMenu = openMenu(el, toolsHtml(), { label: 'Tools', above: true, width: 280 }); loadMakers(); });
+on('tools-menu', el => { toolsMenu = openMenu(el, toolsHtml(), { label: 'Tools', above: true, width: 280, onClose: () => { toolsMenu = null; } }); loadMakers(); });
 // As the assistant is set, on, off, and so on.
 on('flip', el => { const p = picksOf(); const { key } = el.dataset; p[key] = p[key] === null ? true : p[key] ? false : null; paintTools(); redraw(); });
 on('tool', el => { picksOf()[el.dataset.key] = { on: true, off: false }[el.value] ?? null; redraw(); });
