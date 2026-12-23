@@ -145,6 +145,21 @@ test('the service’s errors come in words, with its own message beside them', a
   assert.match(said.offline, /codemie\.example\.com/);
 });
 
+test('“busy” and “gone” mean several things: Connect’s own words say which, and its general ones say no more than ours', async t => {
+  const codemie = fakeCodemie(t);
+  const frame = await openFrame(t, { codemie });
+  page('test', { label: 'Test', view: () => btn('Delete', 'test-delete') });
+  on('test-delete', () => call('chat.remove', { chat: 'ch-1' }));
+  await frame.show('test');
+  const told = async (code, message) => { codemie.fail('chat.remove', code, message); await frame.click('test-delete'); return frame.notices.at(-1); };
+  assert.equal(await told('busy', 'CodeMie is still answering in this chat. Stop it first'), 'CodeMie is still answering in this chat. Stop it first.');
+  assert.equal(await told('not_found', "The folder of this skill isn't there any more. Install it again, or take it off the list"), "The folder of this skill isn't there any more. Install it again, or take it off the list.");
+  assert.equal(await told('not_found', "CodeMie doesn't have this, or has it no more"), 'This isn’t there any more. It was deleted, or your account can no longer see it.');
+  const busy = await told('busy', 'CodeMie is still busy with this');
+  assert.doesNotMatch(busy, /open|asking|dialog/, 'nothing need be open');
+  assert.match(busy, /Try again/);
+});
+
 test('a cancelled dialog is quiet; another failure in a click is told once', async t => {
   const codemie = fakeCodemie(t);
   const frame = await openFrame(t, { codemie });

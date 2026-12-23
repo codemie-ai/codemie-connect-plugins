@@ -285,7 +285,7 @@ const WORDS = {
   unavailable: () => ['This is turned off', 'Your company’s CodeMie doesn’t have this feature on.'],
   slow: () => ['CodeMie takes too long to answer', 'It may be busy. Try again in a moment.'],
   limit: () => ['That is too much at once', 'CodeMie or Connect has a limit here. Try with less, or a little later.'],
-  busy: () => ['Something else is still open', 'Finish what Connect is asking you, then try again.'],
+  busy: () => ['CodeMie is still busy with this', 'Try again in a moment.'],
   cancelled: () => ['Cancelled', 'Nothing was changed.'],
   bad: () => ['Connect didn’t take this request', 'Try again. If it stays, update the plugin and Connect.'],
   server: () => ['CodeMie had a problem', 'The server couldn’t answer. Try again in a moment.'],
@@ -294,7 +294,9 @@ const WORDS = {
 /** The host half's own codes that the service has another word for. */
 const HOST_CODES = { timeout: 'slow' };
 /** Why it failed only the service's own words say. */
-const SAID = new Set(['bad', 'server', 'limit', 'permission']);
+const SAID = new Set(['bad', 'server', 'limit', 'permission', 'busy', 'not_found']);
+/** What Connect says when it knows no more than the code: the words above are clearer. */
+const GENERAL = new Set(['CodeMie is still busy with this', "CodeMie doesn't have this, or has it no more"]);
 /** A failure in words: `code`, `title`, `text`, `message` (both); `detail`, the service's own, and
  *  `said`, the same where it tells more than the code. */
 export class Fault extends Error {
@@ -303,7 +305,7 @@ export class Fault extends Error {
     const [title, text] = WORDS[known]();
     super(`${title}. ${text}`);
     const own = String(detail ?? '').trim().slice(0, 300);
-    Object.assign(this, { code: known, title, text, detail: own, said: SAID.has(known) ? own : '' });
+    Object.assign(this, { code: known, title, text, detail: own, said: SAID.has(known) && !GENERAL.has(own) ? own : '' });
   }
 }
 

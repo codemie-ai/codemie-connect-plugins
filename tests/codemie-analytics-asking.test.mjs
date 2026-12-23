@@ -121,11 +121,12 @@ test('one part fails alone, with words; “turned off” and “not allowed” a
   let down = true;
   const { frame, codemie } = await analytics(t, {
     more: {
-      'spend.models': () => (down ? refuse('server') : reports()['spend.models']),
+      'spend.models': () => (down ? refuse('server', 'the ledger is being counted') : reports()['spend.models']),
       'assistants.top': () => refuse('permission'), 'savings.routing': () => refuse('unavailable'), 'spend.week': () => refuse('slow'),
     },
   });
   assert.match(part(frame, 'models'), /CodeMie had a problem[\s\S]*Try again/);
+  assert.match(part(frame, 'models'), /the ledger is being counted\./, 'why, in the words that came with it');
   assert.match(part(frame, 'assistants'), /can’t open this/);
   assert.match(part(frame, 'routing'), /turned off/);
   assert.match(part(frame, 'week'), /too long/);

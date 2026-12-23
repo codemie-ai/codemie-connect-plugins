@@ -7,7 +7,7 @@
 // table; `off`: CodeMie has the feature behind it turned off, so nothing is asked for. Figures stand
 // under the words of their own question only: another filter shows that it loads, and just the same
 // question asked again keeps the old figures meanwhile.
-import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, S } from './kit.js';
+import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, S, whyOf } from './kit.js';
 
 const AT_ONCE = 4;
 /** The service keeps an answer as long. */
@@ -113,7 +113,7 @@ on('an-view', el => { const { tables } = box(); if (!tables.delete(el.dataset.id
 // ---------------------------------------------------------------- drawing
 /** The first words of a part that has nothing yet. */
 const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${a?.slow ? 'CodeMie is still working on this. A long period can take a minute or two.' : 'Loading…'}</p></div>`;
-const failed = (id, fault) => `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}<div><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
+const failed = (id, fault) => `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}<div><b>${esc(fault.title)}</b><p>${esc(fault.said ? whyOf(fault) : fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
 
 function draw(part, answers) {
   try {
@@ -133,7 +133,7 @@ export function drawPart(part) {
   const old = answers.find(a => a?.at && a.fault && a.state === 'done');
   let body;
   if (part.off) body = turnedOff();
-  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span><b>${esc(old.fault.title)}.</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
+  else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}<span><b>${esc(whyOf(old.fault))}</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
   else body = waits ? waitingFor(first) : failed(part.id, first.fault);
   const busy = waits && first?.at;
   const table = box().tables.has(part.id);

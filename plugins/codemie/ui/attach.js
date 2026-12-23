@@ -1,6 +1,6 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, toast } from './kit.js';
+import { busy, call, esc, fileIcon, ibtn, icon, kb, on, once, redraw, toast, whyOf } from './kit.js';
 import { offerBox } from './box.js';
 import { draftOf, nowOf, unitOf } from './unsent.js';
 
@@ -34,7 +34,7 @@ async function upload(chips, op, args) {
     for (const f of files) { const c = next(f.name); if (c) Object.assign(c, { ...f, size: f.size ?? c.size, state: 'ready', again: null }); }
     for (const c of open) Object.assign(c, { state: 'bad', message: 'CodeMie didn’t take it.', again: null });
   } catch (fault) {
-    for (const c of chips) Object.assign(c, { state: 'bad', message: `${fault.title}.` });
+    for (const c of chips) Object.assign(c, { state: 'bad', message: whyOf(fault) }, fault.code === 'not_found' && { again: null });
   }
   redraw();
 }

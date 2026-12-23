@@ -183,6 +183,15 @@ test('files: at most 20 of them, each up to 100 MB', async t => {
 test('files: the upload fails as a whole, and one of them is tried again', async t => {
   const { fake, frame } = await open(t);
   fake.dropped.set('h-1', 'plan.pdf').set('h-2', 'notes.md');
+  fake.fail('files.upload', 'limit', 'CodeMie takes 5 files a minute');
+  await frame.dropFiles([{ file: 'h-0', name: 'tides.pdf', size: 900 }]);
+  assert.match(chips(frame)[0].join(' '), /^bad .*CodeMie takes 5 files a minute\./, 'why, in the service’s words');
+  await frame.click('drop-file');
+  fake.fail('files.upload', 'not_found', 'This file was handed over too long ago, or not to this plugin. Add it again');
+  await frame.dropFiles([{ file: 'h-0', name: 'tides.pdf', size: 900 }]);
+  assert.match(chips(frame)[0].join(' '), /^bad .*Add it again\./);
+  assert.ok(!frame.doc.querySelector('[data-act=file-again]'), 'the same file can’t be sent once more');
+  await frame.click('drop-file');
   fake.fail('files.upload', 'offline');
   await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }, { file: 'h-2', name: 'notes.md', size: 9 }]);
   assert.match(chips(frame)[0].join(' '), /^bad .*Can’t reach codemie\.example\.com/);
@@ -296,14 +305,11 @@ test('the chat’s messages are cleared while “Answer again” is on its way: 
   await frame.write('Half');
   await frame.click('edit-question');
   await frame.write('Changed');
-  const { call } = fake;
-  let release;
-  const gate = new Promise(done => { release = done; });
-  fake.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.send') await gate; return got; };
+  const held = fake.hold('chat.send');
   await frame.click('answer-again');
   await frame.click('head-menu');
   await frame.click('clear-chat');
-  release();
+  held.release();
   await settle();
   assert.equal(box(frame).value, 'Half\n\nChanged');
   assert.doesNotMatch(words(frame.html()), /You are changing/);

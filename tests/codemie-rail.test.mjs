@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { byDay, refreshChats } from '../plugins/codemie/ui/rail.js';
-import { begin, boxOf, listed, open, send, step, thread, words } from './helpers/chat-page.mjs';
+import { begin, boxOf, listed, notice, open, send, step, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 import { same } from './helpers/same.mjs';
@@ -220,11 +220,15 @@ test('“Answering” beside a chat ends with its answer, however that ended', a
   await settle();
   frame.html();
   assert.equal(answering(), 0);
-  // The messages were deleted meanwhile.
+  // Its messages can't be deleted before it is stopped.
   await send(fake, frame, 'And spring?');
+  const clear = async () => { await frame.click('head-menu'); await frame.click('clear-chat'); };
+  await clear();
+  assert.equal(notice(frame), 'CodeMie is still answering in this chat. Stop it first.');
   assert.equal(answering(), 1);
-  await frame.click('head-menu');
-  await frame.click('clear-chat');
+  await frame.click('stop');
+  await clear();
+  assert.equal(notice(frame), 'The messages were deleted.');
   assert.equal(answering(), 0);
 });
 test('an older look at what runs doesn’t hide an answer that has just begun', async t => {

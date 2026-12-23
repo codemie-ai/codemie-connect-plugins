@@ -255,6 +255,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const assistants = () => [...data.assistants, ...data.market];
   const skills = () => [...data.skills, ...data.marketSkills];
   const runningIn = chat => [...live].find(([, s]) => s.chat === chat && going(s))?.[0] ?? null;
+  /** A chat that is cleared or deleted: not while an answer runs in it. */
+  const quiet = chat => { if (runningIn(chat)) throw failure('busy', 'CodeMie is still answering in this chat. Stop it first'); return chatOf(chat); };
   const rank = policy => STRICT.indexOf(policy);
   /** A chat's policy is for everybody who answers there; null: it has none of its own. Fewer questions than
    *  that are Connect's own note about one assistant, which ends when the chat asks more: `notes`, as
@@ -324,7 +326,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const by = found(assistants(), who);
       let c = chat && chatOf(chat);
       const sent = data.files.filter(f => files?.includes(f.file));
-      if (c && runningIn(chat)) throw failure('busy');
+      if (c && runningIn(chat)) throw failure('busy', 'CodeMie hasn\'t finished its answer in this chat');
       if (at != null && !c?.turns[at]) throw failure('not_found');
       if (!c) {
         c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: ask ? 'ask' : null };
@@ -355,8 +357,8 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'chat.pin': ({ chat, on }) => { chatOf(chat).pinned = on; },
     'chat.move': ({ chat, folder }) => { chatOf(chat).folder = folder || null; },
     'chat.rate': ({ chat, turn: at, answer: n, mark }) => { chatOf(chat).turns[at].answers[n].mark = mark; },
-    'chat.clear': ({ chat }) => { chatOf(chat).turns = []; },
-    'chat.remove': ({ chat }) => { data.chats.splice(data.chats.indexOf(chatOf(chat)), 1); },
+    'chat.clear': ({ chat }) => { quiet(chat).turns = []; },
+    'chat.remove': ({ chat }) => { data.chats.splice(data.chats.indexOf(quiet(chat)), 1); },
     'chat.share': ({ chat }) => ({ url: `${ORIGIN}/share/${chatOf(chat).id}` }),
     'chat.export': ({ chat, format }) => ({ saved: `${chatOf(chat).name}.${format}` }),
 

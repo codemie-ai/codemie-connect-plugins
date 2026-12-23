@@ -17,7 +17,7 @@ export const table = (columns, rows, { totals = null, page = {} } = {}) => ({
 /** A report of AI Attribution. */
 export const ai = (data, meta = {}) => ({ data, meta: { ...AI_META, ...meta }, page: null });
 /** The error the service answers with, thrown inside a report's function. */
-export const refuse = code => { throw Object.assign(new Error(`the service says ${code}`), { code }); };
+export const refuse = (code, message = `the service says ${code}`) => { throw Object.assign(new Error(message), { code }); };
 
 /** The flags of money in `column` of a row or of the totals: `null` is no figure. `lower`: a value
  *  that comes with `spend_unavailable`, when a part of its sum is unknown. */
