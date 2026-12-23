@@ -34,6 +34,8 @@ function resetDay(iso) {
   return Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
+/** “87 %”; of a part that is known not rounded up, since the words say “at least”. */
+const share = ({ percent, isPart }) => `${isPart ? Math.floor(percent) : Math.round(percent)} %`;
 /** The report's rows as budgets. The kind is in the name only: `<who>`, `<who> (cli)`,
  *  `<who> (premium)`, where `who` is the user or a project. The user's own come first. */
 function budgetsOf(report, username) {
@@ -42,11 +44,12 @@ function budgetsOf(report, username) {
     const [, who, kind = ''] = /^(.*?)(?: \((cli|premium)\))?$/s.exec(r.project_name);
     const mine = !!username && who === username;
     const [spent, limit] = [r.current_spending, r.budget_limit].map(n => (isNumber(n) ? n : null));
-    // A shared limit is measured on everybody's spending, which only the server knows.
-    const percent = isNumber(r.total) ? r.total
-      : spent !== null && limit > 0 && !r.is_shared_limit && !r.spend_unavailable ? spent / limit * 100 : null;
+    // A shared limit is measured on everybody's spending, which only the server knows. Without what was
+    // spent there is no figure at all; flagged beside a figure, that is only the part that is known.
+    const percent = spent === null ? null : isNumber(r.total) ? r.total : limit > 0 && !r.is_shared_limit ? spent / limit * 100 : null;
+    const isPart = spent !== null && !!(r.spend_unavailable || r.spend_partial);
     const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
-    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, reset: r.budget_reset_at ?? null };
+    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent, isPart, reset: r.budget_reset_at ?? null };
   });
   return [...list.filter(b => b.mine), ...list.filter(b => !b.mine)];
 }
@@ -129,11 +132,11 @@ export function apply(ctx) {
     if (!news.length) return;
     const [first] = news;
     if (news.length > 1) {
-      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT} %: ${news.map(b => `${b.name} (${Math.round(b.percent)} %)`).join(', ')}.`, 400));
+      ctx.notify('CodeMie budgets', cut(`Past ${TOLD_AT} %: ${news.map(b => `${b.name} (${b.isPart ? 'at least ' : ''}${share(b)})`).join(', ')}.`, 400));
       return;
     }
     const again = resetDay(first.reset) && ` It starts again on ${resetDay(first.reset)}.`;
-    ctx.notify('CodeMie budget', `${first.mine ? 'You have used' : `${cut(first.name, 200)} has used`} ${Math.round(first.percent)} % of ${first.mine ? first.name : 'its budget'}.${again}`);
+    ctx.notify('CodeMie budget', `${first.mine ? 'You have used' : `${cut(first.name, 200)} has used`} ${first.isPart ? 'at least ' : ''}${share(first)} of ${first.mine ? first.name : 'its budget'}.${again}`);
   }
 
   // ---------------------------------------------------------------- Today
@@ -174,9 +177,12 @@ export function apply(ctx) {
     expired: 'Your CodeMie sign-in has ended. Sign in again on the CodeMie page.',
     offline: 'Can’t reach CodeMie. Check your network or VPN.',
   };
-  function budgetLine({ name, spent, limit, percent, reset }) {
+  function budgetLine(budget) {
+    const { name, spent, limit, percent, isPart, reset } = budget;
     const used = spent === null ? '' : limit === null ? `${money(spent)} used` : `${money(spent)} of ${money(limit)}`;
-    const parts = [used, percent === null ? '' : `${Math.round(percent)} %`, resetDay(reset) && `until ${resetDay(reset)}`];
+    const part = percent === null ? '' : share(budget);
+    // “At least” is for both figures.
+    const parts = [...(isPart ? [`At least ${used}${part && ` (${part})`}`] : [used, part]), resetDay(reset) && `until ${resetDay(reset)}`];
     return { title: name[0].toUpperCase() + name.slice(1), sub: parts.filter(Boolean).join(' · ') };
   }
   function widget(size, fits) {

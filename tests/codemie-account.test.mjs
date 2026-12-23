@@ -140,15 +140,29 @@ test('addresses of CodeMie’s own pages', async t => {
 });
 
 /** An admin's project menu, open; `find` types in it and lets the wait for the typing pass. */
-async function projectMenu(t) {
+async function projectMenu(t, role = 'admin') {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { codemie, frame } = await start(t, { role: 'admin' });
+  const { codemie, frame } = await start(t, { role });
   await frame.show('assistants');
   await frame.click('pick-project', { page: 'assistants' });
   const words = () => read(frame.menu());
   const wait = async () => { t.mock.timers.tick(300); await settle(); };
   return { codemie, frame, words, wait, find: async q => { await frame.type('find-project', q); await wait(); } };
 }
+
+test('an auditor looks for any project, as an admin does; a member only among their own', async t => {
+  const { codemie, words, find } = await projectMenu(t, 'auditor');
+  assert.doesNotMatch(words(), /Orchard/);
+  await find('orch');
+  assert.match(words(), /Orchard/);
+  assert.deepEqual(codemie.asked('projects.search'), [{ search: 'orch' }]);
+  for (const role of ['member', 'project_admin']) {
+    const other = await start(t, { role });
+    await other.frame.show('assistants');
+    await other.frame.click('pick-project', { page: 'assistants' });
+    assert.doesNotMatch(other.frame.menu(), /find-project/, role);
+  }
+});
 
 test('the project menu of an admin says that it looks, finds nothing, or could not look', async t => {
   const { codemie, frame, words, wait, find } = await projectMenu(t);

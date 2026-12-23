@@ -1,5 +1,5 @@
 // Who is signed in: what a page shows instead of itself when nobody is, the plugin's part of
-// Settings, and the project menu, which looks further for an admin. Connect owns the sign-in: the
+// Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
   ask, blank, btn, busy, call, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, S, search, section, SEPARATOR, waiting,
@@ -112,7 +112,9 @@ export const projectTitle = name => titleOf(S.account.projects?.find(p => p.name
  *  `data-page` and `data-name` ('' for all). */
 export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}" aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}"><span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
 
-/** Own projects first; an admin sees every project, so the server looks for those too. */
+/** These see every project, so the server looks for those too. */
+const seesAll = () => ['admin', 'auditor'].includes(S.account.role);
+/** Own projects first. */
 const find = { page: '', q: '', more: [], state: '', el: null, turn: guard(), timer: null };
 function projectRows() {
   const value = S[find.page]?.project ?? '';
@@ -120,7 +122,7 @@ function projectRows() {
   const own = (S.account.projects ?? []).filter(p => !q || `${p.name} ${p.title}`.toLowerCase().includes(q));
   const all = [...own, ...find.more.filter(p => !own.some(o => o.name === p.name))];
   const row = (name, label) => item(label, 'project', { on: value === name, data: { page: find.page, name } });
-  return `${(S.account.projects ?? []).length > 7 || S.account.role === 'admin' ? search('find-project', 'Find a project', find.q) : ''}
+  return `${(S.account.projects ?? []).length > 7 || seesAll() ? search('find-project', 'Find a project', find.q) : ''}
     <div class="pop-list">${q ? '' : row('', 'All projects') + (all.length ? SEPARATOR : '')}${all.slice(0, 100).map(p => row(p.name, titleOf(p))).join('')}${q && !all.length && !find.state ? '<p class="pop-none">No project by that name.</p>' : ''}
       ${find.state === 'looking' ? '<p class="pop-none" role="status">Looking for more projects…</p>' : ''}${find.state === 'failed' ? `<p class="pop-none">Other projects couldn’t be read. ${link('Try again', 'find-project-again')}</p>` : ''}</div>`;
 }
@@ -133,7 +135,7 @@ function look() {
   clearTimeout(find.timer);
   const mine = find.turn.take();
   const q = find.q.trim();
-  find.state = S.account.role === 'admin' && q ? 'looking' : '';
+  find.state = seesAll() && q ? 'looking' : '';
   paintProjects();
   if (!find.state) return;
   find.timer = setTimeout(async () => {
@@ -147,7 +149,7 @@ on('find-project', el => { find.q = el.value; find.more = []; look(); });
 on('find-project-again', () => { find.el?.querySelector('input')?.focus(); look(); });
 
 // ---------------------------------------------------------------- Settings
-const ROLES = { member: 'Member', project_admin: 'Project admin', admin: 'Admin' };
+const ROLES = { member: 'Member', project_admin: 'Project admin', auditor: 'Auditor', admin: 'Admin' };
 const STEPS = [['hidden', 'Hidden: only the answer'], ['summary', 'Summary: one line that opens'], ['full', 'Full: every step']];
 /** Reads the plugin's settings from its host half. */
 export async function loadSettings() {

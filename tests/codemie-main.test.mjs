@@ -185,6 +185,28 @@ test('budgets: shared limits by their percent, unknown figures by silence, sever
   assert.deepEqual(off.codemie.calls, []);
 });
 
+test('a budget of which only a part is known: “at least”, in the notice and on Today; without any figure, silence', async t => {
+  const part = { spend_unavailable: true, spend_partial: true, spend_missing_amount: null };
+  const told = async rows => {
+    const codemie = fakeCodemie(t);
+    codemie.data.reports.budgets.data.rows = rows;
+    const half = await load(t, { codemie });
+    await half.tick();
+    return [half.notices, (await drawn(half)).items.map(i => i.sub).find(sub => sub.includes('until'))];
+  };
+  assert.deepEqual(await told([budget('mira.holt', 130, 150, part)]), [
+    [['CodeMie budget', 'You have used at least 86 % of your budget. It starts again on 1 Jan.']], 'At least $130 of $150 (86 %) · until 1 Jan',
+  ], '86.67 is at least 86, not 87');
+  assert.deepEqual((await told([budget('mira.holt', 130, 150, { ...part, total: null })]))[0].length, 1, 'its share is worked out when the server gives none');
+  assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150 (79 %) · until 1 Jan']);
+  assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12 used · until 1 Jan');
+  assert.deepEqual((await told([budget('mira.holt', 130, 150, { spend_partial: true })]))[0][0][1], 'You have used at least 86 % of your budget. It starts again on 1 Jan.');
+  assert.deepEqual((await told([budget('mira.holt (cli)', 45, 50, part), budget('harbor', 5, 1000, { is_shared_limit: true, total: 88.2 })]))[0], [
+    ['CodeMie budgets', 'Past 80 %: your CLI budget (at least 90 %), harbor (88 %).'],
+  ]);
+  assert.deepEqual(await told([budget('mira.holt', null, 150, { ...part, spend_partial: false, total: 0 })]), [[], 'until 1 Jan'], 'no figure isn’t 0 %');
+});
+
 test('nobody signed in, or no network: the timers stay quiet', async t => {
   for (const state of ['out', 'expired']) {
     const half = await load(t, { codemie: fakeCodemie(t, { state }) });

@@ -289,7 +289,7 @@ test('chat and analytics opened first: the account is read there too', async t =
 });
 
 test('settings: who is signed in, the assistant for a new chat, how much of the steps to show', async t => {
-  for (const [role, words] of [['member', 'Member'], ['project_admin', 'Project admin'], ['admin', 'Admin']]) {
+  for (const [role, words] of [['member', 'Member'], ['project_admin', 'Project admin'], ['auditor', 'Auditor'], ['admin', 'Admin']]) {
     const codemie = fakeCodemie(t, { role });
     codemie.data.account.name = 'Mira <Holt>';
     const frame = await openFrame(t, { codemie });
