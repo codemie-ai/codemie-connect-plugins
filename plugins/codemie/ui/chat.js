@@ -73,6 +73,10 @@ export function addChat() {
   unfollowAll();
   page('chat', { label: 'Chat', state: fresh, view, after, open(route) { wantsBox = true; openChat(route); }, close() { closeChat(); leaveRail(); } });
   listenTo('visibilitychange', () => { wakeAll(); seenAgain(); });
+  // In a narrow window the list of chats lies over the rest: a click beside it, whatever it does, closes it.
+  listenTo('click', ({ target }) => {
+    if (S.chat.narrow && target.closest?.('.cmx .thread, .cmx .config-slot') && !target.closest('[data-act=toggle-rail]')) { S.chat.narrow = false; redraw(); }
+  });
   // Return in a sheet with one field is its main button.
   listenTo('keydown', event => {
     const act = event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && event.target.dataset?.enter;

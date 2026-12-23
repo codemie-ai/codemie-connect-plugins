@@ -40,9 +40,9 @@ export const fresh = () => ({
   /** There is more of the thread below what the reader looks at. */
   below: false,
   rail: { items: [], folders: [], page: 0, more: false, state: 'idle', fault: null, at: 0, q: '', hits: null, looking: false, failed: null, open: new Set() },
-  /** Answers under way in any chat, by chat: `{stream, state}`; the streams that ended here; and the
-   *  chats with an answer not seen yet. */
-  running: new Map(), over: new Set(), unread: new Set(),
+  /** Answers under way in any chat, by chat: `{stream, state}`; the streams that ended here; and how an
+   *  answer not seen yet ended, by chat. */
+  running: new Map(), over: new Set(), unread: new Map(),
 });
 
 // ---------------------------------------------------------------- one chat

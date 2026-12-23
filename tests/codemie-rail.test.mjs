@@ -478,3 +478,93 @@ test('a search result comes in above the row with the keyboard: it stays with it
   assert.match(words(listed(frame)), /High tide.*Low tide/);
   assert.equal(frame.doc.activeElement.dataset.id, 'ch-2');
 });
+
+test('folders and Pinned say that older chats of theirs may not be here yet', async t => {
+  const { frame } = await open(t, 'new', { before: f => {
+    for (let i = 0; i < 60; i += 1) f.data.chats.push({ ...f.data.chats[1], id: `ch-old-${i}`, name: `Old chat ${i}`, folder: i > 55 ? 'Planning' : null, pinned: i === 59, updated: '2025-01-01T09:00:00Z' });
+    f.data.folders.push('Empty');
+  } });
+  const rail = () => words(listed(frame)).replace(/ [A-Z]{2}(?= )/g, '');
+  assert.match(rail(), /Pinned Autumn figures Older pinned chats come with “Show more”\. Folders/);
+  await frame.click('folder', { name: 'Planning' });
+  await frame.click('folder', { name: 'Empty' });
+  assert.match(rail(), /Planning Autumn figures Older chats of this folder come with “Show more”\./);
+  assert.match(rail(), /Empty None of the newest chats is in here\. Older ones come with “Show more”\./);
+  await frame.click('chats-more');
+  assert.match(rail(), /Planning Autumn figures Old chat 56/);
+  assert.doesNotMatch(rail(), /come with/);
+  assert.match(rail(), /Empty No chat is in here yet\./);
+});
+test('a chat that was found, but isn’t among the newest: it has the same menu, and goes where it is put', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    for (let i = 0; i < 60; i += 1) f.data.chats.push({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Winter leaves' : `Old chat ${i}`, updated: '2025-01-01T09:00:00Z' });
+  } });
+  const rail = () => words(listed(frame)).replace(/ [A-Z]{2}(?= )/g, '');
+  const find = async q => { t.mock.timers.enable({ apis: ['setTimeout'] }); await frame.type('find-chat', q); t.mock.timers.tick(300); t.mock.timers.reset(); await settle(); };
+  await find('winter');
+  await frame.click('chat-menu', { id: 'ch-old-58' });
+  await frame.click('rename-chat');
+  frame.doc.querySelector('.plug-sheet input').value = 'Snow';
+  await frame.click('save-name');
+  assert.match(rail(), /Snow/);
+  assert.doesNotMatch(rail(), /Winter leaves/);
+  await frame.click('chat-menu', { id: 'ch-old-58' });
+  await frame.click('pin-chat');
+  assert.equal(fake.data.chats.at(-2).pinned, true);
+  await find('');
+  assert.match(rail(), /Pinned Autumn figures Snow/);
+  await refreshChats();
+  assert.match(rail(), /Pinned.*Snow.*Folders/, 'the list that is read anew has the newest chats only');
+  await frame.click('chat-menu', { id: 'ch-old-58' });
+  await frame.click('delete-chat');
+  assert.doesNotMatch(rail(), /Snow/);
+});
+test('an older chat, opened by its address, comes into the list when it is pinned', async t => {
+  const { fake, frame } = await open(t, 'ch-old-58', { before: f => {
+    for (let i = 0; i < 60; i += 1) f.data.chats.push({ ...f.data.chats[1], id: `ch-old-${i}`, name: i === 58 ? 'Winter leaves' : `Old chat ${i}`, updated: '2025-01-01T09:00:00Z' });
+  } });
+  assert.doesNotMatch(words(listed(frame)), /Winter leaves/);
+  fake.fail('chat.pin', 'offline');
+  await frame.click('head-menu');
+  await frame.click('pin-chat');
+  assert.doesNotMatch(words(listed(frame)), /Pinned.*Winter leaves.*Folders/);
+  fake.heal('chat.pin');
+  await frame.click('head-menu');
+  await frame.click('pin-chat');
+  assert.match(words(listed(frame)), /Pinned LR Autumn figures (TP )?Winter leaves/);
+});
+test('another chat’s answer that failed isn’t marked as a new answer', async t => {
+  for (const [state, label] of [['done', 'New answer'], ['error', 'The answer failed']]) {
+    const { fake, frame } = await open(t);
+    const stream = await send(fake, frame);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await frame.show('chat', 'ch-2');
+    fake.end(stream, state, state === 'error' ? { code: 'limit', message: 'The budget is used up.' } : null);
+    t.mock.timers.tick(4_000);
+    await settle();
+    assert.equal(frame.doc.querySelector('.rail .dot')?.getAttribute('aria-label'), label);
+    t.mock.timers.reset();
+    await frame.click('chat', { id: 'ch-1' });
+    assert.ok(!frame.doc.querySelector('.rail .dot'));
+  }
+});
+test('a narrow window: the list goes with a click beside it, not with one in it or in its menus', async t => {
+  const { frame } = await open(t);
+  const isOpen = () => /with-rail/.test(frame.doc.querySelector('.cmx.chat').className);
+  await frame.click('toggle-rail');
+  assert.ok(isOpen());
+  await frame.click('folder', { name: 'Planning' });
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('pin-chat');
+  assert.ok(isOpen());
+  frame.doc.fire('click', frame.doc.querySelector('.msgs'));
+  await settle();
+  assert.ok(!isOpen());
+  await frame.click('toggle-rail');
+  await frame.click('toggle-panel');
+  assert.ok(!isOpen(), 'the settings open in its place');
+  assert.ok(frame.doc.querySelector('.config-slot .config'));
+  await frame.click('toggle-rail');
+  await frame.click('toggle-rail');
+  assert.ok(!isOpen());
+});

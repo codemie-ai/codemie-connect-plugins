@@ -25,6 +25,7 @@ export const chatCss = `
 .cmx .rail .spin{width:12px;height:12px}
 .cmx .dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .cmx .dot.wait{background:var(--warn)}
+.cmx .dot.bad{background:var(--danger)}
 .cmx .chev{width:12px;height:12px;color:var(--text-3);transition:transform .14s}
 .cmx [aria-expanded=true]>.chev{transform:rotate(90deg)}
 

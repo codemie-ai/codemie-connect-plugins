@@ -4,7 +4,8 @@
 // after every step the same few things must hold. The last walks go on in a chat that has begun: what it asks
 // is set, for one assistant or both, while messages and older readings of the chat are on their way.
 //
-//   node --test tests/codemie-walk.test.mjs             a share of the steps, always the same one
+//   node --test tests/codemie-walk.test.mjs             a small share of the steps, always the same one
+//   CI=1 node --test tests/codemie-walk.test.mjs        a larger one, as in every check on a server
 //   WALK=all node --test tests/codemie-walk.test.mjs    all of them; takes hours
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -17,6 +18,8 @@ const WHO = { L: { id: 'as-ledger', name: 'Ledger reader', model: 'deep', skill:
 const otherOf = who => (who === 'L' ? 'T' : 'L');
 const STARTER = 'What changed this week?';
 const IS_ALL = process.env.WALK === 'all';
+/** So much of each walk's steps. */
+const SHARE = process.env.CI ? 1 : 0.2;
 const REPLIES = ['ok', 'offline', 'cancelled'];
 /** How much Tide planner asks can't be changed. */
 const fixed = policy => f => Object.assign(f.data.assistants[1], { policy, policyLocked: true });
@@ -320,7 +323,7 @@ async function walkAll(t, most, enough = 700, start = begin) {
   await walk([]);
   for (;;) {
     const open = [...states.values()].filter(s => s.open.length);
-    if (!open.length || (steps >= enough && !IS_ALL)) break;
+    if (!open.length || (steps >= enough * SHARE && !IS_ALL)) break;
     // From all over the graph, so that a share of the steps is a fair one.
     await walk(open[(walks * 37) % open.length].path);
   }
@@ -331,8 +334,8 @@ async function walkAll(t, most, enough = 700, start = begin) {
 const often = (...steps) => Object.fromEntries(steps.map(k => [k, Infinity]));
 const ALL = IS_ALL ? often('goL', 'goT', 'newL', 'newT', 'leave', ...REPLIES.flatMap(how => [`${how}0`, `${how}1`])) : {};
 const HOLDS = 'no message goes to an assistant with another one’s choices, “ask” stays, and no word or file is gone or doubled';
-// The first one is small enough to be taken whole each time, and so is the last.
-test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('newL', 'ok0', 'ok1', 'offline0', 'offline1'), write: 2, send: 2, choose: 1 }, Infinity));
+// The first one is small enough to be taken whole.
+test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('newL', 'ok0', 'ok1', 'offline0', 'offline1'), write: 2, send: 2, choose: 1 }, 1_500));
 test(`two assistants, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'offline0', 'offline1'), ...ALL, write: 2, send: 2, choose: 1 }));
 test(`another assistant chosen in the box, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }));
 test(`a starter and the page closed in between, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), ...ALL, write: 1, send: 1, choose: 1, starter: 1 }));
