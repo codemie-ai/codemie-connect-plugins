@@ -251,6 +251,10 @@ test('a budget of which only a part is known: “at least”, in the notice and 
   assert.deepEqual((await told([budget('mira.holt', 130, 150, { ...part, total: null })]))[0].length, 1, 'its share is worked out when the server gives none');
   assert.deepEqual(await told([budget('mira.holt', 119.9, 150, part)]), [[], 'At least $119.90 of $150.00 (79%) · until 1 Jan 2027']);
   assert.deepEqual((await told([budget('mira.holt', 12, null, { ...part, total: null })]))[1], 'At least $12.00 used · until 1 Jan 2027');
+  // “At least” nothing would say nothing.
+  assert.deepEqual(await told([budget('mira.holt', 0, 150, part)]), [[], '$0.00 of $150.00 · 0% · until 1 Jan 2027']);
+  assert.deepEqual((await told([budget('mira.holt', 0, null, { ...part, total: null })]))[1], '$0.00 used · until 1 Jan 2027');
+  assert.deepEqual((await told([budget('harbor', 0, 1000, { ...part, total: 88, is_shared_limit: true })]))[0][0][1], 'Harbor has used 88% of its budget. It starts again on 1 Jan 2027.', 'what isn’t known is of the user’s own part');
   assert.deepEqual((await told([budget('mira.holt', 130, 150, { spend_partial: true })]))[0][0][1], 'You have used at least 86% of your budget. It starts again on 1 Jan 2027.');
   assert.deepEqual((await told([budget('mira.holt (cli)', 45, 50, part), budget('harbor', 5, 1000, { is_shared_limit: true, total: 88.2 })]))[0], [
     ['CodeMie budgets', 'Past 80%: your CLI budget (at least 90%), Harbor (88%).'],
