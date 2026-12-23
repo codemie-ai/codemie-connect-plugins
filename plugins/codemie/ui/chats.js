@@ -18,7 +18,7 @@ let looking = null;
 /** What draws the list: at once, or only when something in it has changed. rail.js says it. */
 let list = { paint() {}, renew() {} };
 export const drawChats = fns => { list = fns; };
-/** What hears of the newest chats each time they were read. send.js says it. */
+/** What hears of the newest chats each time they were read, or with `false` that they couldn't be. send.js says it. */
 let hear = () => {};
 export const hearChats = fn => { hear = fn; };
 
@@ -35,7 +35,8 @@ export function closeChats() {
   clearTimeout(looking);
   const { rail } = S.chat;
   rail.isReading = false;
-  if (rail.state !== 'ready') rail.state = rail.items.length ? 'ready' : 'idle';
+  // A reading that this ended is made up for when the page is back.
+  if (rail.state !== 'ready') Object.assign(rail, { state: rail.items.length ? 'ready' : 'idle', at: Math.min(rail.at, 1) });
 }
 
 // ---------------------------------------------------------------- reading them
@@ -107,7 +108,7 @@ export async function refreshChats() {
   }
   redraw();
   readRest();
-  await hear(newest);
+  await hear(newest, rail.state === 'ready');
 }
 /** Reads the pages after the first, while the chat page is seen. What was typed, opened or scrolled stays:
  *  the list is drawn only when something in it has changed. */

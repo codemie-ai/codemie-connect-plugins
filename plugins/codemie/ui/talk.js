@@ -1,6 +1,6 @@
 // The chats behind the chat page: what is read of one, and the answer that arrives in it. What is
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
-import { call, Fault, go, guard, isId, once, redraw, S, showing } from './kit.js';
+import { call, Fault, go, guard, isId, once, redraw, S, showing, told } from './kit.js';
 import { ready } from './account.js';
 import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW, pageOpen, setOpen } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
@@ -105,10 +105,16 @@ export async function readOne(one) {
   } catch (e) {
     if (!mine() || S.chat !== s) return;
     const fault = asFault(e);
+    lookIn(one, false);
     if (one.state === 'ready' && fault.code !== 'not_found') one.trouble = { fault, final: true }; else Object.assign(one, { state: 'error', fault });
   }
   attach(one);
   redraw();
+}
+/** The same when it isn't known what CodeMie has of the last message: “Answer again” waits for it. */
+export function check(one) {
+  const checking = readOne(one).finally(() => { if (one.checking === checking) { one.checking = null; redraw(); } });
+  one.checking = checking;
 }
 /** A turn whose answers can be counted, whatever came. */
 const tidy = t => ({ ...t, answers: Array.isArray(t.answers) ? t.answers : [] });
@@ -122,7 +128,8 @@ function merge(one, got) {
   Object.assign(one, rest, { assistants: rest.assistants ?? [], counted: true, state: 'ready', fault: null, trouble: null, stream: running, turns: joins ? [...older, ...turns] : turns, earlier: joins ? one.earlier : earlier });
   if (!isGoing(one)) one.losses = 0;
   mend(one);
-  lookIn(one);
+  // Its answer was to be stopped when the reply got lost.
+  if (lookIn(one)?.isStopped && one.stream) stop(one).catch(told);
   dropEdit(one);
   noteRunning(one);
   noteChat(one);
@@ -216,7 +223,7 @@ const listener = one => ({
     refreshChats();
     // Then the chat itself says how it is now: after an answer that isn't whole, whether CodeMie has
     // its question at all; after somebody else's, who goes on.
-    if (state !== 'done') { const checking = readOne(one).finally(() => { if (one.checking === checking) { one.checking = null; redraw(); } }); one.checking = checking; }
+    if (state !== 'done') check(one);
     else if (!isKnown || last?.assistant !== one.assistants[0]?.id) readOne(one); else if (S.chat.panel) readTotals(one).then(paintSides, () => {});
   },
   async lost() {

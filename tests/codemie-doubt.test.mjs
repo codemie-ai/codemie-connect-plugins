@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { refreshChats } from '../plugins/codemie/ui/chats.js';
-import { boxOf, chips, endAll, hint, listed, notice, open, sent, thread, words } from './helpers/chat-page.mjs';
+import { boxOf, chips, choose, endAll, hint, listed, notice, open, sent, thread, words } from './helpers/chat-page.mjs';
 import { answer, turn } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -181,6 +181,24 @@ test('a changed question: what stood in the box before is back once CodeMie show
   assert.match(words(frame.html()), /changing your last message/);
   await frame.key('Escape');
   assert.equal(boxOf(frame).value, 'Half a thought');
+});
+test('a changed question that CodeMie has, and no answer to it: the question alone says that it arrived; with another file it is another one', async t => {
+  for (const isOurs of [true, false]) {
+    const { fake, frame } = await open(t);
+    fake.forgets = true;
+    lose(fake);
+    await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+    await frame.click('edit-question');
+    await frame.write('How did winter go?');
+    const reading = fake.hold('chat.get');
+    await press(frame);
+    fake.end((await fake.call('chat.running')).at(-1).stream, 'error');
+    if (!isOurs) fake.data.chats[0].turns[0].user.files = [{ file: 'f-9', name: 'other.pdf', type: 'application/pdf', picture: false }];
+    reading.release();
+    await settle();
+    // The file that waited in the box before stays there.
+    assert.deepEqual([boxOf(frame).value, chips(frame).length], [isOurs ? '' : 'How did winter go?', 1]);
+  }
 });
 test('“Answer again”: the chat is read again, and the notice doesn’t say more than is known', async t => {
   for (const isThere of [true, false]) {
@@ -361,18 +379,497 @@ test('a starter: pressed again while its message is looked for, it isn’t sent 
   await settle();
 });
 test('another account signs in while it is looked for: nothing of it stays', async t => {
+  for (const op of ['chat.list', 'chat.get']) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    lose(fake);
+    await frame.write('Order ten boats');
+    const held = fake.hold(op);
+    await press(frame);
+    const notices = frame.notices.length;
+    await frame.section();
+    await frame.click('sign-out');
+    fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
+    await frame.click('sign-in');
+    held.release();
+    await settle();
+    await frame.show('chat', 'new/as-ledger');
+    assert.deepEqual([S.chat.at.id, boxOf(frame).value, frame.notices.slice(notices).join().includes('boats')], [null, '', false], op);
+    await endAll(fake);
+  }
+});
+
+// ---------------------------------------------------------------- mixed cases
+/** The new chats that CodeMie made of the messages sent here, as their questions. */
+const made = fake => fake.data.chats.filter(c => c.id.startsWith('ch-new')).map(c => c.turns.map(x => x.user.text).join(' | ')).sort();
+const LOOKING = /^It isn’t known whether CodeMie has your message\. .*Looking for it…/;
+const UNFOUND = /It is still here: look into (the chat|your chats) before you send it again\./;
+
+test('the chat is left while it is read, and opened again: until it is read now, the message is still looked for', async t => {
+  const { fake, frame } = await open(t);
+  lose(fake);
+  const first = fake.hold('chat.get');
+  await frame.write('Order ten boats');
+  await press(frame);
+  await endAll(fake);
+  await frame.show('chat', 'ch-2');
+  first.release();
+  await settle();
+  const second = fake.hold('chat.get');
+  await frame.show('chat', 'ch-1');
+  assert.match(hint(frame), LOOKING);
+  await press(frame);
+  assert.equal(sent(fake).length, 1);
+  second.release();
+  await settle();
+  assert.deepEqual([boxOf(frame).value, asked(fake, 'ch-1')], ['', ['How did autumn go?', 'Order ten boats']]);
+});
+test('the same in a new chat, when the list is read once more, or the page is left meanwhile', async t => {
+  for (const isLeft of [false, true]) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    lose(fake);
+    const first = fake.hold('chat.list');
+    await frame.write('Order ten boats');
+    await press(frame);
+    await endAll(fake);
+    const second = fake.hold('chat.list');
+    if (isLeft) { await frame.show('assistants'); first.release(); await settle(); await frame.show('chat', 'new/as-ledger'); } else { refreshChats(); first.release(); await settle(); }
+    assert.match(hint(frame), LOOKING, `${isLeft}`);
+    await press(frame);
+    assert.equal(sent(fake).length, 1);
+    second.release();
+    await settle();
+    assert.deepEqual([S.chat.at.id, boxOf(frame).value, made(fake)], ['ch-new-1', '', ['Order ten boats']]);
+  }
+});
+test('the list is read once more while a new chat is looked into: the older search says nothing of it', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger');
   lose(fake);
+  const held = [fake.hold('chat.get'), fake.hold('chat.get')];
   await frame.write('Order ten boats');
-  const held = fake.hold('chat.list');
   await press(frame);
-  await frame.section();
-  await frame.click('sign-out');
-  fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
-  await frame.click('sign-in');
+  refreshChats();
+  await settle();
+  held[0].release();
+  await settle();
+  assert.match(hint(frame), LOOKING);
+  await press(frame);
+  assert.equal(sent(fake).length, 1);
+  held[1].release();
+  await settle();
+  assert.deepEqual([boxOf(frame).value, made(fake)], ['', ['Order ten boats']]);
+  await endAll(fake);
+});
+test('a new chat that can’t be looked into, or chats that weren’t known: the page doesn’t say that no chat shows the message', async t => {
+  for (const isKnown of [true, false]) {
+    const { fake, frame } = await open(t, 'ch-1', { before: f => { if (!isKnown) f.fail('chat.list', 'offline'); } });
+    await frame.show('chat', 'new/as-ledger');
+    lose(fake);
+    if (isKnown) fake.fail('chat.get', 'offline'); else fake.heal('chat.list');
+    await frame.write('Order ten boats');
+    await press(frame);
+    assert.equal(boxOf(frame).value, 'Order ten boats');
+    assert.match(hint(frame), UNFOUND, `${isKnown}`);
+    await endAll(fake);
+    // The next reading finds it, if it can be told from the others.
+    fake.heal('chat.get');
+    await refreshChats();
+    await settle();
+    assert.equal(boxOf(frame).value, isKnown ? '' : 'Order ten boats');
+  }
+});
+test('“Answer again” beside a message that is looked for waits until the chat was read', async t => {
+  for (const isThere of [true, false]) {
+    const { fake, frame } = await open(t);
+    if (isThere) lose(fake); else fake.fail('chat.send', 'slow');
+    const held = fake.hold('chat.get');
+    await frame.write('Order ten boats');
+    await press(frame);
+    fake.heal('chat.send');
+    await frame.click('answer-again');
+    assert.equal(sent(fake).length, 1);
+    held.release();
+    await settle();
+    // With another question at the end it isn't what was asked for.
+    assert.deepEqual([sent(fake).length, boxOf(frame).value], isThere ? [1, ''] : [2, 'Order ten boats']);
+    if (!isThere) assert.doesNotMatch(hint(frame), /Looking/);
+    await endAll(fake);
+  }
+});
+test('two new chats with one assistant that CodeMie both has: both copies go, whichever failed first, and whatever could be read then', async t => {
+  for (const [isOther, isOff] of [[false, false], [true, false], [false, true]]) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    lose(fake, 'offline', ['Order ten boats', 'Paint the harbor']);
+    const held = [fake.hold('chat.send'), fake.hold('chat.send')];
+    await frame.write('Order ten boats');
+    await press(frame);
+    await frame.click('new-with', { id: 'as-ledger' });
+    await frame.write('Paint the harbor');
+    await press(frame);
+    if (isOff) fake.fail('chat.list', 'offline');
+    const lists = isOff ? [] : [fake.hold('chat.list'), fake.hold('chat.list')];
+    for (const h of isOther ? held.reverse() : held) { h.release(); await settle(); }
+    // Each is a message of its own: one in the box, the other under “Not sent”.
+    const [here, there] = isOther ? ['Paint the harbor', 'Order ten boats'] : ['Order ten boats', 'Paint the harbor'];
+    assert.ok([here, there].includes(boxOf(frame).value), boxOf(frame).value);
+    assert.match(words(listed(frame)), new RegExp(`Not sent .*${boxOf(frame).value === here ? there : here}`));
+    fake.heal('chat.list');
+    for (const l of lists) l.release();
+    if (isOff) await refreshChats();
+    await settle();
+    await endAll(fake);
+    assert.doesNotMatch(words(listed(frame)), /Not sent/);
+    await frame.show('chat', 'new/as-ledger');
+    assert.deepEqual([boxOf(frame).value, made(fake)], ['', ['Order ten boats', 'Paint the harbor']]);
+  }
+});
+/** Two messages go from new chats with one assistant. Gives what lets them go on, the older one first. */
+async function sendTwo(fake, frame) {
+  const held = [fake.hold('chat.send'), fake.hold('chat.send')];
+  for (const [i, text] of ['Order ten boats', 'Paint the harbor'].entries()) {
+    if (i) await frame.click('new-with', { id: 'as-ledger' });
+    await frame.write(text);
+    await press(frame);
+  }
+  return held;
+}
+/** A chat that began elsewhere, and isn't here yet. */
+const elsewhere = (fake, text = 'Order two boats') => fake.data.chats.unshift({ ...fake.data.chats[0], id: 'ch-other', name: 'Other', updated: '2026-12-22T09:00:00Z', turns: [turn(0, text, [answer('Yes.')])] });
+test('two that CodeMie doesn’t have, and nobody can say so: the box that is made empty gets the other one, and each goes once', async t => {
+  for (const op of ['chat.list', 'chat.get']) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    fake.fail('chat.send', 'offline');
+    const held = await sendTwo(fake, frame);
+    elsewhere(fake);
+    fake.fail(op, 'offline');
+    for (const h of held) h.release();
+    await settle();
+    fake.heal('chat.send');
+    const first = boxOf(frame).value;
+    await frame.write('');
+    await frame.click('new-with', { id: 'as-ledger' });
+    assert.deepEqual([first, boxOf(frame).value].sort(), ['Order ten boats', 'Paint the harbor'], op);
+    const other = boxOf(frame).value;
+    await press(frame);
+    await endAll(fake);
+    assert.deepEqual([made(fake), words(listed(frame)).includes('Not sent')], [[other], false]);
+  }
+});
+test('two that CodeMie doesn’t have, as a reading of the list shows: they are one text in one box, as before', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  fake.fail('chat.send', 'offline');
+  const held = await sendTwo(fake, frame);
+  for (const h of held) h.release();
+  await settle();
+  assert.equal(boxOf(frame).value, 'Order ten boats\n\nPaint the harbor');
+  assert.match(hint(frame), /Your chats don’t show it/);
+  assert.doesNotMatch(words(listed(frame)), /Not sent/);
+});
+test('one that wasn’t found, and an older one that fails after it: that one still leaves the box', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['Order ten boats']);
+  const held = await sendTwo(fake, frame);
+  fake.fail('chat.send', 'offline');
+  held[1].release();
+  await settle();
+  assert.match(hint(frame), /Your chats don’t show it/);
+  fake.heal('chat.send');
+  const list = fake.hold('chat.list');
+  held[0].release();
+  await settle();
+  assert.equal(boxOf(frame).value, 'Order ten boats\n\nPaint the harbor');
+  list.release();
+  await settle();
+  assert.deepEqual([boxOf(frame).value, made(fake)], ['Paint the harbor', ['Order ten boats']]);
+  await endAll(fake);
+});
+test('two wait while a third one goes: they come into the box one after the other, and both leave it', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['Order ten boats', 'Paint the harbor']);
+  const held = await sendTwo(fake, frame);
+  await frame.click('new-with', { id: 'as-ledger' });
+  await frame.write('Plan the week');
+  const third = fake.hold('chat.send');
+  await press(frame);
+  fake.fail('chat.list', 'offline');
+  for (const h of held) h.release();
+  await settle();
+  third.release();
+  await settle();
+  await endAll(fake);
+  await frame.show('chat', 'new/as-ledger');
+  assert.ok(['Order ten boats', 'Paint the harbor'].includes(boxOf(frame).value), boxOf(frame).value);
+  fake.heal('chat.list');
+  await refreshChats();
+  await settle();
+  await frame.show('chat', 'new/as-ledger');
+  assert.deepEqual([boxOf(frame).value, made(fake)], ['', ['Order ten boats', 'Paint the harbor', 'Plan the week']]);
+});
+test('messages in doubt to two assistants: the copy that leaves is the one that was found', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['When is low tide?']);
+  const list = [fake.hold('chat.list'), fake.hold('chat.list'), fake.hold('chat.list')];
+  fake.fail('chat.send', 'offline');
+  await frame.write('Order ten boats');
+  await press(frame);
+  fake.heal('chat.send');
+  await frame.show('chat', 'new/as-tides');
+  await frame.write('When is low tide?');
+  await press(frame);
+  for (const l of list) l.release();
+  await settle();
+  await endAll(fake);
+  const found = boxOf(frame).value;
+  await frame.show('chat', 'new/as-ledger');
+  assert.deepEqual([found, boxOf(frame).value, made(fake)], ['', 'Order ten boats', ['When is low tide?']]);
+});
+test('the user opens the chat while it is looked into: it is that one chat, and goes on there', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake);
+  const held = [fake.hold('chat.get'), fake.hold('chat.get')];
+  await frame.write('Order ten boats');
+  await press(frame);
+  await frame.show('chat', 'ch-new-1');
+  for (const h of held) h.release();
+  await settle();
+  assert.ok(S.chat.one === S.chat.kept.get('ch-new-1'), 'there are two of this chat');
+  assert.deepEqual([questions(frame), boxOf(frame).value], [['Order ten boats'], '']);
+  await endAll(fake);
+  await frame.show('chat', 'new/as-ledger');
+  assert.equal(boxOf(frame).value, '');
+});
+test('one of two messages in doubt is sent again while the other is looked for: that search goes on', async t => {
+  // The first one's place is there before, so it is looked for first.
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  await frame.show('chat', 'new/as-tides');
+  fake.fail('chat.send', 'slow');
+  await frame.write('When is low tide?');
+  await press(frame);
+  await frame.show('chat', 'new/as-ledger');
+  // A chat of the same assistant that began elsewhere has to be looked into.
+  elsewhere(fake);
+  const reading = fake.hold('chat.get');
+  await frame.write('Order ten boats');
+  await press(frame);
+  fake.heal('chat.send');
+  await frame.show('chat', 'new/as-tides');
+  await press(frame);
+  assert.equal(sent(fake).at(-1).text, 'When is low tide?');
+  reading.release();
+  await settle();
+  await frame.show('chat', 'new/as-ledger');
+  assert.match(hint(frame), /Your chats don’t show it, so it is still here\./);
+  await press(frame);
+  assert.deepEqual([sent(fake).at(-1).text, boxOf(frame).value], ['Order ten boats', '']);
+  await endAll(fake);
+});
+test('a message in doubt gets into another box while it is looked for: it leaves that one', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['Order ten boats']);
+  const held = [fake.hold('chat.send'), fake.hold('chat.send')];
+  await frame.write('Order ten boats');
+  await press(frame);
+  await frame.click('new-with', { id: 'as-ledger' });
+  await frame.write('Paint the shed');
+  await press(frame);
+  const reading = fake.hold('chat.get');
+  held[0].release();
+  await settle();
+  // The second one is refused only now, and both wait in one box.
+  fake.fail('chat.send', 'cancelled');
+  held[1].release();
+  await settle();
+  assert.equal(boxOf(frame).value, 'Order ten boats\n\nPaint the shed');
+  reading.release();
+  await settle();
+  assert.deepEqual([S.chat.at.id, boxOf(frame).value, made(fake)], [null, 'Paint the shed', ['Order ten boats']]);
+  await endAll(fake);
+});
+test('stopped, and then in doubt: once it is found, CodeMie is asked to stop the answer', async t => {
+  for (const route of ['ch-1', 'new/as-ledger']) {
+    for (const isStopped of [true, false]) {
+      const { fake, frame } = await open(t, route);
+      lose(fake);
+      const held = fake.hold('chat.send');
+      await frame.write('Order ten boats');
+      await press(frame);
+      if (isStopped) await frame.click('stop');
+      held.release();
+      await settle();
+      assert.deepEqual([boxOf(frame).value, fake.asked('chat.stop').length, goLabel(frame)], ['', isStopped ? 1 : 0, isStopped ? 'Send' : 'Stop the answer'], route);
+      await endAll(fake);
+    }
+  }
+});
+test('“Ask before every tool” chosen beside a message in doubt: what is left in the box doesn’t go to its chat, which asks less', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake);
+  const held = fake.hold('chat.send');
+  const reading = fake.hold('chat.list');
+  await frame.write('Order ten boats');
+  await press(frame);
+  await frame.write('Paint the harbor');
+  held.release();
+  await settle();
+  await choose(frame, { ask: true });
+  reading.release();
+  await settle();
+  await endAll(fake);
+  assert.deepEqual([S.chat.at.id, boxOf(frame).value], [null, 'Paint the harbor']);
+  assert.match(notice(frame), /^CodeMie has your message to Ledger reader: it is in the chat “Order ten boats”\.$/);
+  await press(frame);
+  assert.deepEqual(sent(fake).at(-1), { assistant: 'as-ledger', text: 'Paint the harbor', files: [], ask: true });
+  await endAll(fake);
+});
+test('the same words that were asked elsewhere, without the file or in a chat that another message made: the copy stays', async t => {
+  const { fake, frame } = await open(t);
+  fake.data.chats[0].turns.push(turn(1, 'Summarize this', [answer('Elsewhere.')]));
+  await frame.dropFiles([{ file: 'h-1', name: 'plan.pdf', size: 900 }]);
+  fake.fail('chat.send', 'offline');
+  await frame.write('Summarize this');
+  await press(frame);
+  assert.deepEqual([boxOf(frame).value, chips(frame).length, questions(frame)], ['Summarize this', 1, ['How did autumn go?', 'Summarize this']]);
+  assert.match(hint(frame), /This chat doesn’t show it/);
+  // The same for a question that was changed, and for a new chat.
+  await frame.show('chat', 'new/as-ledger');
+  const held = fake.hold('chat.send');
+  await frame.dropFiles([{ file: 'h-2', name: 'plan.pdf', size: 900 }]);
+  await frame.write('Summarize this');
+  await press(frame);
+  elsewhere(fake, 'Summarize this');
+  held.release();
+  await settle();
+  assert.deepEqual([S.chat.at.id, boxOf(frame).value, chips(frame).length], [null, 'Summarize this', 1]);
+});
+test('two new chats with the same words: the one that arrived isn’t taken for the one that didn’t', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  const held = fake.hold('chat.send');
+  await frame.write('Plan the week');
+  await press(frame);
+  await frame.click('new-with', { id: 'as-ledger' });
+  await frame.write('Plan the week');
+  await press(frame);
+  assert.equal(S.chat.at.id, 'ch-new-1');
+  fake.fail('chat.send', 'offline');
+  held.release();
+  await settle();
+  fake.heal('chat.send');
+  await endAll(fake);
+  assert.deepEqual([frame.notices.length, made(fake)], [1, ['Plan the week']]);
+  await frame.show('chat', 'new/as-ledger');
+  assert.equal(boxOf(frame).value, 'Plan the week');
+  assert.match(hint(frame), /Your chats don’t show it/);
+});
+test('two in doubt with the same words, and CodeMie has one: one copy goes, the other stays', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['Plan the week']);
+  const held = [fake.hold('chat.send'), fake.hold('chat.send')];
+  await frame.write('Plan the week');
+  await press(frame);
+  await frame.click('new-with', { id: 'as-ledger' });
+  await frame.write('Plan the week');
+  await press(frame);
+  const list = fake.hold('chat.list');
+  held[0].release();
+  await settle();
+  fake.fail('chat.send', 'slow');
+  held[1].release();
+  await settle();
+  list.release();
+  await settle();
+  await endAll(fake);
+  await refreshChats();
+  await settle();
+  await frame.show('chat', 'new/as-ledger');
+  assert.deepEqual([boxOf(frame).value, made(fake)], ['Plan the week', ['Plan the week']]);
+  assert.match(hint(frame), /Your chats don’t show it/);
+});
+test('a new chat that has no question yet may be the one: it is looked into again', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  lose(fake, 'slow', ['Order ten boats']);
+  const held = fake.hold('chat.send');
+  await frame.write('Order ten boats');
+  await press(frame);
+  const { call } = fake;
+  let isEmpty = true;
+  fake.call = async (op, args) => { const got = await call(op, args); return op === 'chat.get' && isEmpty ? { ...got, turns: [] } : got; };
+  held.release();
+  await settle();
+  assert.equal(boxOf(frame).value, 'Order ten boats');
+  assert.match(hint(frame), UNFOUND);
+  isEmpty = false;
+  await endAll(fake);
+  await refreshChats();
+  await settle();
+  assert.deepEqual([boxOf(frame).value, questions(frame)], ['', ['Order ten boats']]);
+});
+test('a starter leaves a message in doubt in the new chat, with its mark; the same choices go with both', async t => {
+  for (const isFound of [true, false]) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    await choose(frame, { skill: 'sk-digest' });
+    if (isFound) lose(fake); else fake.fail('chat.send', 'offline');
+    fake.fail('chat.list', 'offline');
+    await frame.write('Order ten boats');
+    await press(frame);
+    fake.heal('chat.send');
+    await endAll(fake);
+    await frame.click('say');
+    assert.deepEqual([sent(fake).map(a => a.skills), questions(frame), boxOf(frame).value], [[['sk-digest'], ['sk-digest']], ['What changed this week?'], '']);
+    assert.match(words(listed(frame)), /Not sent Order ten boats/);
+    await endAll(fake);
+    await frame.show('chat', 'new/as-ledger');
+    assert.equal(boxOf(frame).value, 'Order ten boats');
+    assert.match(hint(frame), UNFOUND);
+    fake.heal('chat.list');
+    await refreshChats();
+    await settle();
+    assert.equal(boxOf(frame).value, isFound ? '' : 'Order ten boats');
+    assert.deepEqual(made(fake), isFound ? ['Order ten boats', 'What changed this week?'] : ['What changed this week?']);
+  }
+});
+test('a starter in a chat without messages, while one to it is looked for: it goes into the box, and the copy still leaves', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { f.data.chats[0].turns = []; } });
+  lose(fake);
+  const held = fake.hold('chat.get');
+  await frame.write('Order ten boats');
+  await press(frame);
+  await frame.click('say');
+  assert.deepEqual([sent(fake).length, boxOf(frame).value], [1, 'Order ten boats\n\nWhat changed this week?']);
+  held.release();
+  await settle();
+  assert.deepEqual([questions(frame), boxOf(frame).value], [['Order ten boats'], 'What changed this week?']);
+  await endAll(fake);
+});
+test('a starter that wasn’t taken is in the box: pressed again, it goes from there', async t => {
+  for (const code of ['busy', 'offline']) {
+    const { fake, frame } = await open(t, 'new/as-ledger');
+    await frame.write('A thought');
+    fake.fail('chat.send', code);
+    await frame.click('say');
+    assert.equal(boxOf(frame).value, 'A thought\n\nWhat changed this week?', code);
+    fake.heal('chat.send');
+    await frame.click('say');
+    assert.deepEqual([questions(frame), boxOf(frame).value], [['What changed this week?'], 'A thought'], code);
+    await endAll(fake);
+  }
+});
+test('the chat is deleted under “Answer again” beside a message in doubt: that is a message of a new chat now, and can go', async t => {
+  const { fake, frame } = await open(t);
+  fake.fail('chat.send', 'slow');
+  fake.fail('chat.get', 'offline');
+  await frame.write('Order ten boats');
+  await press(frame);
+  fake.heal('chat.send');
+  fake.heal('chat.get');
+  const held = fake.hold('chat.send');
+  await frame.click('answer-again');
+  await frame.click('head-menu');
+  await frame.click('delete-chat');
   held.release();
   await settle();
   await frame.show('chat', 'new/as-ledger');
-  assert.equal(boxOf(frame).value, '');
+  assert.equal(boxOf(frame).value, 'Order ten boats');
+  assert.doesNotMatch(hint(frame), /isn’t known/);
+  await press(frame);
+  assert.deepEqual([sent(fake).at(-1).text, boxOf(frame).value], ['Order ten boats', '']);
   await endAll(fake);
 });

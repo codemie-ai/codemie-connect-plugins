@@ -2,17 +2,17 @@
 // taken it or hasn't. A message is sent from the unit it was written in (unsent.js) and touches no other,
 // whatever is opened or chosen meanwhile. While it is on its way, onway.js shows it. The chats themselves
 // are in talk.js.
-import { call, Fault, go, redraw, S, showing, told, whyOf } from './kit.js';
+import { call, Fault, go, guard, redraw, S, showing, told, whyOf } from './kit.js';
 import { bringUp, MOST_FILES } from './attach.js';
 import { showDraft } from './box.js';
 import { blankAnswer, blankOne, isGoing, isUnderWay, itemOf, lastAnswer, learn, main, nameOf, noFiles, pageOpen, projectWith, takesWords, titleOf } from './chat-state.js';
-import { boxOf, doubt, isLooking, leavesOpen, settle } from './doubt.js';
+import { boxOf, doubt, isCopy, isLooking, leavesOpen, settle } from './doubt.js';
 import { answeredAnew, asked, askedAnew, mend } from './ends.js';
 import { toEnd } from './live.js';
 import { hearChats, noteChat, refreshChats, watch } from './chats.js';
 import { arrived, askedTurn, indexOf, isChatOf, isNewTurn, isOwn, messageOf, questionOf, startOf } from './onway.js';
-import { attach, isShown, keep, noteRunning, readOne, stop } from './talk.js';
-import { answerer, awaitsFiles, becomeChat, comeBack, draftOf, dropEdit, fit, hasContent, inDoubt, isHere, joined, nowOf, startAnew, tell, unitOf } from './unsent.js';
+import { attach, check, isShown, keep, noteRunning, readOne, stop } from './talk.js';
+import { answerer, awaitsFiles, becomeChat, comeAllBack, comeBack, draftOf, dropEdit, fit, hasContent, inDoubt, isHere, joined, leaveBeside, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
@@ -62,15 +62,25 @@ export async function sendDraft() {
 }
 /** Sends `text` without the message box: a starter. Not taken, it goes into the box. */
 export function say(text) {
-  const unit = unitOf();
-  const d = unit.draft;
+  let unit = unitOf();
+  const { draft: d } = unit;
   const assistant = main();
-  const back = () => { if (!d.text.includes(text)) d.text = joined(d.text, text); };
+  const back = () => { if (!unit.draft.text.includes(text)) retext(unit.draft, all => joined(all, text)); };
   // A double click: it is on its way.
   if (d.sending?.text === text) return undefined;
-  if (!assistant || isGoing(S.chat.one) || S.account.state !== 'in' || d.sending || awaitsFiles(unit) || unit.check || isLooking(d)) { back(); redraw(); return undefined; }
-  Object.assign(d, { trouble: null, doubt: null });
+  const { one } = S.chat;
+  const isSame = isCopy(d) && d.doubt.m.text === text;
+  if (!assistant || isGoing(one) || S.account.state !== 'in' || d.sending || awaitsFiles(unit) || unit.check || (isLooking(d) && (isSame || one))) { back(); redraw(); return undefined; }
+  // It wasn't taken before, and came back to the end of the box: now it goes from there.
+  if (isSame) settle(d); else retext(d, all => (all === text ? '' : all.endsWith(`\n\n${text}`) ? all.slice(0, -text.length - 2) : all));
+  if (isCopy(d) && !one) unit = leaveBeside(unit); else if (!isCopy(d)) Object.assign(d, { trouble: null, doubt: null });
   return deliver(unit, { assistant, text, files: [], again: null }, back);
+}
+/** The box gets another text by itself. A copy in it that CodeMie may have can still leave it. */
+function retext(d, by) {
+  const of = isCopy(d) ? d.doubt : null;
+  d.text = by(d.text);
+  if (of) Object.assign(of, { isJoined: true, was: { ...of.was, text: by(of.was.text) }, put: boxOf(d) });
 }
 /** Asks the last turn again, as it is: the answer becomes another variant of it. */
 export async function answerAgain(one) {
@@ -192,47 +202,61 @@ function refused({ one, unit, m: { assistant }, m, back, fault, known, isOpen })
   // At once: what is typed before the next redraw would take the place of what came back.
   showDraft();
   redraw();
-  if (isDoubt) lookFor(one, nowOf(unit));
+  if (isDoubt) { if (one) check(one); else refreshChats(); }
   // An answer may be under way that began somewhere else; or what was asked again isn't there.
   else if (one && !isDeleted && ['busy', 'not_found'].includes(fault.code)) readOne(one);
 }
 
 // ---------------------------------------------------------------- a message that CodeMie may have
-/** Has the chat read again, or for a new one the list: `lookIn` and `hearChats` see whether it is there. */
-async function lookFor(one, unit) {
-  const s = S.chat;
-  const mine = unit.draft.doubt;
-  if (one) await readOne(one); else await refreshChats();
-  if (S.chat !== s || !mine) return;
-  mine.look = (one ? one.state === 'ready' && !one.trouble : s.rail.state === 'ready') ? 'done' : 'failed';
-  redraw();
-}
 /** So many new chats are read for one message at most. */
 const CANDIDATES = 3;
-hearChats(async items => {
+const searches = guard();
+/** The list was read again: a new chat in it may be what a first message in doubt has become. */
+hearChats(async (items, isRead) => {
   const s = S.chat;
-  for (const unit of inDoubt()) {
-    const { m, known } = unit.draft.doubt;
-    const some = known ? items.filter(c => !known.has(c.id) && !s.rail.gone.has(c.id) && (!c.assistant || c.assistant.id === m.assistant.id)).slice(0, CANDIDATES) : [];
-    for (const { id } of some) {
+  const mine = searches.take();
+  const doubts = inDoubt().map(unit => unit.draft.doubt);
+  for (const d of doubts) {
+    const { m, known } = d;
+    // Meanwhile it may be sent again, or get into another box.
+    const holder = () => inDoubt().find(unit => unit.draft.doubt === d);
+    const some = isRead && known ? items.filter(c => !known.has(c.id) && !s.rail.gone.has(c.id) && !s.rail.made.has(c.id) && (!c.assistant || c.assistant.id === m.assistant.id)) : [];
+    let left = some.length;
+    for (const { id } of some.slice(0, CANDIDATES)) {
+      if (!holder()) break;
       const one = s.kept.get(id) ?? blankOne(id);
       await readOne(one);
-      if (S.chat !== s) return;
-      // Sent again meanwhile, or found by another reading.
-      if (unit.draft.doubt?.m !== m) break;
-      if (one.state === 'ready' && isChatOf(one, m)) { found(one, unit, m); break; }
-      if (one.state === 'ready') known.add(id);
+      // Another search has begun, and says what came of it.
+      if (S.chat !== s || !mine()) return;
+      const unit = holder();
+      // A chat with no question in it yet may still be the one.
+      if (!unit || one.state !== 'ready' || !one.turns.length) continue;
+      if (isChatOf(one, m)) {
+        if (m.isStopped && one.stream) stop(one).catch(told);
+        // The user may have opened it meanwhile.
+        found(s.kept.get(id) ?? one, unit);
+        break;
+      }
+      known.add(id);
+      left -= 1;
     }
+    d.look = isRead && known && !left ? 'done' : 'failed';
   }
+  if (!doubts.length) return;
+  comeAllBack();
+  showDraft();
+  redraw();
 });
 /** The message in doubt has become the chat `one`. */
-function found(one, unit, { assistant }) {
+function found(one, unit) {
+  const { m: { assistant }, isJoined } = unit.draft.doubt;
   const name = assistant.name || nameOf(assistant.id) || 'the assistant';
-  const { isJoined } = unit.draft.doubt;
   const says = `CodeMie has your message to ${name}: it is in the chat “${titleOf(itemOf(one.id) ?? one)}”.`;
+  // It isn't what another message with the same words has become.
+  S.chat.rail.made.add(one.id);
   if (!settle(unit.draft)) { tell(`${says} What you changed is still in ${isHere(unit) ? 'the new chat' : newChatOf(unit, name)}.`); redraw(); return; }
-  // What is left in the box is another message for a new chat.
-  if (isJoined) { tell(says); showDraft(); redraw(); return; }
+  // What is left in the box is another message for a new chat, or is to ask before every tool, as this chat doesn't.
+  if (isJoined || (unit.picks.ask && !one.asks)) { tell(says); showDraft(); redraw(); return; }
   // It was said that the message is back in the new chat.
   if (!isHere(unit) || !pageOpen()) tell(says); else one.isNew = true;
   keep(one);
@@ -256,7 +280,7 @@ function accepted({ was, unit, m, asks, chat, stream }) {
   }
   if (again) s.variants.delete(`${one.id}:${again.index}`);
   keep(one);
-  if (!was) moveTo(one, unit);
+  if (!was) { s.rail.made.add(one.id); moveTo(one, unit); }
   noteChat(one, { now: true });
   if (isShown(one)) attach(one); else watch();
   redraw();

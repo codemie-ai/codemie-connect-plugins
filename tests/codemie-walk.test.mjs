@@ -2,7 +2,8 @@
 // sending, leaving, new chats, and answers that come as success, `offline` or `cancelled`. The page is
 // walked as a graph: in each state that differs, each step that is possible there is taken once, and
 // after every step the same few things must hold. The last walks go on in a chat that has begun: what it asks
-// is set, for one assistant or both, while messages and older readings of the chat are on their way.
+// is set, for one assistant or both, while messages and older readings of the chat are on their way. Others go
+// on while the page can't read what CodeMie has: a message may be there, though the page heard that it failed.
 //
 //   node --test tests/codemie-walk.test.mjs             a small share of the steps, always the same one
 //   CI=1 node --test tests/codemie-walk.test.mjs        a larger one, as in every check on a server
@@ -10,6 +11,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { main } from '../plugins/codemie/ui/chat-state.js';
+import { refreshChats } from '../plugins/codemie/ui/chats.js';
 import { dispatch, S } from '../plugins/codemie/ui/kit.js';
 import { boxOf, endAll, hint, listed, open, sent, words } from './helpers/chat-page.mjs';
 import { unitOf } from '../plugins/codemie/ui/unsent.js';
@@ -36,10 +38,19 @@ async function begin(t, most, before) {
   const { call } = fake;
   const w = { fake, frame, most, at: 'L', did: Object.fromEntries(Object.keys(most).filter(k => most[k] < Infinity).map(k => [k, 0])), held: [], checked: 0,
     /** By word: for whom it was typed, and whether “ask” was on in its box. By choice: for whom it was made. */
-    words: new Map(), made: new Map(), flying: [], isLost: false };
+    words: new Map(), made: new Map(), isLost: false,
+    /** The words of a chat that was deleted while its message, `last`, was on its way. */
+    flying: [], last: null,
+    /** While `isBlind`, what the page reads of chats waits in `reads`; `cuts`, what it couldn't read last: the list, or
+     *  the chat. `unsure`: the words that CodeMie has, though the page heard that it failed. */
+    isBlind: false, reads: [], cuts: new Set(), unsure: new Set(), direct: call };
   fake.call = async (op, args) => {
     const got = await call(op, args);
-    if (op === 'chat.send' && w.isLost) throw Object.assign(new Error('CodeMie takes too long'), { code: 'slow' });
+    if (op === 'chat.send' && w.isLost) throw Object.assign(new Error('CodeMie takes too long'), { code: w.unsure.size % 2 ? 'offline' : 'slow' });
+    if (!['chat.list', 'chat.get'].includes(op)) return got;
+    const what = op === 'chat.get' && args.chat === w.chat ? 'chat' : 'list';
+    if (w.isBlind && await new Promise(go => { w.reads.push(go); })) { w.cuts.add(what); throw Object.assign(new Error('No way to CodeMie'), { code: 'offline' }); }
+    if (what === 'chat' || op === 'chat.list') w.cuts.delete(what);
     return got;
   };
   return w;
@@ -58,7 +69,7 @@ const begun = (ask, before) => async (t, most) => {
     if (op === 'chat.send' && w.isSlow) { w.isSlow = false; await new Promise(go => { w.reply = go; }); }
     return got;
   };
-  w.read = () => call('chat.get', { chat: w.chat });
+  w.read = () => w.direct('chat.get', { chat: w.chat });
   for (const [word, who] of [['w9', 'L'], ['w8', 'T']]) {
     w.words.set(word, { who, ask });
     if (who === 'T') await STEPS.to.go(w);
@@ -89,6 +100,9 @@ const setting = (who, id) => ({ can: w => isBegun(w) && policyOf(w, who, id)?.ge
 } });
 const boxText = w => boxOf(w.frame)?.value ?? '';
 const isSending = w => w.frame.doc.querySelector('.go-slot .stop') !== null;
+/** The page looks for the message in the box; and CodeMie has it, so that who changes it or sends it again has it twice. */
+const isLooking = w => /Looking for it…/.test(hint(w.frame));
+const isDouble = w => [...wordsIn(boxText(w)), ...filesHere(w)].some(x => w.unsure.has(x));
 const asks = w => LESS.test(hint(w.frame)) || w.frame.doc.querySelectorAll('[data-act=policy]').some(b => b.dataset.id === 'ask' && b.getAttribute('aria-pressed') === 'true');
 /** Something is sent by `go`. In a chat that asks before every tool, one who asks less is named under the box
  *  before anything goes there; and nobody else ever is. */
@@ -111,7 +125,7 @@ const press = w => judge(w, async () => { boxOf(w.frame).focus(); await w.frame.
 /** The steps: `can` they be taken now, and how. */
 const STEPS = {
   // Also what comes next, while the message is on its way.
-  write: { can: w => isNewHere(w) || isBegun(w), async go(w) {
+  write: { can: w => (isNewHere(w) || isBegun(w)) && !isDouble(w), async go(w) {
     const word = `w${w.did.write}`;
     w.words.set(word, { who: isBegun(w) ? namedAt(w) : w.at, ask: false });
     // The first one comes with a file, whose name is a word too.
@@ -129,12 +143,13 @@ const STEPS = {
     await w.frame.click('pick-skill', { id: skill });
     await w.frame.key('Escape');
   } },
-  send: { can: w => (isNewHere(w) || isBegun(w)) && !isSending(w) && wordsIn(boxText(w)).length > 0, async go(w) {
+  send: { can: w => (isNewHere(w) || isBegun(w)) && !isSending(w) && !isLooking(w) && !isDouble(w) && wordsIn(boxText(w)).length > 0, async go(w) {
     if (isBegun(w)) aim(w);
     w.held.push(w.fake.hold('chat.send'));
+    if (isBegun(w)) w.last = w.held.at(-1);
     await press(w);
   } },
-  pick: { can: w => isNewHere(w) && !isSending(w), async go(w) {
+  pick: { can: w => isNewHere(w) && !isSending(w) && !isDouble(w), async go(w) {
     const to = otherOf(w.at);
     // What is seen in the box goes along: it is the other one's from here on.
     for (const x of [...wordsIn(boxText(w)), ...filesHere(w)]) w.words.get(x).who = to;
@@ -155,6 +170,13 @@ const STEPS = {
     assert.deepEqual(sent(w.fake).at(-1), { assistant: 'as-tides', text: STARTER, files: [], ...(ask ? { ask: true } : {}) }, 'a starter goes with nothing else that was typed or chosen');
     w.at = 'T';
   } },
+  // The same on the page of the new chat: what is chosen there goes with it, and what stands in the box doesn't.
+  say: { can: w => isNewHere(w) && !isSending(w) && !!w.frame.doc.querySelector('[data-act=say]'), async go(w) {
+    w.words.set(STARTER, { who: w.at, ask: asks(w) });
+    w.held.push(w.fake.hold('chat.send'));
+    await w.frame.click('say');
+    assert.equal(sent(w.fake).at(-1).text, STARTER);
+  } },
   ...Object.fromEntries(['L', 'T'].flatMap(who => [
     [`go${who}`, { can: w => w.at !== who, async go(w) { await w.frame.show('chat', `new/${WHO[who].id}`); w.at = who; } }],
     [`new${who}`, { can: () => true, async go(w) {
@@ -172,8 +194,9 @@ const STEPS = {
     await w.frame.click('pick-assistant', { id: WHO[to].id });
     assert.equal(namedAt(w), to);
   } },
-  again: { can: w => isBegun(w) && !isSending(w) && !!w.frame.find('answer-again'), async go(w) {
-    w.held.push(w.fake.hold('chat.send'));
+  // It waits while the chat is read after a failure.
+  again: { can: w => isBegun(w) && !isSending(w) && !w.reads.length && !isDouble(w) && !!w.frame.find('answer-again'), async go(w) {
+    w.held.push(w.last = w.fake.hold('chat.send'));
     await judge(w, () => w.frame.click('answer-again'));
     assert.equal(sent(w.fake).at(-1).turn, begunOf(w).turns.length - 1);
   } },
@@ -196,13 +219,19 @@ const STEPS = {
     await w.frame.show('chat', w.chat);
   } },
   arrive: { can: w => !!w.late, async go(w) { w.late(); w.late = null; await settle(); } },
+  // While what the page reads of chats takes long: the first of it comes; all comes, from now on at once; or it fails.
+  first: { can: w => w.reads.length > 0, async go(w) { w.reads.shift()(false); await settle(); } },
+  see: { can: w => w.reads.length > 0, async go(w) { await seeAll(w); } },
+  cut: { can: w => w.reads.length > 0, async go(w) { await seeAll(w, true); } },
+  // The window is seen again, for one.
+  read: { can: w => w.at !== '-', async go(w) { refreshChats(); await settle(); } },
   // CodeMie has the message, and its reply takes longer than its answer or another reading of the chat.
   has: { can: w => isBegun(w) && w.held.length === 1 && !w.reply, async go(w) { w.isSlow = true; w.held.shift().release(); await settle(); } },
   over: { can: w => !!w.reply, async go(w) { await endAll(w.fake); } },
   reply: { can: w => !!w.reply, async go(w) { w.reply(); w.reply = null; await settle(); await endAll(w.fake); } },
   // With nothing in the box, or something on its way, a message or “Answer again”: else the words in the box go
   // with their chat.
-  drop: { can: w => isBegun(w) && !w.reply && (!!S.chat.units.get(w.chat).draft.sending || !boxText(w).trim()), async go(w) {
+  drop: { can: w => isBegun(w) && !w.reply && !isDouble(w) && (!!S.chat.units.get(w.chat).draft.sending || !boxText(w).trim()), async go(w) {
     for (const x of begunOf(w).turns.flatMap(y => wordsIn(y.user.text))) w.words.delete(x);
     // Until CodeMie has said no to them they are nowhere.
     const { sending } = S.chat.units.get(w.chat).draft;
@@ -221,24 +250,57 @@ const STEPS = {
   ...Object.fromEntries([0, 1, 2].flatMap(i => ANSWERS.map(how => [`${how}${i}`, { can: w => w.held.length > i, async go(w) {
     w.isLost = how === 'lost';
     if (['ok', 'lost'].includes(how)) w.fake.heal('chat.send'); else w.fake.fail('chat.send', how);
-    w.held.splice(i, 1)[0].release();
+    const had = inChats(w);
+    const [answer] = w.held.splice(i, 1);
+    answer.release();
     await settle();
-    w.flying = [];
+    if (w.isLost) for (const x of inChats(w)) if (!had.includes(x)) w.unsure.add(x);
+    if (answer === w.last) w.flying = [];
     w.isLost = false;
     w.fake.heal('chat.send');
     await endAll(w.fake);
-    // Who stayed where they sent it is in the chat now.
-    if (isNewHere(w) && S.chat.at.id) w.at = 'chat';
   } }]))),
 };
+async function seeAll(w, isCut = false) {
+  w.isBlind = false;
+  while (w.reads.length) { for (const go of w.reads.splice(0)) go(isCut); await settle(); }
+}
 const filesHere = w => w.frame.doc.querySelectorAll('.composer .files .file').flatMap(f => wordsIn(f.textContent));
 /** What is in the box goes to who it names. */
 const aim = w => { for (const x of wordsIn(boxText(w))) w.words.get(x).who = namedAt(w); };
 /** The steps a walk may take now; `most` says how often. */
 const possible = w => Object.keys(STEPS).filter(k => (w.did[k] ?? 0) < (w.most[k] ?? 0) && STEPS[k].can(w));
 
+/** The words and files that CodeMie has. */
+const inChats = w => w.fake.data.chats.flatMap(c => c.turns.flatMap(x => [...wordsIn(x.user.text), ...x.user.files.flatMap(f => wordsIn(f.name))]));
+/** Whether the page can know by now that CodeMie has what is in this unit: it has read the list, or the chat. */
+function isKnown(w, unit) {
+  if (w.isBlind || w.reads.length) return false;
+  return unit === S.chat.units.get(w.chat) ? isBegun(w) && !w.cuts.has('chat') : w.at !== '-' && !w.cuts.has('list');
+}
+/** A message that failed in a way that leaves open whether CodeMie has it. */
+async function checkDoubt(w) {
+  for (const u of units()) {
+    const twice = [...wordsIn(u.draft.text), ...u.draft.files.flatMap(f => wordsIn(f.name))].filter(x => w.unsure.has(x));
+    if (isKnown(w, u)) assert.deepEqual(twice, [], 'CodeMie has it, and the page can know that');
+  }
+  if (!isNewHere(w) && !isBegun(w)) return;
+  if (isDouble(w)) {
+    assert.match(hint(w.frame), /^It isn’t known whether CodeMie has your message/);
+    assert.doesNotMatch(hint(w.frame), /show it/, 'nobody has seen that it isn’t there');
+  }
+  if (!isLooking(w)) return;
+  const all = sent(w.fake).length;
+  boxOf(w.frame).focus();
+  await w.frame.key('Enter');
+  assert.equal(sent(w.fake).length, all, 'it is sent once more while it is looked for');
+}
+
 /** What must hold after each step. */
 async function check(w) {
+  // Who stayed where they sent a message is in its chat, once the page knows that.
+  if (isNewHere(w) && S.chat.at.id) w.at = 'chat';
+  await checkDoubt(w);
   // Who asked for “ask” with these words in the box has it for them, whatever becomes of them.
   if (isNewHere(w) && asks(w)) for (const x of [...wordsIn(boxText(w)), ...filesHere(w)]) w.words.get(x).ask = true;
   if (isBegun(w) && begunOf(w).policy === 'ask') for (const x of wordsIn(boxText(w))) w.words.get(x).ask = true;
@@ -262,8 +324,8 @@ async function check(w) {
   // Each word and file is in one box, on its way or in one chat of CodeMie's.
   const onWay = u => (w.reply ? [] : [u.draft.sending].filter(Boolean));
   const boxes = units().flatMap(u => [u.draft, ...onWay(u)].flatMap(x => [...wordsIn(x.text), ...x.files.flatMap(f => wordsIn(f.name))]));
-  const chats = w.fake.data.chats.flatMap(c => c.turns.flatMap(x => [...wordsIn(x.user.text), ...x.user.files.flatMap(f => wordsIn(f.name))]));
-  const all = [...boxes, ...chats, ...w.flying];
+  // Until it is known that CodeMie has it, its copy is in one box.
+  const all = [...boxes, ...inChats(w).filter(x => !(w.unsure.has(x) && boxes.includes(x))), ...w.flying];
   for (const x of w.words.keys()) assert.equal(count(all, x), 1, `${x} is there ${count(all, x)} times`);
   // And once on screen: in the thread, on its way or not, or in the box.
   const shown = [...w.frame.doc.querySelectorAll('.msgs .bubble').flatMap(b => wordsIn(b.textContent)), ...wordsIn(boxText(w))];
@@ -274,13 +336,13 @@ async function check(w) {
  *  and a chat with nothing left in its box is like any other. */
 function signature(w) {
   const left = units().filter(u => u.assistant || u.draft.text.trim() || u.draft.files.length);
-  const text = JSON.stringify([w.at, w.did, w.held.length, S.chat.at.id ? '' : S.chat.at.assistant, S.chat.aside.length, S.chat.born?.assistant,
-    left.map(({ assistant, draft: d, picks: p }) => [assistant, d.text.trim(), d.files.map(f => f.name), d.sending && [d.sending.text, d.sending.files.map(f => f.name)], p.model, p.skills.map(x => x.id), p.ask])]);
+  const text = JSON.stringify([w.at, w.did, w.held.length, w.isBlind, w.reads.length, [...w.cuts], S.chat.at.id ? '' : S.chat.at.assistant, S.chat.aside.length, S.chat.born?.assistant,
+    left.map(({ assistant, draft: d, picks: p }) => [d.doubt && [d.doubt.look, d.doubt.isJoined], assistant, d.text.trim(), d.files.map(f => f.name), d.sending && [d.sending.text, d.sending.files.map(f => f.name)], p.model, p.skills.map(x => x.id), p.ask])]);
   const c = w.chat && begunOf(w);
   const { draft: d, picks: p } = (c && S.chat.units.get(c.id)) ?? {};
   const chat = JSON.stringify([!!w.late, !!w.reply, c && [c.policy, c.notes, c.assistant.id, c.turns.length, c.turns.at(-1).answers.at(-1)?.assistant, d?.to?.id, d?.sending && [d.sending.text, !!d.sending.again], d?.text.trim(), p?.ask]]);
   const names = new Map();
-  return `${text}${w.chat ? chat : ''}`.replace(/w\d/g, x => { if (!names.has(x)) names.set(x, `${w.words.get(x).who}${w.words.get(x).ask ? '!' : ''}#${names.size}`); return names.get(x); });
+  return `${text}${w.chat ? chat : ''}`.replace(/w\d/g, x => { if (!names.has(x)) names.set(x, `${w.words.get(x).who}${w.words.get(x).ask ? '!' : ''}${w.unsure.has(x) ? '?' : ''}#${names.size}`); return names.get(x); });
 }
 
 /** Everything that waits is found on the page, and goes to its assistant. */
@@ -292,6 +354,10 @@ async function sendAll(w) {
   await settle();
   w.flying = [];
   await endAll(w.fake);
+  // Every chat is opened anew, and so read.
+  await seeAll(w);
+  await w.frame.show('chat', 'ch-1');
+  await refreshChats();
   for (const route of [...w.fake.data.chats.map(c => c.id), 'new/as-ledger', 'new/as-tides']) {
     await w.frame.show('chat', route);
     if (!boxText(w).trim()) continue;
@@ -303,8 +369,7 @@ async function sendAll(w) {
   }
   await w.frame.show('chat', 'ch-1');
   assert.doesNotMatch(words(listed(w.frame)), /Not sent/);
-  const came = w.fake.data.chats.flatMap(c => c.turns.flatMap(x => [...wordsIn(x.user.text), ...x.user.files.flatMap(f => wordsIn(f.name))]));
-  assert.deepEqual(came.sort(), [...w.words.keys()].sort(), 'all of it was sent, once');
+  assert.deepEqual(inChats(w).sort(), [...w.words.keys()].sort(), 'all of it was sent, once');
 }
 
 /** Takes every step in every state that is different, as far as `most` allows: how often a walk takes it. */
@@ -342,13 +407,15 @@ async function walkAll(t, most, enough = 700, start = begin) {
     // Not for ever: a page grows with every step.
     for (let now = look(), next; way.length < 60 && (next = onward(now)); ) {
       for (const k of next) { await take(k); now = look(); }
-      const step = states.get(now).open.shift();
+      // Not always the first one: else a share of the steps has mostly those that stand first in the list.
+      const { open } = states.get(now);
+      const [step] = open.splice((steps * 7) % (open.length || 1), 1);
       if (!step) continue;
       await take(step);
       states.get(now).led.set(step, now = look());
     }
     const end = signature(w);
-    if (ends.has(end)) { for (const h of w.held) h.release(); w.late?.(); w.reply?.(); await settle(); return; }
+    if (ends.has(end)) { for (const h of w.held) h.release(); w.late?.(); w.reply?.(); await seeAll(w); return; }
     ends.add(end);
     way.push('send all');
     await said(() => sendAll(w));
@@ -372,6 +439,19 @@ test(`two messages to one assistant, in whatever order: ${HOLDS}`, t => walkAll(
 test(`a message that CodeMie has though the page hears no answer to it, in whatever order: ${HOLDS}`, t => walkAll(t, {
   ...often('newL', 'goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), lost0: 1, lost1: 1, write: 2, send: 2, choose: 1,
 }));
+/** What the page reads of chats takes long from the start: it hears that a message failed, and can't see yet whether
+ *  CodeMie has it. */
+const blind = (start = begin) => async (t, most) => { const w = await start(t, most); w.isBlind = true; return w; };
+const SEES = { first: 2, see: 1, cut: 1, read: 1 };
+const FAILS = 'messages that failed, and CodeMie may have them, while the page can’t look';
+test(`${FAILS}, to one assistant: ${HOLDS}`, t => walkAll(t, { ...often('newL'), ...SEES, lost0: 2, lost1: 1, offline0: 1, write: 2, send: 2 }, 1_000, blind()));
+test(`${FAILS}, and a starter beside them: ${HOLDS}`, t => walkAll(t, { ...often('newL'), ...SEES, lost0: 2, offline0: 1, ok0: 1, write: 1, send: 1, say: 1 }, 1_000, blind()));
+test(`${FAILS}, and the page closed in between: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'close'), ...SEES, lost0: 1, offline0: 1, write: 2, send: 2 }, 1_000, blind()));
+test(`${FAILS}, with what was chosen, and two assistants: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT'), first: 2, see: 1, cut: 1, lost0: 2, lost1: 1, write: 2, send: 2, choose: 1 }, 1_000, blind()));
+// In a chat that has begun a few steps are enough to go wrong: with more kinds of them the walks don't get to all orders.
+test(`${FAILS}, in a chat that has begun: ${HOLDS}`, t => walkAll(t, { ...often('leave', 'back'), first: 2, see: 1, cut: 1, lost0: 1, write: 2, send: 1 }, 1_000, blind(begun(false))));
+test(`${FAILS}, in a chat that has begun, and “Answer again”: ${HOLDS}`, t => walkAll(t, { ...often('leave', 'back'), first: 2, see: 1, cut: 1, lost0: 1, offline0: 1, write: 2, send: 1, again: 1 }, 1_000, blind(begun(false))));
+test(`${FAILS}, in a chat that has begun and in a new one: ${HOLDS}`, t => walkAll(t, { ...often('newL', 'back'), first: 2, see: 1, cut: 1, lost0: 2, offline0: 1, write: 2, send: 2, drop: 1 }, 1_000, blind(begun(false))));
 test(`two assistants, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'offline0', 'offline1'), ...ALL, write: 2, send: 2, choose: 1 }));
 test(`another assistant chosen in the box, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'ok0', 'cancelled0'), ...ALL, write: 2, send: 1, choose: 1, pick: 1 }));
 test(`a starter and the page closed in between, in whatever order: ${HOLDS}`, t => walkAll(t, { ...often('goL', 'goT', 'close', 'ok0', 'offline0', 'offline1'), ...ALL, write: 1, send: 1, choose: 1, starter: 1 }));

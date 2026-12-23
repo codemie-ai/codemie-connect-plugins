@@ -38,21 +38,28 @@ export function arrived(one, m) {
   return since.find(t => isSameText(t.user?.text, m.text)) ?? (one.stream ? since.at(-1) : null) ?? null;
 }
 
-/** The chat has the message, in these very words: another turn may have come from elsewhere meanwhile. */
+/** A turn asks what the message does: in its very words, and with as many files. Another one may have come from
+ *  elsewhere meanwhile. */
+const isOf = ({ user }, m) => isSameText(user?.text, m.text) && (user?.files?.length ?? 0) === m.files.length;
+/** The chat has the message. */
 function hasIt(one, m) {
-  if (isNewTurn(m)) return one.turns.some(t => t.index > m.turn && !isOwn(t) && isSameText(t.user?.text, m.text));
+  if (isNewTurn(m)) return one.turns.some(t => t.index > m.turn && !isOwn(t) && isOf(t, m));
   const t = askedTurn(one, m);
-  return !!t && isSameText(t.user?.text, m.text) && (t.answers.length > m.answers || !!one.stream || !isSameText(m.again.user?.text, m.text));
+  return !!t && isOf(t, m) && (t.answers.length > m.answers || !!one.stream || !isOf(m.again, m));
 }
-/** A chat was read: a message to it that came back, though CodeMie may have it (doubt.js), may be there. */
-export function lookIn(one) {
+/** A chat was read, or couldn't be: a message to it that came back, though CodeMie may have it (doubt.js), may be
+ *  there. Gives the one that is. */
+export function lookIn(one, isRead = true) {
   const d = S.chat.units.get(one.id)?.draft;
-  if (!d?.doubt || !hasIt(one, d.doubt.m)) return;
+  if (!d?.doubt) return null;
+  const { m } = d.doubt;
+  if (!isRead || !hasIt(one, m)) { d.doubt.look = isRead ? 'done' : 'failed'; return null; }
   settle(d);
   showDraft();
+  return m;
 }
 /** This chat is what the first message `m` has become. */
-export const isChatOf = (one, m) => one.turns.length === 1 && !one.earlier && one.assistants[0]?.id === m.assistant.id && isSameText(one.turns[0].user?.text, m.text);
+export const isChatOf = (one, m) => one.turns.length === 1 && !one.earlier && one.assistants[0]?.id === m.assistant.id && isOf(one.turns[0], m);
 
 /** The turn it is going to be, with the answer that is about to begin. */
 function turnOf(one, m) {

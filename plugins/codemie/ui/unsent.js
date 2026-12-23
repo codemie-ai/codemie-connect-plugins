@@ -4,7 +4,7 @@
 // moves only as a whole, and only by what is in this file.
 import { call, redraw, S, toast } from './kit.js';
 import { isGone, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
-import { boxOf, isCopy } from './doubt.js';
+import { boxOf, isCopy, mayLeave } from './doubt.js';
 import { isSame } from './ends.js';
 
 export const MOST_SKILLS = 10;
@@ -79,9 +79,10 @@ export const tellRest = () => { for (const words of S.chat.untold.splice(0)) toa
 const tellAll = words => { if (words.length) tell(words.join(' ')); };
 const modelNamed = id => [...S.chat.lists].filter(([key]) => key.startsWith('models:')).flatMap(([, list]) => list.items ?? []).find(m => m.id === id)?.name ?? id;
 const more = (list, others) => [...list, ...others.filter(x => !list.some(y => y.id === x.id))];
-/** Two boxes become one, `a` in front: a copy in either that CodeMie may have (doubt.js) can still leave it. */
+/** Two boxes become one, `a` in front: a copy in either that CodeMie may have (doubt.js) can still leave it. Of two
+ *  copies one was looked for, and not found (`comeBack`). */
 function doubtOfBoth(a, b) {
-  const { doubt } = [b, a].find(isCopy) ?? {};
+  const { doubt } = [b, a].find(mayLeave) ?? [b, a].find(isCopy) ?? {};
   if (!doubt) return null;
   const [first, then] = doubt === b.doubt ? [a, doubt.was] : [doubt.was, b];
   return Object.assign(doubt, { isJoined: true, was: { text: joined(first.text, then.text), files: [...first.files, ...then.files], to: b.to ?? a.to, edit: b.edit } });
@@ -147,7 +148,7 @@ export function letGo() {
   const { units, aside } = S.chat;
   const going = [...units].filter(([key, unit]) => key.startsWith(`${NEW}:`) && isSending(unit));
   for (const [key, unit] of going) { units.delete(key); aside.push(unit); }
-  for (const [, unit] of going) comeBack(unit.assistant);
+  comeAllBack();
 }
 /** A starter begins a chat of its own with this assistant: what is unsent there waits beside it
  *  (`comeBack`). It goes before anybody sees what it asks, so it asks no less than the user wanted for
@@ -158,18 +159,36 @@ export function stepAside(assistant) {
   if (unit && !isBlank(unit)) { units.delete(keyOf(assistant)); aside.push(unit); }
   if (aside.some(u => u.assistant === assistant && u.picks.ask)) picksOf().ask = true;
 }
+/** The same on the page of the new chat itself, for a message that CodeMie may have: it was to begin another chat.
+ *  What is chosen there goes with both. Gives the unit that has the place now. */
+export function leaveBeside(unit) {
+  const { units, aside } = S.chat;
+  units.delete(keyOf(unit.assistant));
+  aside.push(unit);
+  const { picks } = unitOf();
+  Object.assign(picks, unit.picks, { skills: [...unit.picks.skills], sources: [...unit.picks.sources] });
+  return unitOf();
+}
 /** What waits beside an assistant's place goes back into it, unless a message is on its way from there:
- *  then it isn't clear yet whether that one stays. */
+ *  then it isn't clear yet whether that one stays. Of the messages that CodeMie may have only one goes into a
+ *  box, and the others wait until they were looked for: each has to leave by itself. */
 export function comeBack(assistant) {
   const s = S.chat;
-  if (isSending(s.units.get(keyOf(assistant)))) return;
-  const back = s.aside.filter(u => u.assistant === assistant && !isSending(u));
+  const there = s.units.get(keyOf(assistant));
+  if (isSending(there)) return;
+  let isTaken = !!there && mayLeave(there.draft);
+  const back = s.aside.filter(u => {
+    if (u.assistant !== assistant || isSending(u) || (isTaken && mayLeave(u.draft))) return false;
+    isTaken ||= mayLeave(u.draft);
+    return true;
+  });
   s.aside = s.aside.filter(u => !back.includes(u));
   // The oldest last: it comes in front.
   tellAll(back.reverse().flatMap(u => settle(u, true)));
   // What was being found out for one of them is found out for all they have now.
   if (back.some(u => u.into && u.check)) fit(s.units.get(keyOf(assistant)));
 }
+export const comeAllBack = () => { for (const assistant of new Set(S.chat.aside.map(u => u.assistant))) comeBack(assistant); };
 /** CodeMie made a chat of a first message: its unit is the chat's from now on, joined with what was
  *  typed there already if the chat was opened from the list. */
 export function becomeChat(unit, chat) {
@@ -191,6 +210,8 @@ export function becomeChat(unit, chat) {
 export function startAnew(unit, assistant, asks) {
   const { draft: d, picks } = unit;
   if (d.edit) Object.assign(d, { text: joined(d.edit.before.text, d.text), files: [...d.edit.before.files, ...d.files], edit: null });
+  // What CodeMie had of an older one is gone with the chat.
+  if (d.doubt) Object.assign(d, { doubt: null, trouble: null });
   d.to = null;
   picks.ask = asks;
   unit.assistant = assistant;
