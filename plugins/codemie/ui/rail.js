@@ -61,10 +61,9 @@ function unsentRow({ assistant, words }) {
     + `<span class="cut grow">${esc(words)}</span></button></div>`;
 }
 function assistantRow({ id, name }) {
-  const said = name || 'Untitled';
-  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="new-with" data-id="${esc(id)}" data-key="used" title="${esc(`New chat with ${said}`)}">`
-    + `${face(name, { size: 's', id: id })}<span class="cut grow">${esc(said)}</span></button>`
-    + `${more(`More for ${said}`, 'used-menu', { cls: 'sm', data: { id } })}</div>`;
+  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="new-with" data-id="${esc(id)}" data-key="used" title="${esc(`New chat with ${name}`)}">`
+    + `${face(name, { size: 's', id: id })}<span class="cut grow">${esc(name)}</span></button>`
+    + `${more(`More for ${name}`, 'used-menu', { cls: 'sm', data: { id } })}</div>`;
 }
 const note = (text, isStatus) => `<p class="rail-note"${isStatus ? ' role="status"' : ''}>${text}</p>`;
 /** So many of the list `key` are drawn, and a button draws more of them. */
@@ -155,7 +154,7 @@ function lists() {
   const waiting = unsent();
   const q = rail.q.trim().toLowerCase();
   const hasChats = rail.items.length > 0 || rail.state === 'ready';
-  return `<div class="rail-scroll"><div class="slot">${waiting.length ? part('unsent', 'Not sent', () => waiting.map(unsentRow).join('')) : ''}</div>${q ? foundHtml(q) : sections()}</div>`
+  return `<div class="rail-scroll"><div class="slot">${waiting.length ? part('unsent', 'Not sent', () => waiting.map(unsentRow).join('')) : ''}</div>${!q ? sections() : waiting.length ? part('found', 'Chats', () => foundHtml(q)) : foundHtml(q)}</div>`
     + `${q || !hasChats ? '' : `<div class="rail-folders">${part('folders', 'Folders', foldersHtml, ibtn('plus', 'New folder', 'new-folder', { cls: 'sm' }))}</div>`}`;
 }
 

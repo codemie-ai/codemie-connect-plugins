@@ -78,7 +78,7 @@ const POLICY = {
 };
 /** What is known about the tools of an assistant that lists none: it may still run some. */
 const noTools = (a, brings) => (isForeign(a) ? 'It runs outside CodeMie. Its tools aren’t known here and run without asking.'
-  : brings ? 'None of its own. Its skills and the assistants it can ask may bring some.' : 'None listed.');
+  : brings ? 'None of its own. Its skills, its data and the assistants it can ask may bring some.' : 'None listed.');
 export const assistantDetail = () => detail('assistants', (a, full, stale) => {
   const actions = `${star('assistants', a)}`
     + `${more('More', 'assistant-menu', { data: { id: a.id } })}`
@@ -87,8 +87,9 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
   const top = `${head(face(a.name, { size: 'l', id: a.id }), a, actions)}${stale}`;
   if (!full) return `${top}<div class="detail"><div class="detail-main">${about(a)}${waiting('Loading the rest…')}</div></div>`;
   const tools = [...a.tools.map(t => [t.kit, t.tools.join(', ')]), ...a.mcp.map(name => [name, 'MCP server'])];
-  const brings = a.skills.length > 0 || a.helpers.length > 0;
-  const runs = tools.length > 0 || brings || a.type !== 'codemie' || a.policy === 'auto';
+  const brings = a.skills.length > 0 || a.sources.length > 0 || a.helpers.length > 0;
+  // Of one that has nothing to run it says nothing, whatever its rule is.
+  const runs = tools.length > 0 || brings || isForeign(a);
   const seen = a.global ? 'Everyone' : a.shared === null ? null : a.shared ? 'The project' : 'Only you';
   const here = placesOf('assistant', a.id);
   return `${top}<div class="detail"><div class="detail-main">

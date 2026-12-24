@@ -105,12 +105,14 @@ export function nameOf(id) {
 }
 /** A chat's name; one CodeMie hasn't named yet has its first words. */
 export const titleOf = c => prose(c?.name || c?.words || itemOf(c?.id)?.words) || 'New chat';
-/** The assistants that were used last, `{id, name}`, at most `n` and without `but`: those of the newest chats. */
+/** The assistants that were used last, `{id, name}`, at most `n` and without `but`: those of the newest chats. CodeMie
+ *  gives no name for one that is deleted, or that the user can't see any more: it isn't offered. */
 export function usedLately(n, but = null) {
   const found = new Map();
   for (const { assistant: a } of S.chat.rail.items) {
     if (found.size === n) break;
-    if (a?.id && a.id !== but && !found.has(a.id) && !isGone(a.id)) found.set(a.id, { ...a, name: a.name || nameOf(a.id) });
+    const name = a?.name || nameOf(a?.id);
+    if (name && a.id !== but && !found.has(a.id) && !isGone(a.id)) found.set(a.id, { ...a, name });
   }
   return [...found.values()];
 }

@@ -136,7 +136,7 @@ const turnHtml = (one, turn, isLast) => safely(one, `cm-q-${turn.index}`, 'user'
 const starters = list => (list?.length ? `<div class="starters">${list.slice(0, 6).map(s => `<button type="button" class="starter" data-act="say" data-text="${esc(s)}"><span>${esc(prose(s))}</span>${icon('arrow')}</button>`).join('')}</div>` : '');
 const chips = list => `<div class="chips">`
   + `${list.map(a => `<button type="button" class="chip" data-act="new-with" data-id="${esc(a.id)}">`
-    + `${face(a.name, { size: 's', id: a.id })}<span>${esc(a.name || 'Untitled')}</span></button>`).join('')}`
+    + `${face(a.name, { size: 's', id: a.id })}<span>${esc(a.name)}</span></button>`).join('')}`
   + `${btn('All assistants', 'go', { cls: 'ghost sm', data: { to: 'assistants' } })}</div>`;
 /** Before the first message: the assistant and what to ask it, or the ones used lately. */
 function welcome() {

@@ -43,6 +43,28 @@ test('search: here at once, in all chats from three letters on, and only the las
   await settle();
   assert.match(rail(), /No chat matches/);
 });
+test('a search with a message that isn’t sent above it: the chats that were found have a heading of their own', async t => {
+  const { frame } = await open(t, 'new/as-ledger');
+  const heads = () => frame.doc.querySelectorAll('.rail h2').map(h => h.textContent.trim());
+  await frame.type('find-chat', 'tide');
+  assert.deepEqual(heads(), [], 'there is nothing to tell them from');
+  await frame.type('find-chat', '');
+  await frame.write('Half a question');
+  await frame.show('chat', 'ch-1');
+  await frame.type('find-chat', 'tide');
+  assert.match(words(listed(frame)), /Not sent Half a question Chats Low tide on Friday/);
+  assert.deepEqual(heads(), ['Not sent', 'Chats']);
+});
+test('an assistant without a name isn’t offered: CodeMie doesn’t give one that is deleted, or not to be seen any more', async t => {
+  const { frame } = await open(t, 'new', { before: f => {
+    const [one, two] = f.data.chats;
+    f.data.chats = [one, { ...two, id: 'ch-lost', name: 'An old chat', updated: '2026-12-19T10:00:00Z', assistant: { id: 'as-lost', name: null } }, two];
+  } });
+  const offered = place => frame.doc.querySelectorAll(`${place} [data-act=new-with]`).map(b => b.dataset.id);
+  assert.deepEqual([offered('.rail'), offered('.welcome')], [['as-ledger', 'as-tides'], ['as-tides']]);
+  assert.doesNotMatch(words(frame.html()), /Untitled/);
+  assert.match(words(listed(frame)), /An old chat/, 'its chats are there as before');
+});
 test('a chat’s menu: pin, rename, move, a new folder, delete', async t => {
   const { fake, frame } = await open(t, 'ch-2');
   const chat = () => fake.data.chats.find(c => c.id === 'ch-2');
