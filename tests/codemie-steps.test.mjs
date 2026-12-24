@@ -208,6 +208,13 @@ test('finished blocks aren’t parsed again', () => {
   assert.equal(tooMuch(grow(growing()), grow(md), 0.3), '');
 });
 
+test('many steps of one helper are no more work than as many of nobody’s', () => {
+  const many = parent => [step('ask', {}, { id: 'helper' }), ...Array.from({ length: 20_000 }, (_, i) => step('read_file', {}, { id: `r-${i}`, parent }))];
+  const [inside, alone] = [many('helper'), many(null)];
+  assert.equal(groupsOf(inside)[0].inner[0].steps.length, 20_000);
+  assert.equal(tooMuch(() => groupsOf(inside), () => groupsOf(alone), 4), '');
+});
+
 test('a call that was stopped isn’t said to have run; of one that still “runs” in an answer that ended, only that no result came', () => {
   const steps = [step('read_file', { path: 'a.md' }), step('send_mail', {}, { state: 'stopped', output: null }), step('delete_page', {}, { state: 'running', output: null })];
   for (const level of ['summary', 'full']) {

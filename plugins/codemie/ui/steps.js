@@ -117,7 +117,11 @@ const LOOKS = new Set(['read', 'search', 'list']);
 export function groupsOf(steps) {
   const ids = new Set(steps.map(s => s.id));
   const inside = new Map();
-  for (const s of steps) if (s.parent && s.parent !== s.id && ids.has(s.parent)) inside.set(s.parent, [...(inside.get(s.parent) ?? []), s]);
+  for (const s of steps) {
+    if (!s.parent || s.parent === s.id || !ids.has(s.parent)) continue;
+    const list = inside.get(s.parent);
+    if (list) list.push(s); else inside.set(s.parent, [s]);
+  }
   // Steps that name each other as parents hang on nothing: a depth, and what is left stands alone.
   const seen = new Set();
   const level = (list, depth) => {
