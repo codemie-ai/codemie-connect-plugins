@@ -120,6 +120,39 @@ test('an answer that waits for the user, one that failed, and a stopped one', as
   assert.equal(half.notices.length, 2, 'the user stopped it');
 });
 
+test('notices that are switched on tell what ends from then on, nothing older', async t => {
+  // Connect's own switch only asks for the settings again; `set` is the plugin's.
+  for (const on of [half => { half.settings.notify = true; return half.commands.settings({}); }, half => half.commands.set({ key: 'notify', value: true })]) {
+    const codemie = fakeCodemie(t);
+    const half = await load(t, { codemie, settings: { budget: false, notify: false } });
+    const ask = chat => codemie.call('chat.send', { chat, assistant: 'as-ledger', text: 'x' });
+    codemie.end((await ask('ch-1')).stream);
+    const { stream } = await ask('ch-2');
+    await half.tick();
+    await on(half);
+    await settle();
+    codemie.end(stream);
+    await half.tick();
+    await half.tick();
+    assert.deepEqual(half.notices, [['CodeMie', '“Low tide on Friday” has its answer.']]);
+    assert.equal(half.settings.notify, true);
+  }
+});
+test('notices that are switched on while CodeMie can’t be reached don’t tell the old answers later', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie, settings: { budget: false, notify: false } });
+  codemie.end((await codemie.call('chat.send', { chat: 'ch-1', assistant: 'as-ledger', text: 'x' })).stream);
+  codemie.fail('chat.running', 'offline');
+  await half.commands.set({ key: 'notify', value: true });
+  await half.tick();
+  codemie.heal('chat.running');
+  await half.tick();
+  assert.deepEqual(half.notices, []);
+  codemie.end((await codemie.call('chat.send', { chat: 'ch-2', assistant: 'as-ledger', text: 'x' })).stream);
+  await half.tick();
+  assert.equal(half.notices.length, 1);
+});
+
 test('the running answer says its chat’s name; the list is asked only when it has none', async t => {
   const codemie = fakeCodemie(t);
   codemie.fail('chat.list', 'offline');

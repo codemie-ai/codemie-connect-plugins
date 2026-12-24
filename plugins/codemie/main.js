@@ -98,14 +98,21 @@ export function apply(ctx) {
   /** One look at a time, in the order they were asked for. */
   const inTurn = f => { const next = line.then(f); line = next.catch(() => {}); return next; };
 
+  /** The notices were on at the last look that got an answer. The first one after they were switched on tells
+   *  nothing: what it finds had ended before. */
+  let wasOn = setting('notify');
   async function look() {
-    if (!setting('notify') && !drawn) return;
+    const isOn = setting('notify');
+    const tells = isOn && wasOn;
+    if (!isOn) wasOn = false;
+    if (!isOn && !drawn) return;
     let running;
     try {
       running = await call('chat.running');
     } catch {
       return;
     }
+    wasOn = isOn;
     const now = [];
     const news = [];
     const next = new Map();
@@ -122,7 +129,13 @@ export function apply(ctx) {
     const changed = JSON.stringify([...states]) !== JSON.stringify([...next]);
     states = next;
     if (changed && drawn) ctx.widgets.changed(WIDGET);
-    if (news.length && setting('notify')) await tell(news);
+    if (news.length && tells && setting('notify')) await tell(news);
+  }
+  /** The settings, for a page. Connect writes the switch of the notices itself and says only that something has
+   *  changed: once they are on, a look at once finds what isn't new. */
+  function asked() {
+    if (setting('notify') && !wasOn) inTurn(look);
+    return settings();
   }
   async function tell(news) {
     // A chat the server hadn't named when its answer began may have its name by now.
@@ -244,11 +257,11 @@ export function apply(ctx) {
   });
 
   // ---------------------------------------------------------------- what the pages ask for
-  ctx.command('settings', () => settings());
+  ctx.command('settings', () => asked());
   ctx.command('set', ({ key, value } = {}) => {
     if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key](value)) throw new Error('CodeMie has no such setting or value.');
     ctx.settings.set(key, value);
-    return settings();
+    return asked();
   });
   /** A meeting's notes, by the name of its folder. */
   ctx.command('notes', ({ folder } = {}) => {
