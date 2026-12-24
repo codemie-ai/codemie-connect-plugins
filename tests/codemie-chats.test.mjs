@@ -141,13 +141,25 @@ test('the page is left in the middle: what was on its way is let go, and reading
   assert.deepEqual([pages(fake), S.chat.rail.items.length], [[0, 1, 1, 2, 3, 2, 1, 0], 180]);
 });
 test('at most 50 pages are read, and the list says that older chats may be missing', async t => {
-  const { fake, frame } = await open(t, 'new', { before: many(2_600, i => ({ folder: i < 10 ? 'Planning' : null })) });
+  const { fake, frame } = await open(t, 'new', { before: f => { many(2_600, i => ({ folder: i < 10 ? 'Planning' : i === 60 ? 'Knots' : null }))(f); f.data.folders = ['Attic', 'Knots', 'Planning']; } });
   for (let i = 0; i < 60; i += 1) await settle();
   assert.deepEqual([pages(fake).length, pages(fake).at(-1)], [50, 49]);
   await unfold(frame);
   await frame.click('folder', { name: 'Planning' });
   assert.deepEqual(notes(frame), ['Older chats may be missing here. The search finds them.']);
-  assert.deepEqual(counts(frame), [], 'a number would be wrong');
+  assert.deepEqual([counts(frame), folders(frame)], [[], ['Planning', 'Knots', 'Attic']], 'a number would be wrong');
+});
+test('the chats never stop changing elsewhere: the same is said, though all came once', async t => {
+  const { fake, frame } = await open(t, 'new', { before: f => {
+    many(120, i => ({ folder: i < 10 ? 'Planning' : null }))(f);
+    const { call } = f;
+    f.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.list') f.data.chats.unshift(...f.data.chats.splice(60, 1)); return got; };
+  } });
+  for (let i = 0; i < 12; i += 1) await settle();
+  await unfold(frame);
+  await frame.click('folder', { name: 'Planning' });
+  assert.deepEqual([S.chat.rail.more, notes(frame), counts(frame)], [false, ['Older chats may be missing here. The search finds them.'], []]);
+  assert.ok(pages(fake).length < 15);
 });
 test('after half an hour all are read again, quietly: what was deleted elsewhere goes', async t => {
   const { fake, frame } = await open(t, 'new', { before: many(120, i => ({ folder: 'Planning' })) });
@@ -419,7 +431,7 @@ test('while older chats are on their way: no numbers, the folders keep their pla
   const { fake, frame } = await open(t, 'new', { before: f => {
     many(120, i => ({ folder: i === 2 ? 'Tides' : i === 60 ? 'Knots' : null }))(f);
     f.data.folders = ['Attic', 'Knots', 'Tides'];
-    f.first = f.hold('chat.list'); f.second = f.hold('chat.list'); f.third = f.hold('chat.list');
+    f.first = f.hold('chat.list'); f.second = f.hold('chat.list'); f.third = f.hold('chat.list'); f.fourth = f.hold('chat.list');
   } });
   fake.first.release();
   await settle();
@@ -432,7 +444,16 @@ test('while older chats are on their way: no numbers, the folders keep their pla
   assert.deepEqual(now(), [['Tides', 'Attic', 'Knots'], [], ['Loading older chats…'], ['ch-60']]);
   fake.third.release();
   await settle();
-  assert.deepEqual(now(), [['Tides', 'Knots', 'Attic'], ['1', '1', '0'], [], ['ch-60']]);
+  const all = [['Tides', 'Knots', 'Attic'], ['1', '1', '0'], [], ['ch-60']];
+  assert.deepEqual([S.chat.rail.more, now()], [true, all], 'all are listed: that they are read once more, to be sure, is said nowhere');
+  fake.fail('chat.list', 'offline');
+  fake.fourth.release();
+  await settle();
+  assert.deepEqual([S.chat.rail.more, now()], [true, all], 'nor that this failed');
+  fake.heal('chat.list');
+  await refreshChats();
+  await settle();
+  assert.deepEqual([S.chat.rail.more, now()], [false, all]);
 });
 test('one folder is open at a time, with 30 of its chats at first; an empty one says so', async t => {
   const { frame } = await open(t, 'new', { before: f => { many(45, () => ({ folder: 'Planning' }))(f); f.data.folders = ['Planning', 'Attic']; } });

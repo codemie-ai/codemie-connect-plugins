@@ -7,9 +7,11 @@ import { asFault, itemOf, nameOf, pageOpen } from './chat-state.js';
  *  chat may have been moved or deleted elsewhere. */
 const FRESH = 20_000;
 const WHOLE = 30 * 60_000;
-/** So many pages are read, of 200 chats each, and so often at most when chats change meanwhile. */
+/** So many pages are read, of 200 chats each. When chats change meanwhile all are read again: so often when they do so
+ *  elsewhere, and so often at most, as what is changed here isn't counted. */
 const PAGES = 50;
 const TIMES = 3;
+const PASSES = 6;
 /** While an answer is under way in another chat, its state is asked for this often. */
 const LOOK = 4_000;
 const reads = guard();
@@ -69,45 +71,55 @@ function merge(rail, items, asked) {
   }
   return { had, sent };
 }
-/** The chats that CodeMie doesn't have any more go: `came` are the ones it has, of all that were used after
- *  `since`. One that was made or changed here after it was asked stays. */
+/** It came, it is older than what was asked for, or it was made or changed here after that. */
 const stays = (c, came, since, asked) => came.has(c.id) || c.isNew || c.change > asked || toldAt(c) <= since;
+/** The chats that CodeMie doesn't have any more go: `came` are the ones it has, of all that were used after `since`. */
 function drop(rail, came, since, asked) { rail.items = rail.items.filter(c => stays(c, came, since, asked)); }
 const idsOf = items => new Set(items.map(c => c.id));
+/** `came` should be all of them. A chat that was here is gone only when it was missing from two readings running
+ *  (`out`): one may leave out a chat that CodeMie has, or be wrong. */
+function isSure(rail, came, asked) {
+  const out = idsOf(rail.items.filter(c => !stays(c, came, -Infinity, asked)));
+  const is = [...out].every(id => rail.out.has(id));
+  rail.out = out;
+  return is;
+}
 /** All of them are here: `came`. */
 function done(rail, came, asked) {
   drop(rail, came, -Infinity, asked);
-  Object.assign(rail, { more: false, whole: Date.now(), isCut: false });
+  Object.assign(rail, { more: false, whole: Date.now(), isCut: false, isListed: true });
 }
-/** Reading all of them begins; `top`: the first page as it is now. */
-const begin = (rail, top) => Object.assign(rail, { top, page: rail.last, isDown: true, more: true });
+/** Reading all of them begins; `top`: the first page as it was when it was asked for. */
+const begin = (rail, top, asked) => Object.assign(rail, { top, began: asked, page: rail.last, isDown: true, more: true });
 /** A page of all came: which one is next.
  *  CodeMie gives pages by their number only. A chat that is deleted elsewhere moves the ones below it up by one, and
  *  going down the list the next page would leave one out. So the pages count on the way up from the last one: there
  *  such a chat comes twice. One that is used or made elsewhere moves others down, where they would be left out on the
  *  way up: then the first page isn't what it was. When neither is so, nothing has moved, and no chat is missing.
  *  But Connect leaves the chats of workflows out, and says nothing of them: one that comes while another is the last of
- *  the first page moves the others unseen. So a chat that was here is gone only when it hasn't come twice (`out`). */
+ *  the first page moves the others unseen. Then a chat may be missing all the same (`isSure`). */
 function goOn(rail, { items, more }, asked) {
   const ids = idsOf(items);
   if (!more) rail.last = rail.page;
+  // It is newer than the one the reading began with.
+  if (rail.isDown && !rail.page) Object.assign(rail, { top: ids, began: asked });
   if (rail.isDown && more) {
     rail.page += 1;
     if (rail.page >= PAGES) giveUp(rail);
     return;
   }
-  if (rail.isDown) Object.assign(rail, { isDown: false, came: new Set(), isSame: true });
+  // All are listed now. The way up only makes sure of it, and nobody has to wait for that.
+  if (rail.isDown) Object.assign(rail, { isDown: false, isListed: true, came: new Set(), isSame: true });
   for (const id of ids) { if (rail.came.has(id)) rail.isSame = false; rail.came.add(id); }
   if (rail.page > 0) { rail.page -= 1; return; }
-  const out = idsOf(rail.items.filter(c => !stays(c, rail.came, -Infinity, asked)));
-  const isSure = [...out].every(id => rail.out.has(id));
-  rail.out = out;
-  if (isSure && rail.isSame && ids.size === rail.top.size && [...ids].every(id => rail.top.has(id))) done(rail, rail.came, asked);
-  else if ((rail.times += 1) < TIMES) begin(rail, ids);
-  else giveUp(rail);
+  if (isSure(rail, rail.came, asked) && rail.isSame && ids.size === rail.top.size && [...ids].every(id => rail.top.has(id))) { done(rail, rail.came, asked); return; }
+  rail.passes += 1;
+  if (rail.began === changes) rail.times += 1;
+  if (rail.times < TIMES && rail.passes < PASSES) begin(rail, ids, asked); else giveUp(rail);
 }
-/** Too many chats, or they never stop changing. None is taken off the list then: it may only not have come. */
-const giveUp = rail => Object.assign(rail, { more: false, whole: Date.now(), isCut: true });
+/** Too many chats, or they never stop changing. None is taken off the list then: it may only not have come. The next
+ *  reading of all has to wait like any other, whatever the last page was. */
+const giveUp = rail => Object.assign(rail, { more: false, whole: Date.now(), isCut: true, last: Math.max(rail.last, 1) });
 
 /** Reads the newest chats and the folders, and then, one after another, the others that aren't here. */
 export async function refreshChats() {
@@ -127,9 +139,18 @@ export async function refreshChats() {
     sort(rail);
     Object.assign(rail, { folders, state: 'ready', at: Date.now(), first: items.length });
     const ids = idsOf(items);
-    if (more) drop(rail, ids, Date.parse(items.at(-1)?.updated) || Infinity, asked); else done(rail, ids, asked);
     // A reading of all that is under way goes on where it is.
-    if (more && !rail.more && Date.now() - rail.whole > WHOLE) { rail.times = 0; begin(rail, ids); }
+    const isNew = !rail.more;
+    if (isNew) Object.assign(rail, { times: 0, passes: 0 });
+    if (more) {
+      drop(rail, ids, Date.parse(items.at(-1)?.updated) || Infinity, asked);
+      // Also when there was only one page the last time: that may have been wrong.
+      if (isNew && (!rail.last || Date.now() - rail.whole > WHOLE)) { rail.last = Math.max(rail.last, 1); begin(rail, ids, asked); }
+    } else {
+      // This page is all there is. When one that is here isn't on it, it is read once more.
+      rail.last = 0;
+      if (isSure(rail, ids, asked)) done(rail, ids, asked); else begin(rail, ids, asked);
+    }
     newest = items;
   } catch (e) {
     if (!mine() || S.chat !== s) return;
@@ -150,10 +171,11 @@ export async function readRest() {
   list.renew();
   while (rail.more && !document.hidden) {
     const asked = changes;
+    const { top } = rail;
     const got = await call('chat.list', { page: rail.page }).catch(fault => ({ fault }));
     if (!mine() || S.chat !== s) return;
-    // Meanwhile all of them came with the first page.
-    if (!rail.more) break;
+    // Meanwhile all of them came with the first page, or a new reading began with it.
+    if (!rail.more || rail.top !== top) continue;
     if (!Array.isArray(got.items)) { rail.lost = asFault(got.fault); break; }
     const { had, sent } = merge(rail, got.items, asked);
     rail.items = [...new Map([...had, ...sent]).values()];
@@ -210,6 +232,7 @@ export async function change(id, op, args, next, found) {
 /** A chat was deleted. */
 export function forgetChat(id) {
   const { rail, kept, units, running, ends } = S.chat;
+  changes += 1;
   rail.gone.add(id);
   rail.items = rail.items.filter(c => c.id !== id);
   rail.hits = rail.hits?.filter(c => c.id !== id) ?? null;

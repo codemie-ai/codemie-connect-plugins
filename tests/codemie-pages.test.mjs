@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { S } from '../plugins/codemie/ui/kit.js';
-import { refreshChats } from '../plugins/codemie/ui/chats.js';
+import { forgetChat, noteChat, refreshChats } from '../plugins/codemie/ui/chats.js';
 import { open } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
@@ -40,7 +40,7 @@ function between(fake, what) {
   return () => { fake.call = call; return n; };
 }
 /** All the time a reading takes, and more. */
-const rest = async () => { for (let i = 0; i < 12; i += 1) await settle(); };
+const rest = async (n = 12) => { for (let i = 0; i < n; i += 1) await settle(); };
 /** All are read again, as after half an hour. */
 async function again() {
   S.chat.rail.whole = 1;
@@ -179,7 +179,24 @@ test('all that is left comes with the first page while another page is on its wa
   await refreshChats();
   release();
   await rest();
-  assert.deepEqual([here(), S.chat.rail.more, S.chat.rail.isCut], [there(fake), false, false]);
+  // The first page is asked for once more, and that is all.
+  assert.deepEqual([here(), S.chat.rail.more, S.chat.rail.isCut, pages(fake).slice(7)], [there(fake), false, false, [0, 3, 0, 0]]);
+});
+test('the same when nothing here is missing on the first page: then the reading ends with it', async t => {
+  let release;
+  const gate = new Promise(done => { release = done; });
+  const { fake } = await open(t, 'new', { before: f => {
+    many(35)(f);
+    const { call } = f;
+    f.call = async (op, args) => { const got = await call(op, args); if (op === 'chat.list' && args.page > 0) await gate; return got; };
+  } });
+  await rest();
+  fake.data.chats.length = 9;
+  forgetChat('ch-9');
+  await refreshChats();
+  release();
+  await rest();
+  assert.deepEqual([here(), S.chat.rail.more, pages(fake)], [there(fake), false, [0, 1, 0]]);
 });
 test('a chat that was begun here, and that CodeMie doesn’t list yet, stays and makes no more reading', async t => {
   const { fake } = await open(t, 'new', { before: many(35) });
@@ -189,6 +206,9 @@ test('a chat that was begun here, and that CodeMie doesn’t list yet, stays and
   assert.deepEqual([pages(fake).slice(7), here().includes('ch-own')], [[0, 3, 2, 1, 0], true]);
 });
 test('chats that change all the time: it comes to an end, nothing that was here is lost, and the list doesn’t say that it is whole', async t => {
+  // Something was changed here before: that is no reason to try more often.
+  await open(t, 'new');
+  forgetChat('ch-none');
   const all = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, f => elsewhere.use(f, 15)]));
   await both(t, 35, all, (fake, isFirst, asked) => {
     assert.ok(asked <= (isFirst ? 15 : 13), `${asked} pages`);
@@ -198,6 +218,102 @@ test('chats that change all the time: it comes to an end, nothing that was here 
   // Once it is quiet, the next reading is whole.
   await again();
   assert.equal(S.chat.rail.isCut, false);
+});
+
+/** The next `n` first pages are wrong: they have only so many chats of the list, and say that these are all. */
+function wrong(fake, n, has = 0) {
+  const { call } = fake;
+  let left = n;
+  fake.call = async (op, args) => { const got = await call(op, args); return op === 'chat.list' && !args.page && (left -= 1) >= 0 ? { items: got.items.slice(0, has), more: false } : got; };
+}
+test('one wrong first page, as if there were no chats, or only a few: none goes from the list, and it isn’t taken for whole', async t => {
+  for (const [n, has, asked] of [[35, 0, [0, 0, 1, 2, 3, 2, 1, 0]], [35, 2, [0, 0, 1, 2, 3, 2, 1, 0]], [9, 0, [0, 0]], [9, 2, [0, 0]]]) {
+    const { fake } = await open(t, 'new', { before: many(n) });
+    await rest();
+    const before = pages(fake).length;
+    wrong(fake, 1, has);
+    await refreshChats();
+    assert.equal(here().length, n, 'right after it');
+    await rest();
+    assert.deepEqual([missing(fake), pages(fake).slice(before), S.chat.rail.isCut], [[], asked, false], `${has} of ${n}`);
+  }
+});
+test('two of them running are believed; the next look that finds more reads all again, and doesn’t wait for half an hour', async t => {
+  const { fake } = await open(t, 'new', { before: many(35) });
+  await rest();
+  wrong(fake, 2);
+  await refreshChats();
+  await rest();
+  assert.deepEqual([here(), pages(fake).slice(7)], [[], [0, 0]]);
+  await refreshChats();
+  await rest();
+  assert.deepEqual([missing(fake), pages(fake).slice(9)], [[], [0, 1, 2, 3, 2, 1, 0]]);
+  // The first look of all is one of them.
+  const first = await open(t, 'new', { before: f => { many(35)(f); wrong(f, 1); } });
+  await rest();
+  assert.deepEqual([here(), pages(first.fake)], [[], [0]]);
+  await refreshChats();
+  await rest();
+  assert.deepEqual(missing(first.fake), []);
+});
+test('all chats are on one page and one is deleted elsewhere: it goes, with one more page to be sure', async t => {
+  const { fake } = await open(t, 'new', { before: many(9) });
+  await rest();
+  elsewhere.remove(fake, 4);
+  await refreshChats();
+  await rest();
+  assert.deepEqual([missing(fake), gone(fake), pages(fake)], [[], [], [0, 0, 0]]);
+  await refreshChats();
+  await rest();
+  assert.equal(pages(fake).length, 4, 'and nothing is asked for twice after that');
+});
+test('a first page that is another each time, with more behind it or not: once that was given up, the next look asks for one page', async t => {
+  const { fake } = await open(t, 'new', { before: many(35) });
+  await rest();
+  const { call } = fake;
+  let n = 0;
+  fake.call = async (op, args) => { const got = await call(op, args); return op === 'chat.list' && !args.page && (n += 1) % 2 ? { items: got.items.slice(1 + n % 5), more: false } : got; };
+  await again();
+  await rest(24);
+  assert.deepEqual([S.chat.rail.more, S.chat.rail.isCut, missing(fake)], [false, true, []]);
+  fake.call = call;
+  const before = pages(fake).length;
+  await refreshChats();
+  await rest();
+  assert.deepEqual(pages(fake).slice(before), [0]);
+});
+/** What the user does here: CodeMie has it at once, and the list too. */
+const own = {
+  remove: (fake, i) => { const [c] = fake.data.chats.splice(i, 1); forgetChat(c.id); },
+  use: (fake, i) => { const { id } = fake.data.chats[i]; elsewhere.use(fake, i); noteChat({ id, name: id, folder: null, pinned: false, assistants: [], turns: [] }, { now: true }); },
+};
+test('what is changed here while they are read is no try: a change in each of three readings running, and all are here', async t => {
+  for (const did of ['remove', 'use']) {
+    for (const isFirst of [true, false]) {
+      // When the third page has come, on the way up: then a chat comes twice, or is left out.
+      const at = isFirst ? [5, 9, 13] : [3, 7, 11];
+      const what = Object.fromEntries(at.map(n => [n, f => own[did](f, did === 'use' ? 15 : 2)]));
+      let end;
+      const { fake } = await open(t, 'new', { before: f => { many(35)(f); if (isFirst) end = between(f, what); } });
+      await rest(24);
+      if (!isFirst) { end = between(fake, what); await again(); await rest(); }
+      assert.deepEqual([S.chat.rail.isCut, S.chat.rail.more, missing(fake), gone(fake), end()], [false, false, [], [], isFirst ? 19 : 17], `${did}, ${isFirst ? 'first' : 'later'}`);
+    }
+  }
+});
+test('however often something is changed here, a reading has its end: 76 pages of 2,000 chats at first, and 67 later', async t => {
+  const all = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [i, f => S.chat.rail.items.length && own.use(f, 300)]));
+  const { fake } = await open(t, 'new', { before: many(2_000, 200) });
+  await rest(24);
+  const end = between(fake, all);
+  S.chat.rail.whole = 1;
+  await refreshChats();
+  await rest(90);
+  assert.deepEqual([end(), S.chat.rail.more, S.chat.rail.isCut, missing(fake)], [67, false, true, []]);
+  let last;
+  await open(t, 'new', { before: f => { many(2_000, 200)(f); last = between(f, all); } });
+  await rest(100);
+  assert.deepEqual([last(), S.chat.rail.more, S.chat.rail.isCut], [76, false, true]);
 });
 test('a chat that is made or deleted here while they are read', async t => {
   const { fake, frame } = await open(t, 'new', { before: f => { many(35)(f); f.held = f.hold('chat.list'); } });

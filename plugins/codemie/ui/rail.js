@@ -75,9 +75,10 @@ const moreOf = (key, list) => (list.length > shownOf(key) ? `<div class="rail-mo
 const failedHtml = () => note(`${esc(S.chat.rail.fault.title)}. ${link('Try again', 'chats-again')}`);
 /** The same, and what is to be said when all that is here is drawn and older ones aren't here yet. */
 function restOf(key, list) {
-  const { state, more: isMore, whole, lost, isCut } = S.chat.rail;
+  const { state, more: isMore, isListed, lost, isCut } = S.chat.rail;
   if (list.length > shownOf(key)) return moreOf(key, list);
-  if (whole) return isCut ? note('Older chats may be missing here. The search finds them.') : '';
+  if (isCut) return note('Older chats may be missing here. The search finds them.');
+  if (isListed) return '';
   if (lost) return note(`${esc(lost.title)}. ${link('Try again', 'chats-rest', { key })}`);
   // Nothing is read on then; under the recent chats that is said anyway.
   if (state === 'error') return key === 'recent' ? '' : failedHtml();
@@ -120,9 +121,9 @@ function sections() {
 /** The folders by the chat used last in them, the empty ones at the end. While older chats are on their
  *  way only the first page counts: else the folders would change places with each page. */
 function foldersNow() {
-  const { items, folders, whole, first } = S.chat.rail;
+  const { items, folders, isListed, isCut, first } = S.chat.rail;
   const names = list => list.map(c => c.folder).filter(Boolean);
-  return [...new Set([...names(whole ? items : items.slice(0, first)), ...folders, ...names(items)])];
+  return [...new Set([...names(isListed || isCut ? items : items.slice(0, first)), ...folders, ...names(items)])];
 }
 function foldersHtml() {
   const { rail } = S.chat;
@@ -131,7 +132,7 @@ function foldersHtml() {
   const folder = name => {
     const list = inside.get(name) ?? [];
     const open = rail.open === name;
-    const n = rail.whole && !rail.isCut ? `<span class="rail-n" aria-label="${count(list.length, 'chat')}">${list.length}</span>` : '';
+    const n = rail.isListed && !rail.isCut ? `<span class="rail-n" aria-label="${count(list.length, 'chat')}">${list.length}</span>` : '';
     return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}" title="${esc(name)}">`
       + `${icon('folder')}<span class="cut grow">${esc(name)}</span>${n}${icon('chevron-right', 'chev')}</button></div>`
       + `${open ? `<div class="rail-in">${list.slice(0, shownOf('folder')).map(c => row(c, 'folder')).join('')}${restOf('folder', list) || (list.length ? '' : note('No chat is in here yet.'))}</div>` : ''}`;
