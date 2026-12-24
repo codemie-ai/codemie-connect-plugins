@@ -234,7 +234,7 @@ test('only what is known is drawn by itself: each spelling that could load somet
     // Mermaid's own signs for `&` and `;`.
     'graph TD\n  A[ﬂ°sol¶ßﬂ°sol¶ßx.example]', 'sequenceDiagram\n  rect urlﬂ°lpar x', 'graph TD\n  A[&sol¶ß]',
     // A person's icon, and what else stands in JSON there.
-    'sequenceDiagram\n  properties A: {"icon": "%68ttps:x.example/p.png"}', 'sequenceDiagram\n  loop x\n  A->>A: y\n  end properties A: { "icon" : "x" }', 'sequenceDiagram\n  properties A: {"class": "x"}', 'sequenceDiagram\n  links A: {"Site": "x"}', 'sequenceDiagram\n  A->>B: {"icon": "x"}', 'graph TD\n  A[@im;port x]',
+    'sequenceDiagram\n  properties A: {"icon": "%68ttps:x.example/p.png"}', 'sequenceDiagram\n  loop x\n  A->>A: y\n  end properties A: { "icon" : "x" }', 'sequenceDiagram\n  properties A: {"class": "x"}', 'sequenceDiagram\n  links A: {"Site": "x"}', 'graph TD\n  A[@im;port x]',
     // CSS with more in it than a plain style needs.
     ...['image-set("x" 1x)', 'cross-fade(x, y)', "'x'", '"x"', '\\75rl', 'a} b{c:d', 'var(--x)', 'rgb(var(--x))', 'image-setﬂ°lpar'].flatMap(css => [
       `stateDiagram-v2\n  classDef bad fill:red,background-image:${css}`, `stateDiagram-v2\n  A --> B classDef bad mask:${css}`, `stateDiagram-v2\n  A --> B style A mask:${css}`, `graph TD\n  A --> B; style A mask:${css}`,
@@ -267,6 +267,15 @@ test('only what is known is drawn by itself: each spelling that could load somet
     'classDiagram\n  A : x; style B', 'classDiagram\n  A --> B : x; classDef bad', 'classDiagram\n  class A {\n    x; y\n  }', 'erDiagram\n  A ||--o{ B : x; classDef bad', `${FLOW}A --> B %% x; style A`,
     'sequenceDiagram\n  A->>B: x; rect url(p.svg)', 'sequenceDiagram\n  A->>B: x; "y"', 'stateDiagram-v2\n  classDef a fill:red %% , mask: image-set("x" 1x)', `${FLOW}A --> B %% {init: {}}`, 'pie\n  "x" : 1 %% %%{init}',
     `${FLOW}style A mask:x`, `${FLOW}style A filter:x`, `${FLOW}style A fill:red;mask:x`, `${FLOW}A["![x](y)"]`, `${FLOW}A["\`x\`"]`, `${FLOW}A[$$x$$]`, `${FLOW}A[$\u200d$x]`, `${FLOW}A[%\u200d2F]`, `${FLOW}A[x@y]`,
+    // Where brackets and braces are plain: no link of Markdown, whole or with a line break in it; no two slashes with only a bracket between them; ...
+    ...['[x](y)', '![x](y)', '[x]: y', '[x]<br/>(y)', '[x]\\n(y)', '[x] <BR> : y', '/{/x.example', '/}/x.example', '/[/x.example', '/]/x.example', '#47;#47;x', '#1;'].flatMap(x => [`${FLOW}A["${x}"]`, `sequenceDiagram\n  A->>B: ${x}`]),
+    ...['https', 'HTTP', 'ws', 'wss', 'ftp'].map(x => `${FLOW}A["${x}:<br>x.example"]`), 'classDiagram\n  A : Item[a](b)', 'classDiagram\n  A : {x}', `${FLOW}A[{x}]`, `${FLOW}A[x [y]]`,
+    // ... nothing in JSON that Mermaid reads, nor a line that only looks like a message; ...
+    ...['properties', 'Properties', 'LINKS', 'link', 'details'].map(x => `sequenceDiagram\n  ${x} A->>B: {"icon": "x"}`), 'sequenceDiagram\n  A->>A: x; properties A: {"icon": "x"}', 'sequenceDiagram\n  A->>A: x; {y}', 'sequenceDiagram\n  A->>B: {\n  properties A: x\n  }',
+    // ... and no name of a state: Mermaid reads `[[fork]]` in it, and what comes next as a statement. This one had loaded something, ...
+    'stateDiagram-v2\n  state "x [[fork]] classDef bad mask: url(x) " as C\n  A:::bad --> B', 'stateDiagram-v2\n  state "{x}" as C',
+    // ... and so had this: behind `<1` Mermaid changes the quotes of `="…"`, over the end of a line too, and then the name isn't in quotes any more.
+    'stateDiagram-v2\n  A : <1 ="\n  state "x style A mask: url(x) " as C\n  A --> B', `${FLOW}%% <1 ="\n  A["x"] --> B`, 'sequenceDiagram\n  A->>B: <1 <2 ="x" >',
     // Characters that aren't seen, and more of them than a line needs.
     `${FLOW}A[\u202ex]`, `${FLOW}A[x\u200by]`, `${FLOW}A[x\ty]`, `${FLOW}A[x\u2028y]`, `${FLOW}A[x\u00a0y]`, `${FLOW}A[x\u{e0041}y]`, `${FLOW}A[${'x'.repeat(400)}]`,
   ];
@@ -278,6 +287,14 @@ test('only what is known is drawn by itself: each spelling that could load somet
     'graph LR\n  A["Style guide (short)"] --> B[(Data)]\n  A -.-> C[/In/]\n  C --> D{Which style?}\n  linkStyle default stroke:rgba(20, 30, 40, .5),stroke-width:2px;\n  style D fill:hsl(120deg, 50%, 50%),color:rgb(0 0 0 / 50%) !important',
     'gantt\n  dateFormat YYYY-MM-DD\n  todayMarker stroke-width:5px,stroke:#0f0,opacity:0.5\n  section S\n  One :a1, 2026-12-01, 30d', 'mindmap\n  root((mind))\n    Style and form (both)\n    20 °C', 'gitGraph\n  commit id: "x"\n  branch dev\n  commit',
     'graph TD\n  A --> B\n  style A fill:#f9f\n  B --> C["three (3)"]', 'journey\n  title Day\n  section Go\n    Tea: 5: Me',
+  ];
+  const signs = [
+    `${FLOW}A["#1: Plan"] --> B["Step #2"] --> C["(#3)"] --> D[No. #4]`, `${FLOW}A["Input:<br/>a file"] --> B["API v2:<br>orders"] --> C[Name:<br>x] --> D["Take 2:<br/>again"]`,
+    `${FLOW}A["Order {id, state}"] --> B{"rows[0] > 5?"} --> C["GET /orders/{id}/rows"] --> D["[Service: Go]<br/>Keeps the orders"] --> E["f(x)[1], {y}"]`,
+    // What is said is text, and JSON in it too. Mermaid reads JSON only in statements of their own: `properties`, `links`, `details`.
+    'sequenceDiagram\n  A->>B: {"icon": "x"}', 'sequenceDiagram\n  A->>B: {"id":1,"rows":[{"n":"x"}],"all":{}}\n  B-->>A: 200 {id, name}\n  Note over A,B: {"ok": true} [cached]', 'sequenceDiagram\n  A->>B: GET /orders/{id}/rows[0]; then wait\n  A->>B: see #12, id="7"',
+    'classDiagram\n  class A {\n    +find(id: int) Optional[Item]\n    +rows: dict[str, int]\n    +tags: string[]\n    +all() list[models.Item]\n  }\n  A : +one() Optional[Item]\n  note for A "Keeps {id: Item} [all]"', 'pie\n  "Tea [hot]" : 3', 'gitGraph\n  commit id: "x [y] {z}"',
+    'graph TD\n  A[a <5 ms] --> B["b = <br/>c"]',
   ];
   // As assistants write them.
   const usual = [
@@ -367,7 +384,7 @@ test('only what is known is drawn by itself: each spelling that could load somet
     'pie showData\n    title Where the day goes\n    "Sailing (all)" : 45.5\n    "Tea" : 30', 'mindmap\n  root((Harbor))\n    Boats\n      Sail\n    ["Tides (both)"]\n    People', 'timeline\n    title The harbor\n    2024 : Opened\n    2025 : New pier : More boats',
     'journey\n    title A day\n    section Morning\n      Make tea: 5: Mira, Oskar', 'gitGraph\n    commit id: "first"\n    branch dev\n    checkout dev\n    commit type: HIGHLIGHT\n    checkout main\n    merge dev tag: "v1.0"',
   ];
-  for (const [codes, shows] of [[load, ['code', MAY_LOAD]], [unknown, ['code', MAY_LOAD]], [none, ['picture', '']], [usual, ['picture', '']]]) {
+  for (const [codes, shows] of [[load, ['code', MAY_LOAD]], [unknown, ['code', MAY_LOAD]], [none, ['picture', '']], [signs, ['picture', '']], [usual, ['picture', '']]]) {
     const { fake, frame, show } = await begin(t, codes.map(c => block(c)).join('\n\n'));
     await show();
     const all = blocks(frame);

@@ -8,20 +8,27 @@
 
 /** A letter or a number of any script; but `ﬂ°` is Mermaid's own sign for `&`. */
 const L = '(?:(?!ﬂ)[\\p{L}\\p{M}\\p{N}_])';
-/** What a label has without quotes. Some signs are plain only before this or that.
+/** What a label has without quotes. Some signs are plain only before this or that: `#1` is a number, `#1;` a character by
+ *  its number; and before a line break in a label a colon ends no `https`, `wss` or `ftp`, nor what ends like these.
  *  A text may be read in one way only here: a line that doesn't fit in the end is tried in all ways, and with two for a
  *  character that is twice the time for each one more. So the characters that are plain anywhere stand in one class. */
 const PLAIN = [
   '(?!ﬂ)[\\p{L}\\p{M}\\p{N}_ .,!?\'’‘“”„«»…–—+*=>•→←≤≥≠×°€£✓✗、。，：；！？（）،؟।\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{RI}\\u200c\\u200d-]',
-  '\\\\n', '<\\/?[bB][rR] ?\\/?>', '<(?=[ =\\d])', ':(?= )', '\\d:(?=\\d|<[bB][rR])', '[;#&](?= )', '[A-Z]&[A-Z](?=[ ,"\\])}|]|$)',
+  '\\\\n', '<\\/?[bB][rR] ?\\/?>', '<(?=[ =\\d])', ':(?= )', '\\d:(?=\\d)',
+  `(?:(?![pPsS])${L}|(?![pPsSwW])${L}[sS]|(?![tT])${L}[pP]):(?=<[bB][rR])`,
+  '[;#&](?= )', '#(?=\\d+(?:[ .,:!?)"\\]|]|$))', '[A-Z]&[A-Z](?=[ ,"\\])}|]|$)',
   '\\/(?=\\]| ?[\\p{L}\\p{N}])', '%(?=[ .,;:!?)"\\]|]|$)', '\\$(?=[ \\d(]|$)', '~(?=\\d)',
 ].join('|');
-const QUOTED = `"(?:${PLAIN}|[()|])*"`;
+/** In quotes there are brackets and braces too, but no link of Markdown, `[a](b)` or `[a]: b`, with a line break in it
+ *  either; and no two slashes with only a bracket between them. */
+const CLOSED = '\\](?!(?:<\\/?[bB][rR] ?\\/?>|\\\\n| )*[(:])';
+const MORE = `(?!\\/\\])(?:${PLAIN})|[()|[}]|${CLOSED}|\\/(?=\\{${L})`;
+const QUOTED = `"(?:${MORE}|\\{)*"`;
 const LABEL = `(?:${QUOTED}|(?:${PLAIN})+)`;
 /** What stands behind a colon or a statement's name. Mermaid may end it at a semicolon and read a new statement, which
  *  can go on in the next line. Only what is said in a sequence has one: no statement of that kind has a style. */
 const TEXT = `(?:(?!;)(?:${PLAIN})|[()|"])+`;
-const SAID = `${TEXT}(?:;(?= )(?:${PLAIN})+)?`;
+const SAID = `(?:(?!;)(?:${MORE})|\\{(?!$)|"|":(?=["[{\\d]))+(?:;(?= )(?:${PLAIN})+)?`;
 /** The same where Mermaid may read a style instead: a bracket only behind a space, which makes no `url(`. */
 const LOOSE = `\\(?(?:(?! \\(|;)(?:${PLAIN})| \\(|[)|"])+`;
 const WORDS = `(?:${L}|[ .,!?'’])+`;
@@ -44,16 +51,19 @@ const BOX = `(?:\\[[[(]?|\\(\\[|\\({1,3}|\\{{1,2}|>)${LABEL}(?:[\\])]?\\]|\\]\\)
 const NODE = `${ID}(?:${BOX})?(?::::${ID})?`;
 const LINK = `(?:<?(?:--+[->]|==+[=>]|-\\.+->?|--+[ox](?= ))(?: ?\\|${LABEL}\\|)?|~~~|&(?= )|<?(?:--|==|-\\.) (?:${QUOTED} ?|${WORDS})(?:--+[->]|==+[=>]|\\.+->?))`;
 const STATE = `(?:${ID}|\\[\\*\\])(?::::${ID})?`;
-/** What a list is of, as in `List~int~`; and a line between the braces of a class or a table. */
+/** What a list is of, as in `List~int~` or `List[int]`; and a line between the braces of a class or a table. */
 const OF = `~(?!\\d)${ID}(?:, ?${ID})*~`;
-const MEMBER = `(?:(?:#(?!\\S*;)|~)?(?:(?!;)(?:${PLAIN})|[()|"]|\\[\\]|${OF})+|<<${WORDS}>>)`;
+const MEMBER = `(?:(?:#(?!\\S*;)|~)?(?:(?!;)(?:${PLAIN})|[()|"]|\\[(?:\\]|${IDS}${CLOSED})|${OF})+|<<${WORDS}>>)`;
+
+/** Statements of a sequence with more than text behind the colon: links, and what Mermaid reads as JSON. */
+const DATA = '(?:[lL][iI][nN][kK][sS]?|[pP][rR][oO][pP][eE][rR][tT][iI][eE][sS]|[dD][eE][tT][aA][iI][lL][sS])\\b';
 
 /** The kinds by their first line, each with the statements it can have. */
 const KINDS = Object.entries({
   [`(?:graph|flowchart)(?: ${WAY})?`]: [...STYLES, `subgraph (?:${LABEL}|${ID} ?\\[${LABEL}\\])`, 'end', `${NODE}(?: ?${LINK} ?${NODE})*`],
   sequenceDiagram: [
     `(?:create )?(?:participant|actor) ${NAME}(?: as ${TEXT})?`, `(?:activate|deactivate|destroy) ${NAME}`, 'autonumber', `title:? ${TEXT}`,
-    `${NAME} ?(?:<<)?--?(?:>>?|[x)]) ?[+-]?${NAME} ?: ${SAID}`, `[Nn]ote (?:left of|right of|over) ${NAME}(?:, ?${NAME})? ?: ${SAID}`,
+    `(?!${DATA})${NAME} ?(?:<<)?--?(?:>>?|[x)]) ?[+-]?${NAME} ?: ${SAID}`, `[Nn]ote (?:left of|right of|over) ${NAME}(?:, ?${NAME})? ?: ${SAID}`,
     `(?:loop|alt|else|opt|par|and|critical|option|break)(?: ${TEXT})?`, `box ${WORDS}`, `rect ${COLOUR}`, 'end',
   ],
   'classDiagram(?:-v2)?': [
@@ -61,7 +71,7 @@ const KINDS = Object.entries({
     `${ID}(?:${OF})? ?(?:${QUOTED})? ?(?:<\\||[*o<])?(?:--|\\.\\.)(?:\\|>|[*o>])? ?(?:${QUOTED})? ?${ID}(?:${OF})?(?: ?: ${TEXT})?`,
   ],
   'stateDiagram(?:-v2)?': [
-    ...STYLES, `${STATE} ?--> ?${STATE}(?: ?: ${TEXT})?`, `${ID} ?: ${TEXT}`, `state ${QUOTED} as ${ID}`, `state ${ID}(?: ?\\{| <<(?:choice|fork|join)>>)?`, '\\}', '--',
+    ...STYLES, `${STATE} ?--> ?${STATE}(?: ?: ${TEXT})?`, `${ID} ?: ${TEXT}`, `state "(?:${PLAIN}|[()|])*" as ${ID}`, `state ${ID}(?: ?\\{| <<(?:choice|fork|join)>>)?`, '\\}', '--',
     `note (?:left|right) of ${ID}(?: ?: ${TEXT})?`,
   ],
   erDiagram: [`${ID}(?:\\[${LABEL}\\])?(?: ?\\{(?: ${MEMBER} ?\\})?)?`, `${ID} [|}][|o](?:--|\\.\\.)[|o][|{] ${ID} : ${TEXT}`],
@@ -84,8 +94,13 @@ const BEHIND = new RegExp(`^(?:(?!;)(?:${PLAIN}))*$`, 'u');
 /** No line of a plain diagram is longer. How long a line can take grows with more than its length. */
 const LONG = 400;
 
+/** Mermaid makes `='a'` of `="a"` in all it takes for a tag, and `<5` is enough for that. Then what is in quotes here
+ *  isn't in quotes there, and the other way round. */
+const hasTag = code => code.split('>').some(x => { const at = x.search(/<\w/); return at >= 0 && x.includes('="', at); });
+
 /** Whether everything in the code is known. */
 export function isKnown(code) {
+  if (hasTag(code)) return false;
   let statement = null;
   /** What ends the lines that are no statements: of a class, a table or a note. */
   let end = '';
