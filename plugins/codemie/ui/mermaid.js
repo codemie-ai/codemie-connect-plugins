@@ -98,9 +98,12 @@ const LONG = 400;
  *  isn't in quotes there, and the other way round. */
 const hasTag = code => code.split('>').some(x => { const at = x.search(/<\w/); return at >= 0 && x.includes('="', at); });
 
+/** What CSS loads with. It waits wherever it stands: a text here may be a style for Mermaid. */
+const LOADS = /(?:^|[^\p{L}\p{N}_])(?:url|image-set)\(/iu;
+
 /** Whether everything in the code is known. */
 export function isKnown(code) {
-  if (hasTag(code)) return false;
+  if (LOADS.test(code) || hasTag(code)) return false;
   let statement = null;
   /** What ends the lines that are no statements: of a class, a table or a note. */
   let end = '';

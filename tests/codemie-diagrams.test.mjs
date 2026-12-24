@@ -276,6 +276,11 @@ test('only what is known is drawn by itself: each spelling that could load somet
     'stateDiagram-v2\n  state "x [[fork]] classDef bad mask: url(x) " as C\n  A:::bad --> B', 'stateDiagram-v2\n  state "{x}" as C',
     // ... and so had this: behind `<1` Mermaid changes the quotes of `="…"`, over the end of a line too, and then the name isn't in quotes any more.
     'stateDiagram-v2\n  A : <1 ="\n  state "x style A mask: url(x) " as C\n  A --> B', `${FLOW}%% <1 ="\n  A["x"] --> B`, 'sequenceDiagram\n  A->>B: <1 <2 ="x" >',
+    // Mermaid ends a note elsewhere, or takes a class for a direction: then what is text here is a style there. No code has an address in CSS, wherever it stands.
+    'stateDiagram-v2\n  A --> B\n  note left of A\n  x\n  end  note\n  A : x end note style A background-image: url("x.example/p.png")',
+    'stateDiagram-v2\n  A --> B\n  note right of A-b : x\n  A --> B : x end note style A background-image: url("x.example/p.png")',
+    'classDiagram\n  class B\n  class A["x direction TB"] {\n  style B fill: red, background-image: url("x.example/p.png")\n  note "a\n  }\n  B : "',
+    `${FLOW}A["see url(x)"]`, `${FLOW}A["Image-Set(x)"]`,
     // Characters that aren't seen, and more of them than a line needs.
     `${FLOW}A[\u202ex]`, `${FLOW}A[x\u200by]`, `${FLOW}A[x\ty]`, `${FLOW}A[x\u2028y]`, `${FLOW}A[x\u00a0y]`, `${FLOW}A[x\u{e0041}y]`, `${FLOW}A[${'x'.repeat(400)}]`,
   ];
@@ -294,7 +299,7 @@ test('only what is known is drawn by itself: each spelling that could load somet
     // What is said is text, and JSON in it too. Mermaid reads JSON only in statements of their own: `properties`, `links`, `details`.
     'sequenceDiagram\n  A->>B: {"icon": "x"}', 'sequenceDiagram\n  A->>B: {"id":1,"rows":[{"n":"x"}],"all":{}}\n  B-->>A: 200 {id, name}\n  Note over A,B: {"ok": true} [cached]', 'sequenceDiagram\n  A->>B: GET /orders/{id}/rows[0]; then wait\n  A->>B: see #12, id="7"',
     'classDiagram\n  class A {\n    +find(id: int) Optional[Item]\n    +rows: dict[str, int]\n    +tags: string[]\n    +all() list[models.Item]\n  }\n  A : +one() Optional[Item]\n  note for A "Keeps {id: Item} [all]"', 'pie\n  "Tea [hot]" : 3', 'gitGraph\n  commit id: "x [y] {z}"',
-    'graph TD\n  A[a <5 ms] --> B["b = <br/>c"]',
+    'graph TD\n  A[a <5 ms] --> B["b = <br/>c"]', 'graph TD\n  A["submit()"] --> B["getUrl(x)"] --> C["load_url(x), url (x)"]', 'classDiagram\n  class A {\n    +loadImage(x)\n    +curl(x)\n  }',
   ];
   // As assistants write them.
   const usual = [
