@@ -2,7 +2,7 @@
 // invented answers of the service.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { S } from '../plugins/codemie/ui/kit.js';
+import { S, search } from '../plugins/codemie/ui/kit.js';
 import { assistant, fakeCodemie, installed, ORIGIN, skill } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 
@@ -45,6 +45,17 @@ test('assistants: tabs, filters and sorting ask the service for what they say', 
   const favorites = await frame.click('tab', { page: 'assistants', id: 'favorites' });
   assert.equal(cards(favorites).length, 1);
   assert.doesNotMatch(favorites, /data-name="sort"/, 'the server sorts the marketplace only');
+});
+
+test('a search takes 300 characters, as many as Connect does', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { codemie, frame } = await start(t);
+  await frame.show('assistants');
+  await frame.type('find', 'tide '.repeat(100), { page: 'assistants' });
+  t.mock.timers.tick(400);
+  await settle();
+  assert.equal(codemie.asked('assistants.list').at(-1).search, 'tide '.repeat(60).trim());
+  assert.match(search('an-look', 'Find a person', ''), / maxlength="300"/);
 });
 
 test('assistants: a search waits for the typing to stop, and only its last answer is drawn', async t => {

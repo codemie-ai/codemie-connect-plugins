@@ -10,6 +10,8 @@ export const isId = v => typeof v === 'string' && ID.test(v);
 export const isToken = v => typeof v === 'string' && FILE.test(v) && !v.split('/').some(p => p === '.' || p === '..');
 const text = v => typeof v === 'string';
 const words = v => typeof v === 'string' && v.trim() !== '';
+/** What somebody typed to search for. */
+const typed = v => typeof v === 'string' && [...v.trim()].length <= 300;
 const bool = v => typeof v === 'boolean';
 const yes = v => v === true;
 const count = v => Number.isInteger(v) && v >= 0;
@@ -34,12 +36,12 @@ export const REPORTS = {
   'assistants.top': { page }, mcp: { page }, 'savings.routing': {}, 'savings.tokens': {},
   'cli.agents': { page }, 'cli.depth': { page }, 'cli.tools': { page }, 'cli.weekdays': { page }, 'cli.hours': { page },
   'cli.people': { by: oneOf('country', 'city', 'job-title', 'primary-skill') },
-  'ai.overview': {}, 'ai.people': { page }, 'ai.projects': { page, search: maybe(text) }, 'ai.tools': {},
+  'ai.overview': {}, 'ai.people': { page }, 'ai.projects': { page, search: maybe(typed) }, 'ai.tools': {},
   'ai.activity': { zone: maybe(words) }, 'ai.efficiency': {},
-  'ai.repositories': { page, search: maybe(text), project: listed },
+  'ai.repositories': { page, search: maybe(typed), project: listed },
   'ai.branches': { page, repository: words, project: listed },
   'ai.sessions': {
-    page, search: maybe(text), project: listed, repository: listed, branch: named, framework: maybe(words),
+    page, search: maybe(typed), project: listed, repository: listed, branch: named, framework: maybe(words),
     sort: maybe(oneOf('recent', 'cost', 'context')),
   },
   'ai.frameworks': { filters: false }, 'ai.session': { session: isId },
@@ -66,14 +68,14 @@ function reportProblem(args) {
 }
 
 const lists = {
-  search: maybe(text), project: maybe(words), category: maybe(isId), page,
+  search: maybe(typed), project: maybe(words), category: maybe(isId), page,
 };
 const none = {};
 export const OPS = {
   'account.get': { args: none, host: true },
   'account.signIn': { args: none, screen: true, dialog: true },
   'account.signOut': { args: none, screen: true, dialog: true },
-  'projects.search': { args: { search: text } },
+  'projects.search': { args: { search: typed } },
 
   'assistants.list': {
     either: [
@@ -137,7 +139,7 @@ export const OPS = {
   'skills.reveal': { args: { key: words }, screen: true },
 
   'analytics.get': { check: reportProblem, host: true },
-  'analytics.people': { args: { search: text, projects: maybe(listOf(words)), period: maybe(oneOf(...PERIODS)) } },
+  'analytics.people': { args: { search: typed, projects: maybe(listOf(words)), period: maybe(oneOf(...PERIODS)) } },
 };
 
 function shapeProblem(args, shape) {

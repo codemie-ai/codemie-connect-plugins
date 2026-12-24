@@ -209,7 +209,11 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   };
   frame.click = (name, data = {}) => press(drawn('act', name, data), 'click');
   frame.change = (name, value, data = {}) => press(drawn('act', name, data), 'change', value);
-  frame.type = (name, value, data = {}) => press(drawn('input', name, data), 'input', value);
+  frame.type = (name, value, data = {}) => {
+    const el = drawn('input', name, data);
+    // The browser takes no more letters than the field may have.
+    return press(el, 'input', value.slice(0, el.getAttribute('maxlength') ?? undefined));
+  };
   frame.write = text => frame.type('draft', text);
   frame.dropFiles = files => { frame.drop(files); return rest(); };
   frame.paste = async ({ files = [], text = '' }) => { const event = doc.fire('paste', doc.activeElement, { clipboardData: { files, getData: () => text } }); await rest(); return event; };

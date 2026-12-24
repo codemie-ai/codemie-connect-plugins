@@ -98,9 +98,10 @@ export const note = (tone, ic, html) => `<div class="note ${tone}">${icon(ic)}<d
 /** A select: `options` are `[value, label]`. A change runs `act` with the select. */
 export const pick = (act, label, options, value, d = {}) =>
   `<span class="pick"><select data-act="${act}"${data(d)} aria-label="${esc(label)}">${options.map(([v, text]) => `<option value="${exact(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down')}</span>`;
-/** A search box: each change runs `act` (`data-input`). */
+/** A search box: each change runs `act` (`data-input`). Connect takes 300 characters and refuses more. */
 export const search = (act, label, value, d = {}) =>
-  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${exact(value)}" data-input="${act}"${data(d)} dir="auto" autocomplete="off" spellcheck="false"></label>`;
+  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${exact(value)}" data-input="${act}"${data(d)}`
+    + ' maxlength="300" dir="auto" autocomplete="off" spellcheck="false"></label>';
 /** A menu's list shows so many rows. */
 export const ROWS = 100;
 /** What a list says that has more than it shows; `q`: what is searched for already. */
