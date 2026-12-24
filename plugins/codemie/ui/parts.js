@@ -13,30 +13,35 @@ export const exact = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 export const esc = v => exact(prose(v));
 
 const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
-const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 /** England, Scotland and Wales have a flag made of such characters. */
 const RUNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|\p{Default_Ignorable_Code_Point}+/gu;
 const TURNS = /[\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
+/** What says whether an emoji is drawn as a picture or as a sign. */
+const isStyle = c => c === '\ufe0e' || c === '\ufe0f';
 /** A name that somebody else wrote, as text: characters nobody sees, or that turn what follows them
  *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
-export const plain = v => String(v ?? '').replace(UNSEEN, coded);
+export const plain = v => String(v ?? '').replace(UNSEEN, c => (isStyle(c) ? c : coded(c)));
 /** Scripts in which U+200C keeps two letters apart, or U+200D joins them. */
 const JOINING = ['Arabic', 'Syriac', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Khmer', 'Myanmar'];
 /** Two letters of one of them; a sign above or below a letter counts as one. */
 const LETTERS = new RegExp(`^(?:${JOINING.map(script => `(?:(?=[\\p{L}\\p{M}])(?!\\p{Default_Ignorable_Code_Point})\\p{Script_Extensions=${script}}){2}`).join('|')})$`, 'u');
 const EMOJI_END = /(?:(?=\p{Extended_Pictographic})\p{Emoji_Presentation}|\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}])$/u;
 const EMOJI_START = /^\p{Extended_Pictographic}/u;
-/** Whether the character at `at`, which nobody sees, belongs to what is written on both sides of it: to two
- *  letters or, U+200D, to two parts of an emoji. Next to anything else, such as a command's letters, it doesn't. */
-function joins(all, at) {
+const EMOJI = /\p{Extended_Pictographic}$/u;
+/** Whether the character at `at`, which nobody sees, belongs to what is written beside it: to the two letters or,
+ *  U+200D, the two parts of an emoji on both sides of it, or to the emoji or the key (1️⃣) whose style it is. Next
+ *  to anything else, such as a command's letters, it doesn't. */
+function belongs(all, at) {
   const c = all[at];
-  if (c !== '\u200c' && c !== '\u200d') return false;
+  if (c !== '\u200c' && c !== '\u200d' && !isStyle(c)) return false;
   const [before, after] = [all.slice(Math.max(0, at - 4), at), all.slice(at + 1, at + 3)];
+  if (isStyle(c)) return EMOJI.test(before) || (/[0-9#*]$/.test(before) && after[0] === '\u20e3');
   return LETTERS.test(([...before].at(-1) ?? '') + ([...after][0] ?? '')) || (c === '\u200d' && EMOJI_END.test(before) && EMOJI_START.test(after));
 }
 /** The same for a longer text, such as code, a file or a tool's answer: its lines and tabs stay, and what joins
  *  the letters of some scripts and the parts of an emoji. */
-export const plainText = v => String(v ?? '').replace(UNSEEN, (c, at, all) => ('\n\t\r'.includes(c) || joins(all, at) ? c : coded(c)));
+export const plainText = v => String(v ?? '').replace(UNSEEN, (c, at, all) => ('\n\t\r'.includes(c) || belongs(all, at) ? c : coded(c)));
 /** The same for running text: only what turns it around, the characters that nobody but a machine can read, and
  *  what follows two others that nobody sees: a long run of them is a hidden text. What joins the letters of some
  *  scripts and the parts of an emoji stays, as do the marks of text from right to left, and three flags. */

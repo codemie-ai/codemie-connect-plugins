@@ -71,8 +71,15 @@ test('anywhere else in a longer text it is shown: a command has nothing that isn
   assert.equal(plainText('\ud83d\u200d\udcbb'), '\\u{d83d}\\u{200d}\\u{dcbb}');
   assert.equal(plainText('ក\u17b4\u200cក'), 'ក\\u{17b4}\\u{200c}ក');
 });
+test('nor has it one that says how an emoji is drawn, except behind an emoji', () => {
+  for (const text of ['☀️ ☀\ufe0e ©️ 1️⃣ #️⃣ *️⃣', '❤️‍🔥']) assert.equal(plainText(text), text);
+  for (const s of ['\ufe0e', '\ufe0f']) {
+    const code = `\\u{${s.codePointAt(0).toString(16)}}`;
+    for (const [a, b] of [['r', 'm -rf'], ['rm ', '-rf'], ['', 'rm'], ['rm', ''], ['1', '2'], ['1', ''], ['م', 'ن'], ['☀️', ''], ['🇺🇦', ''], ['x\n', '']]) assert.equal(plainText(a + s + b), a + code + b, JSON.stringify([a, b]));
+  }
+});
 test('200 000 such characters are read in one go', () => {
-  for (const piece of ['می\u200cخ', 'م', '\u200c', 'م\u200c', '👩\u200d', '👩🏽\u200d', '\u064e', 'a\u200d']) {
+  for (const piece of ['می\u200cخ', 'م', '\u200c', 'م\u200c', '👩\u200d', '👩🏽\u200d', '\u064e', 'a\u200d', '☀\ufe0f', '\ufe0f']) {
     const [part, whole] = [12_500, 200_000].map(n => piece.repeat(Math.ceil(n / piece.length)));
     assert.equal(tooMuch(() => plainText(whole), () => { for (let i = 0; i < 16; i += 1) plainText(part); }, 4), '', JSON.stringify(piece));
   }
