@@ -106,13 +106,13 @@ test('the plus of the assistants: a new chat with any other', async t => {
 // ---------------------------------------------------------------- the pages
 test('the older chats come by themselves, page after page, each chat once', async t => {
   const { fake, frame } = await open(t, 'new', { before: many(180) });
-  assert.deepEqual(pages(fake), [0, 1, 2, 3]);
+  assert.deepEqual(pages(fake), [0, 1, 2, 3, 2, 1, 0]);
   assert.equal(new Set(S.chat.rail.items.map(c => c.id)).size, 180);
   assert.equal(S.chat.rail.items.length, 180);
   // The next look at the list asks for the newest only: all are here.
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 });
   await frame.show('chat', 'ch-3');
-  assert.deepEqual(pages(fake).slice(4), [0]);
+  assert.deepEqual(pages(fake).slice(7), [0]);
 });
 test('one page at a time, and only while the page is seen', async t => {
   const { fake, frame } = await open(t, 'new', { before: f => { many(180)(f); f.first = f.hold('chat.list'); f.second = f.hold('chat.list'); } });
@@ -127,7 +127,7 @@ test('one page at a time, and only while the page is seen', async t => {
   frame.doc.hidden = false;
   frame.doc.fire('visibilitychange');
   await settle();
-  assert.deepEqual(pages(fake), [0, 1, 2, 3]);
+  assert.deepEqual(pages(fake), [0, 1, 2, 3, 2, 1, 0]);
 });
 test('the page is left in the middle: what was on its way is let go, and reading goes on with it later', async t => {
   const { fake, frame } = await open(t, 'new', { before: f => { many(180)(f); f.first = f.hold('chat.list'); f.second = f.hold('chat.list'); } });
@@ -138,7 +138,7 @@ test('the page is left in the middle: what was on its way is let go, and reading
   await settle();
   assert.deepEqual([pages(fake), S.chat.rail.items.length], [[0, 1], 50]);
   await frame.show('chat', 'new');
-  assert.deepEqual([pages(fake), S.chat.rail.items.length], [[0, 1, 1, 2, 3], 180]);
+  assert.deepEqual([pages(fake), S.chat.rail.items.length], [[0, 1, 1, 2, 3, 2, 1, 0], 180]);
 });
 test('at most 50 pages are read, and the list says that older chats may be missing', async t => {
   const { fake, frame } = await open(t, 'new', { before: many(2_600, i => ({ folder: i < 10 ? 'Planning' : null })) });

@@ -105,6 +105,8 @@ function seed(role, state, features) {
     sources: [{ id: 'src-handbook', name: 'Harbor handbook', kind: 'Wiki' }],
     installed: [installed('in-1')],
     folders: ['Planning'],
+    /** So many are on a page of the list; Connect has 200. */
+    perPage: 50,
     chats: [
       { id: 'ch-1', name: 'Autumn figures', folder: 'Planning', pinned: true, updated: '2026-12-20T09:00:00Z', assistant: { id: 'as-ledger', name: 'Ledger reader' },
         model: null, turns: [turn(0, 'How did autumn go?', [answer('Better than **summer**.')])], policy: 'smart' },
@@ -312,7 +314,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'models.list': ({ project, makes }) => { mayRead(project); return makes ? data.imageModels : data.models; },
     'sources.list': ({ project }) => { mayRead(project); return data.sources; },
 
-    'chat.list': ({ page }) => ({ items: data.chats.slice((page ?? 0) * 50, ((page ?? 0) + 1) * 50).map(chatItem), more: data.chats.length > ((page ?? 0) + 1) * 50 }),
+    // A full page says that there can be more, and has fewer chats when some are of a workflow: Connect leaves those out.
+    'chat.list': ({ page = 0 }) => {
+      const all = data.chats.slice(page * data.perPage, (page + 1) * data.perPage);
+      return { items: all.filter(c => !c.isWorkflow).map(chatItem), more: all.length === data.perPage };
+    },
     'chat.search': ({ query }) => (query.length < 3 ? [] : data.chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).map(c => ({ ...chatItem(c), assistant: null, pinned: null }))),
     'chat.folders': () => data.folders,
     'chat.newFolder': ({ name }) => { data.folders.push(name); },

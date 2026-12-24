@@ -43,11 +43,14 @@ export const fresh = () => ({
    *  used last on top, the folders, and when the newest were read. */
   rail: {
     items: [], folders: [], state: 'idle', fault: null, at: 0,
-    /** Reading all of them: the page read last, whether there are more to read and one is being read, which
-     *  chats have come and how many with the first page, the changes there were when it began (chats.js), and
-     *  why it stopped. `whole`: when all were here last; `isCut`: but for the oldest, there are too many;
-     *  `gone`: deleted here; `made`: by the messages that were sent here. */
-    page: 0, more: false, isReading: false, came: new Set(), first: 0, began: 0, lost: null, whole: 0, isCut: false, gone: new Set(), made: new Set(),
+    /** Reading all of them (`goOn` in chats.js): the page that is next, whether there are more to read and one is
+     *  being read, on the way down the list or up again, the last page there was, how many times it had to begin
+     *  anew, what the first page had when it began and which chats have come on the way up, whether nothing has
+     *  moved, and why it stopped. */
+    page: 1, more: false, isReading: false, isDown: true, last: 1, times: 0, top: new Set(), came: new Set(), isSame: true, lost: null,
+    /** `whole`: when all were here last; `isCut`: but for some, there are too many or they never stop changing;
+     *  `first`: how many are on the first page; `gone`: deleted here; `made`: by the messages that were sent here. */
+    whole: 0, isCut: false, first: 0, gone: new Set(), made: new Set(),
     /** The folded sections, the open folder, and how many rows are drawn of a list, by its key. */
     shut: new Set(['folders']), open: null, shown: {},
     /** The search: its words, what CodeMie found, or why it didn't. */
