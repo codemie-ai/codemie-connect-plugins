@@ -6,7 +6,7 @@ import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, pageOpen, takesWords } from './chat-state.js';
 import { stay } from './live.js';
 import { seen } from './onway.js';
-import { modelName, openPicker, projectOf, sightless, unkept } from './pickers.js';
+import { modelName, mustAsk, openPicker, projectOf, sightless, unasked, unkept } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
 import { answerer, awaitsNotes, draftOf, isAdding, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
 
@@ -35,7 +35,9 @@ function hint() {
   const { draft: d, check } = unitOf();
   const why = whyNot();
   if (d.trouble?.isOpen) return [`<b>It isn’t known whether CodeMie has your message. ${esc(whyOf(d.trouble))}</b> ${lookedFor(d)} ${unkept()}`, true];
-  if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${unkept()}`, true];
+  // Connect's reason says it already, where that is why.
+  const isSaid = d.trouble?.code === 'bad' && mustAsk(answerer()) && unasked(answerer());
+  if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${isSaid ? '' : unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
   // Said without a try: Send is off, and a click on it says nothing.
   if (why === 'files' && isAdding(unitOf())) return ['Files are still being added. You can send once they are here, or once the window where you choose them is closed.', true];

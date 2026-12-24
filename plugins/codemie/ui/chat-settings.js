@@ -4,9 +4,9 @@
 import { btn, closeMenu, data, esc, exact, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
 import { learn, main, takesWords } from './chat-state.js';
 import { holdSight, paintSides } from './live.js';
-import { asksLess, modelName, projectOf, tools, unasked, unkept } from './pickers.js';
+import { asksLess, modelName, mustAsk, projectOf, tools, unasked, unkept } from './pickers.js';
 import { readTotals, setPolicy } from './talk.js';
-import { asksAll, draftOf, hereKey, picksOf } from './unsent.js';
+import { asksAll, draftOf, hereKey, picksOf, tryAnew } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
 const SETS = [['', 'Assistant’s own'], ['on', 'On'], ['off', 'Off']];
@@ -64,7 +64,7 @@ export function settingsHtml() {
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
     ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
     ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' }, opens: 'dialog', end: 'chevron-down' })}`
-      + `${unasked(first) ? '<p>Its tools run without asking.</p>' : ''}`
+      + `${unasked(first) && !mustAsk(first) ? '<p>Its tools run without asking.</p>' : ''}`
       + `${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
     ${own(part('Skills', chosen(p.skills, 'skill') + add(p.skills.length ? 'Add another' : 'Add a skill', 'skill')))}
     ${part('Data sources', `${chosen(p.sources, 'source')}${add(p.sources.length ? 'Add another' : 'Add a source', 'source', !project)}${full?.sources?.length ? `<p>Always on: ${esc(full.sources.map(s => s.name).join(', '))}</p>` : ''}`)}
@@ -105,6 +105,7 @@ on('policy', el => {
   const { id: policy, assistant } = el.dataset;
   const { one } = S.chat;
   const p = picksOf();
+  tryAnew();
   // Where nobody knows what applies no other button is on, so the same one takes it back.
   if (!one) { p.ask = policy === 'ask' && !(p.ask && isUnsure(S.chat.who.get(assistant)?.item)); redraw(); return undefined; }
   return once('policy', () => setPolicy(one, assistant, policy));

@@ -4,7 +4,7 @@ import { call, closeMenu, cutWords, esc, face, go, guard, isLast, item, link, on
 import { offerBox, setBox, showDraft } from './box.js';
 import { isOutside, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
 import { paintSides } from './live.js';
-import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, MOST_SOURCES, picksOf, takeAlong } from './unsent.js';
+import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, MOST_SOURCES, picksOf, takeAlong, tryAnew } from './unsent.js';
 
 const TYPING = 250;
 
@@ -40,10 +40,11 @@ export function modelName(id = picksOf().model ?? S.chat.one?.model) {
 /** The model that answers for `who`, as far as the list of models has it: `chosen`, the one that was
  *  chosen here, else the chat's, whoever answers there, else its own. */
 function modelOf(who, chosen = picksOf().model) {
-  if (!who || takesWords(who)) return null;
-  const name = chosen ?? S.chat.one?.model ?? S.chat.who.get(who.id)?.item?.model;
-  return models()?.items?.find(m => m.id === name || m.name === name) ?? null;
+  return who && !takesWords(who) ? inList(chosen ?? S.chat.one?.model ?? own(who)?.model) : null;
 }
+const inList = name => (name && models()?.items?.find(m => m.id === name || m.name === name)) || null;
+/** An assistant as read in full: with its own rule and model, whatever this chat has. */
+const own = who => S.chat.who.get(who?.id)?.item;
 /** The model the message in the box goes to, by its name, when it has pictures and that model is known
  *  not to read them; else ''. */
 export function sightless() {
@@ -55,7 +56,17 @@ export function unasked(who, chosen) {
   const model = isOutside(who) ? null : modelOf(who, chosen);
   return model?.waits === false ? model.name || model.id : '';
 }
-const ruleOf = who => S.chat.one?.assistants.find(a => a.id === who?.id) ?? S.chat.who.get(who?.id)?.item ?? {};
+const here = who => S.chat.one?.assistants.find(a => a.id === who?.id);
+const ruleOf = who => here(who) ?? own(who) ?? {};
+/** This chat itself asks before every tool, and for `who` nothing but a model can end that: Connect doesn't send a
+ *  message that one would answer whose tools can't wait. It does where the author or the own model of `who`
+ *  lets them run already, or the user did. */
+export function mustAsk(who) {
+  if (!who || !asksAll() || isOutside(who) || S.account.features?.approvals === false) return false;
+  const rule = here(who);
+  if (rule && !rule.policyLocked && ['smart', 'auto'].includes(rule.policy)) return false;
+  return !(own(who)?.policyLocked && own(who).policy === 'auto') && inList(own(who)?.model)?.waits !== false;
+}
 /** Why `who` can't be made to ask before every tool, as a sentence; '' when it can. */
 export function asksLess(who) {
   const name = esc(who.name || nameOf(who.id) || 'This assistant');
@@ -67,10 +78,13 @@ export function asksLess(who) {
   const isModel = isFree && unasked(who, null);
   if (isFree && !isModel) return `Tools of ${name} run without asking${models()?.items ? ', and that can’t be changed here' : ''}.`;
   const model = unasked(who);
-  if (model) return `“Ask before every tool” can’t be kept with ${esc(model)}: its tools run without asking.`;
+  const isHeld = mustAsk(who);
+  if (model) return `“Ask before every tool” can’t be kept with ${esc(model)}${isHeld ? '. Choose another model.' : ': its tools run without asking.'}`;
+  // With another model than the chat's its own rule holds again, and in such a chat Connect sees to that.
+  const known = !isModel ? ruleOf(who) : (isHeld && own(who)) || {};
   // Its rule is still being read, or couldn't be.
-  if (isModel || policy === undefined) return UNSURE;
-  return policyLocked && policy === 'smart' ? `Tools of ${name} ask before changes only, and that can’t be changed here.` : '';
+  if (known.policy === undefined) return UNSURE;
+  return known.policyLocked && known.policy === 'smart' ? `Tools of ${name} ask before changes only, and that can’t be changed here.` : '';
 }
 /** The same when `who` is to ask before every tool; else ''. */
 export const unkept = (who = answerer()) => (who && (asksAll() || ruleOf(who).policy === 'ask') ? asksLess(who) : '');
@@ -110,7 +124,14 @@ const both = (op, more, q) => Promise.allSettled([call(op, { scope: 'project', .
   };
 });
 const matches = (list, q) => list.filter(x => `${x.name} ${x.kind ?? ''}`.toLowerCase().includes(q.toLowerCase()));
-const noteOf = (words, isFree) => [words, isFree && 'Its tools run without asking'].filter(Boolean).join(' · ');
+/** What stands under a model's name; `isFree`: its tools can't wait. */
+const noteOf = (isFree, ...words) => [...words, isFree && (mustAsk(answerer()) ? 'Not while this chat asks before every tool' : 'Its tools run without asking')].filter(Boolean).join(' · ');
+/** The model of the assistant that answers, where the chat has one of its own: it stands first in the list. */
+const ownModel = () => (S.chat.one?.model ? inList(own(answerer())?.model) : null);
+function modelsHere() {
+  const [got, first] = [models(), ownModel()];
+  return first ? { ...got, items: [first, ...got.items.filter(m => m !== first)] } : got;
+}
 /** Each kind: its words, where its rows come from (`read` for the server's search, `here` for a list
  *  that is read whole) and how a row looks. */
 const KINDS = {
@@ -137,12 +158,12 @@ const KINDS = {
   },
   model: {
     label: 'Model', find: 'Find a model', none: 'No model matches.', foot: () => '',
-    here: models, load: loadModels,
+    here: modelsHere, load: loadModels,
     first: () => {
       const set = S.chat.one?.model;
-      return item(set ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: noteOf(set ? modelName(set) : S.chat.who.get(main()?.id)?.item?.model, unasked(main(), null)), on: !picksOf().model, data: { id: '' } }) + SEPARATOR;
+      return item(set ? 'As this chat is set' : 'The assistant’s own', 'pick-model', { note: noteOf(unasked(main(), null), set ? modelName(set) : own(main())?.model), on: !picksOf().model, data: { id: '' } }) + SEPARATOR;
     },
-    row: m => item(m.name || m.id, 'pick-model', { on: picksOf().model === m.id, note: noteOf(m.default && 'The default', m.waits === false), data: { id: m.id } }),
+    row: m => item(m.name || m.id, 'pick-model', { on: picksOf().model === m.id, note: noteOf(m.waits === false, m === ownModel() && 'The assistant’s own', m.default && 'The default'), data: { id: m.id } }),
   },
 };
 function pickerHtml() {
@@ -228,7 +249,7 @@ on('pick-source', el => {
   paintPicker();
   redraw();
 });
-on('pick-model', el => { picksOf().model = el.dataset.id || null; closeMenu(true); redraw(); });
+on('pick-model', el => { picksOf().model = el.dataset.id || null; tryAnew(); closeMenu(true); redraw(); });
 on('pick-assistant', el => {
   const { id, name } = el.dataset;
   const s = S.chat;

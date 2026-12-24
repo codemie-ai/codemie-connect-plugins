@@ -203,8 +203,9 @@ function refused({ one, unit, m: { assistant }, m, back, fault, known, isOpen })
   showDraft();
   redraw();
   if (isDoubt) { if (one) check(one); else refreshChats(); }
-  // An answer may be under way that began somewhere else; or what was asked again isn't there.
-  else if (one && !isDeleted && ['busy', 'not_found'].includes(fault.code)) readOne(one);
+  // An answer may be under way that began somewhere else; what was asked again isn't there; or the chat has got a
+  // model that a chat which asks before every tool can't have.
+  else if (one && !isDeleted && (['busy', 'not_found'].includes(fault.code) || (fault.code === 'bad' && one.asks))) readOne(one);
 }
 
 // ---------------------------------------------------------------- a message that CodeMie may have

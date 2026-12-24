@@ -26,6 +26,7 @@ const TURNS = 30;
 const STREAMS = 6;
 const TOO_LONG = 'This answer is longer than Connect can show. Read it in CodeMie';
 const STRICT = ['auto', 'smart', 'ask'];
+export const BARRED = "This chat asks before every tool, and that can't be kept with this model. Choose another, or the assistant's own";
 /** What the host half hears instead of the frame's codes. */
 const HOST_CODES = {
   permission: 'permission', not_found: 'not_found', limit: 'limit', signed_out: 'permission', expired: 'permission',
@@ -286,6 +287,10 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   /** What really applies to an assistant that a message is sent to with `policy`. Where nothing is held back at
    *  all, an assistant isn't fixed for that. */
   const applied = (who, policy, model) => (runsFree(who, model) ? { policy: 'auto', policyLocked: who.policyLocked || data.account.features.approvals !== false } : { policy: who.policyLocked ? who.policy : policy, policyLocked: who.policyLocked });
+  /** A chat that itself asks before every tool takes no message that would be answered with a model whose tools
+   *  can't wait, when that is the only reason: not where its author, its own model or the user lets them run. */
+  const isBarred = (who, c, model, ask) => (c ? c.policy === 'ask' && policyOf(c, who) === 'ask' : !!ask)
+    && !(who.policyLocked && who.policy === 'auto') && !runsFree(who) && runsFree(who, model ?? c?.model);
   /** The same as `assistants.get` and `chat.get` tell it: of an assistant with `unsure` Connect couldn't find it out
    *  in time. */
   const toldOf = (who, ...more) => { const now = { ...applied(who, ...more), ...(who.unsure ? { policy: null } : {}) }; assert.ok(isPolicy(now.policy)); return now; };
@@ -338,12 +343,13 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       };
     },
     'chat.step': ({ chat, turn: at, answer: n, step }) => pick(found(chatOf(chat).turns[at].answers[n].steps, step), ['input', 'output']),
-    'chat.send': ({ chat, assistant: who, text, files, turn: at, ask }) => {
+    'chat.send': ({ chat, assistant: who, text, files, turn: at, ask, model }) => {
       const by = found(assistants(), who);
       let c = chat && chatOf(chat);
       const sent = data.files.filter(f => files?.includes(f.file));
       if (c && runningIn(chat)) throw failure('busy', 'CodeMie hasn\'t finished its answer in this chat');
       if (at != null && !c?.turns[at]) throw failure('not_found');
+      if (isBarred(by, c, model, ask)) throw failure('bad', BARRED);
       if (!c) {
         c = { id: `ch-new-${++made}`, name: text.slice(0, 40), folder: null, pinned: false, updated: '2026-12-21T09:00:00Z', assistant: pick(by, ['id', 'name']), model: null, turns: [], policy: ask ? 'ask' : null };
         data.chats.unshift(c);

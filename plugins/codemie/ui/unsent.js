@@ -77,6 +77,8 @@ export const picksOf = chat => unitOf(chat).picks;
 export const asksAll = () => (S.chat.one ? S.chat.one.asks : picksOf().ask);
 /** Who answers the message in the box. */
 export const answerer = () => draftOf().to ?? main();
+/** Something else is chosen for the message in the box: why it wasn't sent before may not hold any more. */
+export function tryAnew() { const d = draftOf(); if (!d.trouble?.isOpen) d.trouble = null; }
 /** The new chat this unit belongs to is the one on screen (or was, when the page was left). */
 export const isHere = unit => !S.chat.at.id && unitOf() === nowOf(unit);
 

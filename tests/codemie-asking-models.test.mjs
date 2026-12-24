@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { boxOf as box, choose, endAll, hint, HOSTILE, last, notice, open, send, sent, thread, words } from './helpers/chat-page.mjs';
+import { BARRED } from './helpers/fake-codemie.mjs';
 import { settle } from './helpers/fake-frame.mjs';
 
 const pressed = (frame, id, assistant = 'as-ledger') => frame.find('policy', { id, assistant }).getAttribute('aria-pressed') === 'true';
@@ -9,6 +10,12 @@ const panel = frame => words(frame.doc.querySelector('.config').innerHTML);
 
 // ---------------------------------------------------------------- models whose tools can't wait
 const free = f => { f.data.models[1].waits = false; };
+const NO = '“Ask before every tool” can’t be kept with Deep model. Choose another model.';
+/** The first chat asks before every tool, and its own model is one of these. */
+const barred = f => { free(f); Object.assign(f.data.chats[0], { model: 'deep', policy: 'ask' }); };
+/** Return in the message box, wherever the keyboard was. */
+const enter = async frame => { box(frame).focus(); await frame.key('Enter'); await settle(); };
+const rows = frame => frame.doc.querySelectorAll('.pop [data-act=pick-model]').map(el => [el.dataset.id, words(el.innerHTML).trim(), el.getAttribute('aria-checked') === 'true']);
 test('a model whose tools can’t be made to wait: the picker and the panel say so, and the line under the box doesn’t while nothing was to ask', async t => {
   const { frame } = await open(t, 'ch-1', { before: free });
   await frame.click('open-picker', { kind: 'model' });
@@ -68,7 +75,7 @@ test('Connect couldn’t find out what applies, but the model can’t wait: that
   assert.match(panel(frame), /With Deep model its tools run without asking, whatever is chosen here\./);
   assert.doesNotMatch(panel(frame), /doesn’t know/);
   await frame.click('policy', { id: 'ask' });
-  assert.match(panel(frame), /can’t be kept with Deep model: its tools run without asking\. Press “Ask before every tool” again to take it back\./);
+  assert.match(panel(frame), /can’t be kept with Deep model\. Choose another model\. Press “Ask before every tool” again to take it back\./);
   assert.doesNotMatch(panel(frame), /doesn’t know/);
 });
 test('“Ask before every tool” with such a model: said under the box and in the panel that it can’t be kept, in a new chat and in one that has begun', async t => {
@@ -78,9 +85,9 @@ test('“Ask before every tool” with such a model: said under the box and in t
     await frame.click('toggle-panel');
     assert.doesNotMatch(panel(frame), /can’t be kept/);
     await frame.click('policy', { id: 'ask' });
-    const says = /“Ask before every tool” can’t be kept with Deep model: its tools run without asking/;
-    assert.match(hint(frame), says, route);
-    assert.match(panel(frame), says, route);
+    assert.equal(hint(frame), NO, route);
+    assert.ok(panel(frame).includes(NO), route);
+    assert.doesNotMatch(panel(frame), /without asking/, 'a message isn’t sent so');
     await choose(frame, { model: 'plain' });
     assert.match(hint(frame), /^Return sends/, route);
     assert.doesNotMatch(panel(frame), /can’t be kept/);
@@ -97,15 +104,16 @@ test('“ask” goes along to an assistant whose own model is one of these: said
   assert.match(panel(frame), /can’t be kept with Deep model/);
 });
 test('the chat’s model is one of these: that counts for somebody picked with @ too, whose own model waits', async t => {
-  const says = '“Ask before every tool” can’t be kept with Deep model: its tools run without asking.';
-  const { fake, frame } = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.chats[0], { model: 'deep', policy: 'ask' }); } });
+  const { fake, frame } = await open(t, 'ch-1', { before: barred });
   await frame.write('How high? @');
   await frame.click('pick-assistant', { id: 'as-tides' });
-  assert.equal(hint(frame), says);
-  await frame.key('Enter');
+  assert.equal(hint(frame), NO);
+  await choose(frame, { model: 'plain' });
+  await enter(frame);
   await endAll(fake);
+  await choose(frame, { model: 'deep' });
   await frame.click('toggle-panel');
-  assert.ok(panel(frame).includes(`Tide planner ${says}`), 'as Connect tells it once they answered there');
+  assert.ok(panel(frame).includes(`Tide planner ${NO}`), 'they answered there');
   // The other way round: the chat's model waits, and their own doesn't. It isn't the one that answers.
   const other = await open(t, 'ch-1', { before: f => { free(f); Object.assign(f.data.chats[0], { model: 'plain', policy: 'ask' }); f.data.assistants[1].model = 'Deep model'; } });
   await other.frame.write('How high? @');
@@ -118,9 +126,8 @@ test('Connect can’t keep “ask” as it was asked to: it is said under the bo
   // Changed in CodeMie meanwhile.
   fake.data.chats[0].model = 'deep';
   await frame.click('policy', { id: 'ask' });
-  const says = /“Ask before every tool” can’t be kept with Deep model: its tools run without asking\./;
-  assert.match(hint(frame), says);
-  assert.match(panel(frame), says);
+  assert.equal(hint(frame), NO);
+  assert.ok(panel(frame).includes(NO));
   assert.ok(!frame.doc.querySelector('.config [data-act=policy]'));
 });
 test('a model’s name never becomes a tag, wherever these words stand', async t => {
@@ -192,6 +199,111 @@ test('“ask” can’t be changed, and the message goes to such a model: that i
   fake.dropped.set('h-1', 'chart.png');
   await frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
   assert.match(hint(frame), /can’t be kept with Deep model.*Deep model can’t read pictures/);
+});
+test('only the author wants to be asked, or the assistant’s own model can’t wait either: the message goes, and it is said that nothing asks', async t => {
+  for (const [how, before, says] of [
+    ['the author', f => { free(f); f.data.chats[0].model = 'deep'; f.data.assistants[0].policy = 'ask'; }, /can’t be kept with Deep model: its tools run without asking\./],
+    ['its own', f => { barred(f); f.data.models[0].waits = false; }, /can’t be kept with Deep model: its tools run without asking\./],
+    ['its own, and its rule isn’t known', f => { barred(f); f.data.models[0].waits = false; f.data.assistants[0].unsure = true; }, /can’t be kept with Deep model: its tools run without asking\./],
+    ['fixed “never”', f => { barred(f); Object.assign(f.data.assistants[0], { policy: 'auto', policyLocked: true }); }, /can’t be kept with Deep model: its tools run without asking\./],
+  ]) {
+    const { fake, frame } = await open(t, 'ch-1', { before });
+    await frame.click('toggle-panel');
+    assert.match(panel(frame), says, how);
+    await frame.write('And winter?');
+    await frame.key('Enter');
+    assert.deepEqual([box(frame).value, frame.notices, sent(fake).length], ['', [], 1], how);
+    await endAll(fake);
+  }
+});
+test('a message that Connect doesn’t send in a chat that asks before every tool: it stays in the box with the reason, and goes with another model', async t => {
+  for (const [route, before] of [['new/as-ledger', free], ['ch-1', free], ['ch-1', barred]]) {
+    const { fake, frame } = await open(t, route, { before });
+    if (before === free) await choose(frame, { model: 'deep', ask: true });
+    const chats = fake.data.chats.length;
+    await frame.write('And winter?');
+    assert.equal(hint(frame), NO, 'said before it is sent');
+    await frame.key('Enter');
+    await settle();
+    assert.equal(box(frame).value, 'And winter?');
+    assert.equal(hint(frame).trim(), `Not sent. ${BARRED}. Your message is still here.`, 'once, and for certain');
+    assert.doesNotMatch(words(frame.html()), /isn’t known/);
+    assert.deepEqual([frame.notices, fake.data.chats.length, sent(fake).length], [[], chats, 1]);
+    await choose(frame, { model: 'plain' });
+    assert.match(hint(frame), /^Return sends/, 'the reason is gone');
+    await enter(frame);
+    assert.deepEqual([box(frame).value, sent(fake).length, sent(fake).at(-1).model], ['', 2, 'plain']);
+    await endAll(fake);
+  }
+});
+test('the chat got such a model meanwhile: Connect’s refusal says it, and then the page knows it', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { free(f); f.data.chats[0].policy = 'ask'; } });
+  fake.data.chats[0].model = 'deep';
+  await frame.write('And winter?');
+  assert.match(hint(frame), /^Return sends/);
+  await frame.key('Enter');
+  await settle();
+  assert.equal(hint(frame).trim(), `Not sent. ${BARRED}. Your message is still here.`);
+  await frame.click('open-picker', { kind: 'model' });
+  assert.match(rows(frame)[0][1], /^As this chat is set Deep model/);
+  await frame.key('Escape');
+  // “Answer again” has no box: the reason is a notice.
+  await frame.click('answer-again');
+  await settle();
+  assert.deepEqual(frame.notices, [`${BARRED}.`]);
+  await choose(frame, { model: 'plain' });
+  await enter(frame);
+  assert.equal(sent(fake).at(-1).model, 'plain');
+  await endAll(fake);
+});
+test('the user lets the tools of this assistant run in a chat that asks: any model will do, and the reason goes', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: free });
+  await choose(frame, { model: 'deep', ask: true });
+  await frame.write('And winter?');
+  await frame.key('Enter');
+  await settle();
+  assert.match(hint(frame), /^Not sent\./);
+  await frame.click('toggle-panel');
+  await frame.click('policy', { id: 'auto' });
+  assert.doesNotMatch(hint(frame), /Not sent|Choose another/);
+  assert.doesNotMatch(panel(frame), /Choose another/);
+  await enter(frame);
+  assert.deepEqual([box(frame).value, sent(fake).length], ['', 2]);
+  await endAll(fake);
+});
+test('another model is picked in such a chat: Connect holds the tools back, so nothing is in doubt', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: barred });
+  await frame.click('toggle-panel');
+  assert.ok(panel(frame).includes(NO));
+  await choose(frame, { model: 'plain' });
+  assert.match(hint(frame), /^Return sends/);
+  assert.doesNotMatch(panel(frame), /doesn’t know|without asking|can’t be kept/);
+  assert.match(panel(frame), /Ledger reader Ask before every tool\. /);
+  // What its author has fixed holds all the same.
+  const fixed = await open(t, 'ch-1', { before: f => { barred(f); Object.assign(f.data.assistants[0], { policy: 'smart', policyLocked: true }); } });
+  assert.equal(hint(fixed.frame), NO);
+  await choose(fixed.frame, { model: 'plain' });
+  assert.equal(hint(fixed.frame), 'Tools of Ledger reader ask before changes only, and that can’t be changed here.');
+  // A chat that doesn't ask by itself: nobody knows.
+  const other = await open(t, 'ch-1', { before: f => { free(f); f.data.chats[0].model = 'deep'; } });
+  await choose(other.frame, { model: 'plain' });
+  await other.frame.click('toggle-panel');
+  assert.match(panel(other.frame), /Connect doesn’t know whether its tools wait/);
+  await endAll(fake);
+});
+test('the menu of models in such a chat: which ones don’t go, and the assistant’s own first, by its name', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: f => { barred(f); f.data.models.reverse(); } });
+  await frame.click('open-picker', { kind: 'model' });
+  const not = 'Not while this chat asks before every tool';
+  assert.deepEqual(rows(frame), [['', `As this chat is set Deep model · ${not}`, true], ['plain', 'Plain model The assistant’s own · The default', false], ['deep', `Deep model ${not}`, false]]);
+  await frame.click('pick-model', { id: 'plain' });
+  await frame.click('open-picker', { kind: 'model' });
+  assert.deepEqual(rows(frame).map(r => r[2]), [false, true, false]);
+  await frame.key('Escape');
+  await frame.write('And winter?');
+  await frame.key('Enter');
+  assert.equal(sent(fake).at(-1).model, 'plain');
+  await endAll(fake);
 });
 test('a message to such a model goes without a question, from the page and from Connect; that its tools don’t ask stays to be read', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: free });
