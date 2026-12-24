@@ -144,23 +144,19 @@ test('“ask” can’t be changed, and the message goes to such a model: that i
   await frame.dropFiles([{ file: 'h-1', name: 'chart.png', size: 40 }]);
   assert.match(hint(frame), /can’t be kept with Deep model.*Deep model can’t read pictures/);
 });
-test('Connect asks before a message to such a model: No leaves it in the box without a word, Yes sends it', async t => {
+test('a message to such a model goes without a question, from the page and from Connect; that its tools don’t ask stays to be read', async t => {
   const { fake, frame } = await open(t, 'ch-1', { before: free });
   await choose(frame, { model: 'deep' });
+  await frame.click('toggle-panel');
+  // Whatever Connect would ask, the user says No to.
   fake.answer = false;
   await frame.write('And winter?');
   await frame.key('Enter');
-  assert.equal(box(frame).value, 'And winter?');
-  assert.match(hint(frame), /^Return sends/);
-  assert.deepEqual(frame.notices, []);
-  assert.equal(fake.data.chats[0].turns.length, 1);
-  fake.answer = true;
-  await frame.key('Enter');
-  assert.equal(box(frame).value, '');
-  assert.equal(fake.data.chats[0].turns.length, 2);
+  assert.deepEqual([box(frame).value, frame.notices, frame.sheet ?? null, sent(fake).length], ['', [], null, 1]);
+  assert.match(panel(frame), /Its tools run without asking\./);
   await endAll(fake);
 });
-test('“Don’t allow” where the calls after it can’t be held back: Connect asks first, and its No changes nothing here', async t => {
+test('“Don’t allow” where the calls after it can’t be held back goes without a question, too', async t => {
   const { fake, frame } = await open(t);
   await send(fake, frame);
   const stream = await last(fake);
@@ -169,14 +165,10 @@ test('“Don’t allow” where the calls after it can’t be held back: Connect
   await settle();
   free(fake);
   fake.data.chats[0].model = 'deep';
-  const before = thread(frame);
-  assert.match(words(before), /A tool waits for your OK/);
+  assert.match(words(thread(frame)), /A tool waits for your OK/);
   fake.answer = false;
   await frame.click('deny');
-  assert.equal(thread(frame), before);
-  assert.deepEqual([frame.notices, fake.asked('chat.deny').length, fake.asked('chat.get').length], [[], 1, 1]);
-  fake.answer = true;
-  await frame.click('deny');
   assert.doesNotMatch(words(thread(frame)), /waits for your OK/);
+  assert.deepEqual([frame.notices, fake.asked('chat.deny').length], [[], 1]);
   await endAll(fake);
 });

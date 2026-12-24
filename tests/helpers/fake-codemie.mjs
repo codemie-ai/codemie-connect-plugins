@@ -13,7 +13,7 @@
 //   fake.tick(stream); fake.drop(stream);           // 25 s went by without news; Connect let it go
 //   fake.forgets = true;                    // CodeMie stores no answer that was stopped or failed;
 //                                           // 'turn': nor its question, when that has no other
-//   fake.data.models[1].waits = false;      // its tools can't be made to wait: Connect asks before a message
+//   fake.data.models[1].waits = false;      // its tools can't be made to wait
 //   fake.data.chats[0].tooLong = true;      // its running answer is more than Connect can follow
 //   fake.dropped.set('h-1', 'plan.pdf'); fake.refused.set('plan.pdf', 'It is too large.');
 import assert from 'node:assert/strict';
@@ -291,8 +291,6 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
   const toldOf = (who, ...more) => { const now = { ...applied(who, ...more), ...(who.unsure ? { policy: null } : {}) }; assert.ok(isPolicy(now.policy)); return now; };
   /** When Connect asks before it does what it is told. */
   const needsYes = {
-    'chat.send': ({ chat, assistant: who, model }) => runsFree(found(assistants(), who), model, data.chats.find(c => c.id === chat)?.model),
-    'chat.deny': ({ chat }) => { const c = chatOf(chat); return runsFree(found(assistants(), c.assistant.id), c.model); },
     'chat.policy': ({ chat, assistant: id, policy }) => rank(policy) < rank(policyOf(chatOf(chat), found(assistants(), id))),
   };
   assert.deepEqual(Object.keys(needsYes).sort(), Object.keys(OPS).filter(op => OPS[op].asks).sort(), 'the fake knows when Connect asks');
