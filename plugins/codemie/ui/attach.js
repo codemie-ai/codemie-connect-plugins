@@ -56,12 +56,19 @@ on('file-again', el => {
   return upload([c], ...c.again);
 });
 on('attach', () => {
+  if (picking()) return undefined;
+  const s = S.chat;
   const unit = unitOf();
+  // Connect chooses and uploads in one call: until it is back the message waits for its files (`isAdding`).
+  s.adding = unit;
   return once('attach', async () => {
-    const { files, failed } = await call('files.pick', {});
-    // Meanwhile the message may have gone to another assistant's new chat.
-    add(nowOf(unit).draft, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
-    redraw();
+    try {
+      const { files, failed } = await call('files.pick', {});
+      // Meanwhile the message may have gone to another assistant's new chat.
+      add(nowOf(unit).draft, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
+    } finally {
+      s.adding = null;
+    }
   });
 });
 

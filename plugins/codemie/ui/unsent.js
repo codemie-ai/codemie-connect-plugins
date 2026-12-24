@@ -25,11 +25,16 @@ const blank = assistant => ({
 const keyOf = assistant => `${NEW}:${assistant ?? ''}`;
 const isSending = unit => !!unit?.draft.sending;
 const isUntouched = p => Object.keys(NOTHING).every(k => (Array.isArray(p[k]) ? !p[k].length : p[k] === NOTHING[k]));
-const isBlank = ({ draft: d, picks }) => !d.text.trim() && !d.files.length && !d.sending && isUntouched(picks);
+function isBlank(unit) {
+  const { draft: d, picks } = unit;
+  return !d.text.trim() && !d.files.length && !isAdding(unit) && !d.sending && isUntouched(picks);
+}
 /** Two texts of a message box in one. */
 export const joined = (...texts) => texts.map(t => t.trim()).filter(Boolean).join('\n\n');
 /** The unit that has this one's content now. */
 export function nowOf(unit) { let u = unit; while (u.into) u = u.into; return u; }
+/** Files are being chosen and uploaded for this unit (attach.js), or the window for that is still open. */
+export const isAdding = unit => !!S.chat.adding && nowOf(S.chat.adding) === unit;
 
 // ---------------------------------------------------------------- the one on screen
 /** The key of the place on screen; a new chat's names its assistant, once that is known. */
@@ -265,8 +270,10 @@ export async function fit(unit, words = []) {
 }
 
 // ---------------------------------------------------------------- a meeting's notes, and what waits
-/** Files are being read for this unit (draft.js): sent without them, they would come into the next message. */
-export const awaitsFiles = unit => S.chat.coming.some(c => nowOf(c.unit) === unit);
+/** A meeting's notes are being read for this unit (draft.js). */
+export const awaitsNotes = unit => S.chat.coming.some(c => nowOf(c.unit) === unit);
+/** Files are on their way to this unit: sent without them, they would come into the next message. */
+export const awaitsFiles = unit => awaitsNotes(unit) || isAdding(unit);
 export const hasContent = unit => !!unit.draft.text.trim() || unit.draft.files.length > 0 || awaitsFiles(unit);
 const all = () => [...S.chat.units.values(), ...S.chat.aside];
 /** Something of the user's is only here. */
@@ -278,8 +285,9 @@ export function unsent() {
   const s = S.chat;
   const here = s.at.id ? null : unitOf();
   const fresh = [...s.units].filter(([key]) => key.startsWith(`${NEW}:`)).map(([, unit]) => unit);
+  const wordsOf = ({ text, files }) => text.trim().split('\n')[0].slice(0, 80) || files.map(f => f.name).join(', ');
   return [...fresh, ...s.aside].filter(u => u !== here && !isSending(u) && hasContent(u))
-    .map(({ assistant, draft: d }) => ({ assistant, words: d.text.trim().split('\n')[0].slice(0, 80) || d.files.map(f => f.name).join(', ') || 'Meeting notes' }));
+    .map(u => ({ assistant: u.assistant, words: wordsOf(u.draft) || (awaitsNotes(u) ? 'Meeting notes' : 'Files') }));
 }
 
 /** The message that was being changed is gone, or isn't the last one any more: under its number there may

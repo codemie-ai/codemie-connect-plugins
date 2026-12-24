@@ -8,7 +8,7 @@ import { stay } from './live.js';
 import { seen } from './onway.js';
 import { modelName, openPicker, projectOf, sightless, unkept } from './pickers.js';
 import { editLast, endEdit, say, sendDraft, whyNot } from './send.js';
-import { answerer, awaitsFiles, draftOf, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
+import { answerer, awaitsNotes, draftOf, isAdding, joined, MOST_SKILLS, nowOf, picksOf, stepAside, unitOf } from './unsent.js';
 
 // ---------------------------------------------------------------- drawing
 const choice = (label, kind, { ic, n = 0, on: isOn = n > 0, act = 'open-picker', title = label, disabled = false } = {}) =>
@@ -37,6 +37,8 @@ function hint() {
   if (d.trouble?.isOpen) return [`<b>It isn’t known whether CodeMie has your message. ${esc(whyOf(d.trouble))}</b> ${lookedFor(d)} ${unkept()}`, true];
   if (d.trouble) return [`<b>Not sent. ${esc(whyOf(d.trouble))}</b> Your message is still here. ${unkept()}`, true];
   if (why === 'account') return [S.account.state === 'expired' ? 'Sign in to send. What you typed is kept.' : ''];
+  // Said without a try: Send is off, and a click on it says nothing.
+  if (why === 'files' && isAdding(unitOf())) return ['Files are still being added. You can send once they are here, or once the window where you choose them is closed.', true];
   const held = d.held && {
     looking: 'Looking whether CodeMie has this message already. Send it in a moment.',
     answering: `${esc(nameOf(lastAnswer(seen())?.assistant) || 'The assistant')} is still answering. Your message stays here: send it when the answer is done, or stop the answer.`,
@@ -63,8 +65,9 @@ export function composerHtml() {
   const words = takesWords(who);
   // A button that isn't there leaves its place: Connect draws by position.
   const slot = html => `<span class="slot">${html}</span>`;
-  const reading = awaitsFiles(unitOf());
-  const chips = d.files.map(chipHtml).join('') + (reading ? `<span class="file up"><span class="spin"></span><span class="cut">Meeting notes<small>Reading…</small></span></span>` : '');
+  const unit = unitOf();
+  const coming = words => `<span class="file up"><span class="spin"></span><span class="cut">${words}</span></span>`;
+  const chips = d.files.map(chipHtml).join('') + (awaitsNotes(unit) ? coming('Meeting notes<small>Reading…</small>') : '') + (isAdding(unit) ? coming('Adding files…') : '');
   const model = modelName();
   // The slots are always there: Connect draws by position, and the box must stay the same element.
   return `<div class="overs">`
