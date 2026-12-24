@@ -44,8 +44,9 @@ don't want them.
 - Connect copies 10 000 characters at most at once; the plugin tells you when a longer text was cut.
 - CodeMie draws the diagrams, and keeps each picture among your files there, as it does for its own window. A server can
   be set up to have them drawn by a public service on the web, which then gets the diagram's code. The plugin asks for a
-  diagram only when it is on screen. One that looks as if it could load something from the web waits until you click
-  **Draw it**. The plugin can't be certain to notice every such diagram. The server's administrator can rule it out: by
+  diagram by itself only when it is on screen and the plugin knows everything in it: the common kinds, with plain text
+  and colours. Any other waits until you click **Draw it**, as drawing it could load something from the web. That makes
+  it less likely that a diagram does so unasked, but it is no guarantee. The server's administrator can rule it out: by
   having diagrams drawn by a service of their own that has no way to the internet.
 - Assistants and skills are made and changed in CodeMie, in the browser.
 
