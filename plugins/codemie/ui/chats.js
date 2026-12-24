@@ -71,9 +71,8 @@ function merge(rail, items, asked) {
 }
 /** The chats that CodeMie doesn't have any more go: `came` are the ones it has, of all that were used after
  *  `since`. One that was made or changed here after it was asked stays. */
-function drop(rail, came, since, asked) {
-  rail.items = rail.items.filter(c => came.has(c.id) || c.isNew || c.change > asked || toldAt(c) <= since);
-}
+const stays = (c, came, since, asked) => came.has(c.id) || c.isNew || c.change > asked || toldAt(c) <= since;
+function drop(rail, came, since, asked) { rail.items = rail.items.filter(c => stays(c, came, since, asked)); }
 const idsOf = items => new Set(items.map(c => c.id));
 /** All of them are here: `came`. */
 function done(rail, came, asked) {
@@ -86,7 +85,9 @@ const begin = (rail, top) => Object.assign(rail, { top, page: rail.last, isDown:
  *  CodeMie gives pages by their number only. A chat that is deleted elsewhere moves the ones below it up by one, and
  *  going down the list the next page would leave one out. So the pages count on the way up from the last one: there
  *  such a chat comes twice. One that is used or made elsewhere moves others down, where they would be left out on the
- *  way up: then the first page isn't what it was. When neither is so, nothing has moved, and no chat is missing. */
+ *  way up: then the first page isn't what it was. When neither is so, nothing has moved, and no chat is missing.
+ *  But Connect leaves the chats of workflows out, and says nothing of them: one that comes while another is the last of
+ *  the first page moves the others unseen. So a chat that was here is gone only when it hasn't come twice (`out`). */
 function goOn(rail, { items, more }, asked) {
   const ids = idsOf(items);
   if (!more) rail.last = rail.page;
@@ -98,7 +99,10 @@ function goOn(rail, { items, more }, asked) {
   if (rail.isDown) Object.assign(rail, { isDown: false, came: new Set(), isSame: true });
   for (const id of ids) { if (rail.came.has(id)) rail.isSame = false; rail.came.add(id); }
   if (rail.page > 0) { rail.page -= 1; return; }
-  if (rail.isSame && ids.size === rail.top.size && [...ids].every(id => rail.top.has(id))) done(rail, rail.came, asked);
+  const out = idsOf(rail.items.filter(c => !stays(c, rail.came, -Infinity, asked)));
+  const isSure = [...out].every(id => rail.out.has(id));
+  rail.out = out;
+  if (isSure && rail.isSame && ids.size === rail.top.size && [...ids].every(id => rail.top.has(id))) done(rail, rail.came, asked);
   else if ((rail.times += 1) < TIMES) begin(rail, ids);
   else giveUp(rail);
 }

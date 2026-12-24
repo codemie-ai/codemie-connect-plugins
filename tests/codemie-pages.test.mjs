@@ -83,6 +83,33 @@ test('one chat is deleted, used or made elsewhere after any page: at the border 
     }
   }
 });
+test('a workflow’s chat, which Connect leaves out unseen, comes while another is the last of the first page', async t => {
+  // At 9, 19 and 29 are the last ones of their pages.
+  for (const hidden of [[9], [9, 19], [9, 19, 29], [8, 9]]) {
+    for (let n = 1; n <= 7; n += 1) {
+      for (const isFirst of [true, false]) {
+        let end;
+        const what = { [n]: elsewhere.run };
+        const { fake } = await open(t, 'new', { before: f => { many(35)(f); for (const i of hidden) f.data.chats[i].isWorkflow = true; if (isFirst) end = between(f, what); } });
+        await rest();
+        if (!isFirst) { end = between(fake, what); await again(); }
+        end();
+        assert.deepEqual([missing(fake), S.chat.rail.isCut], [[], false], `${hidden} after page ${n}, ${isFirst ? 'first' : 'later'}`);
+      }
+    }
+  }
+});
+test('a chat that didn’t come on the way down, as a workflow’s was deleted unseen, and is moved off its page on the way up', async t => {
+  const { remove, use, add, run } = elsewhere;
+  const cases = [{ 5: add }, { 5: run }, { 5: f => use(f, 30) }, { 5: add, 6: f => remove(f, 0) }, { 5: run, 6: f => remove(f, 0) }];
+  for (const [i, what] of cases.entries()) {
+    let end;
+    const { fake } = await open(t, 'new', { before: f => { many(35)(f); f.data.chats[12].isWorkflow = true; end = between(f, { 2: x => remove(x, 12), ...what }); } });
+    await rest();
+    end();
+    assert.deepEqual([missing(fake), S.chat.rail.isCut], [[], false], `case ${i}`);
+  }
+});
 test('several of them in one reading, also one that is made and deleted before the end', async t => {
   const { remove, use, add, run } = elsewhere;
   const cases = [
@@ -113,7 +140,7 @@ test('whatever is done in whatever order: as long as the list says that all are 
       assert.deepEqual(missing(fake), [], `round ${round}, ${isFirst ? 'first' : 'later'}`);
     });
   }
-  assert.ok(whole > 110, `${whole} of 120 were read to the end`);
+  assert.ok(whole > 100, `${whole} of 120 were read to the end`);
 });
 test('a chat that is really gone leaves the list: with the reading it was deleted before, or with the next', async t => {
   await both(t, 35, { 1: f => elsewhere.remove(f, 25) }, (fake, isFirst) => assert.deepEqual(gone(fake), [], isFirst ? 'first' : 'later'));
@@ -121,7 +148,8 @@ test('a chat that is really gone leaves the list: with the reading it was delete
   await rest();
   for (const i of [30, 12, 3]) elsewhere.remove(fake, i);
   await again();
-  assert.deepEqual([missing(fake), gone(fake), pages(fake).length], [[], [], 12]);
+  // Seven, then five, and four more to be sure of it.
+  assert.deepEqual([missing(fake), gone(fake), pages(fake).slice(7)], [[], [], [0, 3, 2, 1, 0, 3, 2, 1, 0]]);
   // Of a page that was read already.
   const end = between(fake, { 3: f => elsewhere.remove(f, 25) });
   await again();
@@ -152,6 +180,13 @@ test('all that is left comes with the first page while another page is on its wa
   release();
   await rest();
   assert.deepEqual([here(), S.chat.rail.more, S.chat.rail.isCut], [there(fake), false, false]);
+});
+test('a chat that was begun here, and that CodeMie doesn’t list yet, stays and makes no more reading', async t => {
+  const { fake } = await open(t, 'new', { before: many(35) });
+  await rest();
+  S.chat.rail.items.push({ ...S.chat.rail.items[0], id: 'ch-own', isNew: true });
+  await again();
+  assert.deepEqual([pages(fake).slice(7), here().includes('ch-own')], [[0, 3, 2, 1, 0], true]);
 });
 test('chats that change all the time: it comes to an end, nothing that was here is lost, and the list doesn’t say that it is whole', async t => {
   const all = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i, f => elsewhere.use(f, 15)]));

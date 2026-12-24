@@ -46,8 +46,8 @@ export const fresh = () => ({
     /** Reading all of them (`goOn` in chats.js): the page that is next, whether there are more to read and one is
      *  being read, on the way down the list or up again, the last page there was, how many times it had to begin
      *  anew, what the first page had when it began and which chats have come on the way up, whether nothing has
-     *  moved, and why it stopped. */
-    page: 1, more: false, isReading: false, isDown: true, last: 1, times: 0, top: new Set(), came: new Set(), isSame: true, lost: null,
+     *  moved, which chats of the list didn't come the last time, and why it stopped. */
+    page: 1, more: false, isReading: false, isDown: true, last: 1, times: 0, top: new Set(), came: new Set(), isSame: true, out: new Set(), lost: null,
     /** `whole`: when all were here last; `isCut`: but for some, there are too many or they never stop changing;
      *  `first`: how many are on the first page; `gone`: deleted here; `made`: by the messages that were sent here. */
     whole: 0, isCut: false, first: 0, gone: new Set(), made: new Set(),
