@@ -22,6 +22,13 @@ export const isCopy = d => !!d.doubt && isSameBox(boxOf(d), d.doubt.put);
 export const isLooking = d => d.doubt?.look === 'running' && isCopy(d);
 /** Nobody has seen yet that CodeMie doesn't have the copy: a reading may still take it away. */
 export const mayLeave = d => isCopy(d) && d.doubt.look !== 'done';
+/** Files come that were asked for when the doubt was `then`. A copy that came back since isn't what they are for: it
+ *  can still leave them. Files for the copy itself are a change of it. */
+export function takeFiles(d, files, then) {
+  const of = d.doubt !== then && isCopy(d) ? d.doubt : null;
+  d.files = [...d.files, ...files];
+  if (of) Object.assign(of, { was: { ...of.was, files: [...of.was.files, ...files] }, put: boxOf(d) });
+}
 /** CodeMie has the message: its copy goes. False when the user has changed it: then it stays. */
 export function settle(d) {
   const goes = isCopy(d);

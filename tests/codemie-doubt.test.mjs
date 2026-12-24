@@ -162,6 +162,107 @@ test('what was typed while it was on its way stays, whether it is found or not',
     await endAll(fake);
   }
 });
+test('files that were being chosen for the next message when a lost one came back: it leaves the box, and they stay with what was typed since', async t => {
+  for (const route of ['ch-1', 'new/as-ledger']) {
+    for (const [end, typed] of [['found', ''], ['found', 'And two oars'], ['not there', 'And two oars'], ['not found out', 'And two oars']]) {
+      const { fake, frame } = await open(t, route);
+      const [op, says] = [route === 'ch-1' ? 'chat.get' : 'chat.list', `${route}: ${end}, “${typed}”`];
+      if (end === 'found') lose(fake); else fake.fail('chat.send', 'slow');
+      const [asks, dialog] = [fake.hold('chat.send'), fake.hold('files.pick')];
+      await frame.dropFiles([{ file: 'h-1', name: 'boats.pdf', size: 900 }]);
+      await frame.write('Order ten boats');
+      await press(frame);
+      await frame.click('attach');
+      if (typed) await frame.write(typed);
+      const reading = fake.hold(op);
+      if (end === 'not found out') fake.fail(op, 'offline');
+      asks.release();
+      await settle();
+      const both = ['Order ten boats', typed].filter(Boolean).join('\n\n');
+      assert.deepEqual([boxOf(frame).value, chips(frame).length], [both, 2], says);
+      dialog.release();
+      await settle();
+      assert.deepEqual([boxOf(frame).value, chips(frame).map(c => c[0])], [both, ['ready', 'ready']], says);
+      // Until it is known, the same doesn't go once more with these files.
+      await press(frame);
+      assert.equal(sent(fake).length, 1, says);
+      reading.release();
+      await settle();
+      const isThere = end === 'found';
+      assert.deepEqual([boxOf(frame).value, chips(frame).length, sent(fake).length], [isThere ? typed : both, isThere ? 1 : 2, 1], says);
+      if (isThere) {
+        assert.match(chips(frame)[0][1], /^plan\.txt/);
+        assert.equal(questions(frame).at(-1), 'Order ten boats');
+        await endAll(fake);
+        await frame.write('Paint them');
+        await press(frame);
+        assert.deepEqual([sent(fake).at(-1).text, sent(fake).at(-1).files.length], ['Paint them', 1], says);
+      }
+      fake.heal('chat.send');
+      await endAll(fake);
+    }
+  }
+});
+test('files chosen after the lost message came back are a change of it: it stays with them', async t => {
+  for (const route of ['ch-1', 'new/as-ledger']) {
+    const { fake, frame } = await open(t, route);
+    lose(fake);
+    await frame.write('Order ten boats');
+    const [reading, dialog] = [fake.hold(route === 'ch-1' ? 'chat.get' : 'chat.list'), fake.hold('files.pick')];
+    await press(frame);
+    assert.equal(boxOf(frame).value, 'Order ten boats');
+    await frame.click('attach');
+    dialog.release();
+    await settle();
+    reading.release();
+    await settle();
+    assert.deepEqual([boxOf(frame).value, chips(frame).map(c => c[0])], ['Order ten boats', ['ready']], route);
+    await endAll(fake);
+  }
+});
+test('the lost message was changed before the files came that were chosen for the next one: it stays as it is now, with them', async t => {
+  for (const route of ['ch-1', 'new/as-ledger']) {
+    const { fake, frame } = await open(t, route);
+    lose(fake);
+    const [asks, dialog] = [fake.hold('chat.send'), fake.hold('files.pick')];
+    await frame.write('Order ten boats');
+    await press(frame);
+    await frame.click('attach');
+    const reading = fake.hold(route === 'ch-1' ? 'chat.get' : 'chat.list');
+    asks.release();
+    await settle();
+    await frame.write('Order ten red boats');
+    dialog.release();
+    await settle();
+    reading.release();
+    await settle();
+    assert.deepEqual([boxOf(frame).value, chips(frame).map(c => c[0])], ['Order ten red boats', ['ready']], route);
+    await endAll(fake);
+  }
+});
+test('a meeting’s notes that were being read for a new chat when a lost message came back there: it leaves the box, and they stay', async t => {
+  for (const isLate of [false, true]) {
+    let give;
+    const notes = new Promise(done => { give = done; });
+    const { fake, frame } = await open(t, 'new/as-ledger', { commands: { notes: () => notes } });
+    lose(fake);
+    const asks = fake.hold('chat.send');
+    await frame.write('Order ten boats');
+    await press(frame);
+    await frame.slots['call.menu'][0].run({ call: { name: 'm-1', title: 'Planning', notes: true } });
+    await settle();
+    const reading = fake.hold('chat.list');
+    asks.release();
+    await settle();
+    assert.equal(boxOf(frame).value, 'Order ten boats');
+    // They come before the message is found, or after.
+    const steps = [() => give({ title: 'Planning', text: 'Tea.' }), () => reading.release()];
+    for (const step of isLate ? steps.reverse() : steps) { step(); await settle(); }
+    assert.deepEqual([S.chat.at.id, boxOf(frame).value, chips(frame).map(c => c[0])], [null, '', ['kept']]);
+    assert.match(notice(frame), /^CodeMie has your message to Ledger reader: it is in the chat “Order ten boats”\.$/);
+    await endAll(fake);
+  }
+});
 test('a changed question: what stood in the box before is back once CodeMie shows the new one', async t => {
   const { fake, frame } = await open(t);
   await frame.write('Half a thought');

@@ -27,14 +27,14 @@ const isSending = unit => !!unit?.draft.sending;
 const isUntouched = p => Object.keys(NOTHING).every(k => (Array.isArray(p[k]) ? !p[k].length : p[k] === NOTHING[k]));
 function isBlank(unit) {
   const { draft: d, picks } = unit;
-  return !d.text.trim() && !d.files.length && !isAdding(unit) && !d.sending && isUntouched(picks);
+  return !d.text.trim() && !d.files.length && !awaitsFiles(unit) && !d.sending && isUntouched(picks);
 }
 /** Two texts of a message box in one. */
 export const joined = (...texts) => texts.map(t => t.trim()).filter(Boolean).join('\n\n');
 /** The unit that has this one's content now. */
 export function nowOf(unit) { let u = unit; while (u.into) u = u.into; return u; }
-/** What the files go into that are being chosen (attach.js), `{unit, isChange, isOff}`: the question that was being
- *  changed at the click, or the next message, also while that stands behind a changed question. Null when the
+/** What the files go into that are being chosen (attach.js), `{unit, isChange, isOff, doubt}`: the question that was
+ *  being changed at the click, or the next message, also while that stands behind a changed question. Null when the
  *  change was given up. */
 export function fillsNow({ unit, isChange, isOff }) {
   const { draft: d } = nowOf(unit);

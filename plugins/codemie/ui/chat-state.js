@@ -22,8 +22,9 @@ export const fresh = () => ({
   /** The chat a first message became while the page was closed: `{id, assistant}`, for who comes back. */
   born: null,
   /** What isn't sent yet (unsent.js): by key, the text and files of each message box with what they go
-   *  with; the ones that have left their place to another; files that are being read, `{given, unit}`; and the
-   *  one for which files are being chosen and uploaded, one at a time (`fillsNow` in unsent.js). */
+   *  with; the ones that have left their place to another; files that are being read, `{given, unit, doubt}`; and
+   *  the one for which files are being chosen and uploaded, one at a time (`fillsNow` in unsent.js). `doubt`: the one
+   *  there was when they were asked for (`takeFiles` in doubt.js). */
   units: new Map(), aside: [], coming: [], adding: null,
   /** What is still to be said about them, once the page is on screen. */
   untold: [],

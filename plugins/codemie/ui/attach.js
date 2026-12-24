@@ -4,6 +4,7 @@ import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, plain, redr
 import { offerBox } from './box.js';
 import { noFiles, pageOpen } from './chat-state.js';
 import { base64 } from './draft.js';
+import { takeFiles } from './doubt.js';
 import { draftOf, fillsNow, nowOf, tell, unitOf } from './unsent.js';
 
 export const MOST_FILES = 20;
@@ -16,12 +17,13 @@ let made = 0;
  *  is sent), `up` (on its way), `ready` (with `file`, its token) or `bad` (it can't go, `message` says why). `again` is the call that uploads
  *  it alone, for as long as that makes sense. */
 const chip = (name, size, more) => ({ key: `f-${made += 1}`, name, size, state: 'up', ...more });
-/** Adds chips to a draft as far as a message takes them, and says when some are left out. */
-function add(d, chips) {
+/** Adds chips to a draft as far as a message takes them, and says when some are left out. `then` is the doubt
+ *  (doubt.js) there was when the user asked for them. */
+function add(d, chips, then = d.doubt) {
   const room = Math.max(0, MOST_FILES - d.files.length);
   const taken = chips.slice(0, room);
   if (chips.length > room) tell(`A message takes up to ${MOST_FILES} files. ${chips.length - room === 1 ? 'One was' : `${chips.length - room} were`} left out.`);
-  d.files = [...d.files, ...taken];
+  takeFiles(d, taken, then);
   return taken;
 }
 /** Names the files of these that weren't taken, for who isn't at their message: there each says it itself. */
@@ -70,7 +72,7 @@ on('attach', () => {
   const s = S.chat;
   const unit = unitOf();
   // Connect chooses and uploads in one call: until it is back the message waits for its files (`isAdding`).
-  const adding = { unit, isChange: !!unit.draft.edit, isOff: false };
+  const adding = { unit, isChange: !!unit.draft.edit, isOff: false, doubt: unit.draft.doubt };
   s.adding = adding;
   return once('attach', async () => {
     try {
@@ -84,7 +86,7 @@ on('attach', () => {
         return;
       }
       const { files, failed } = got;
-      tellBad(unit, add(to, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]));
+      tellBad(unit, add(to, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))], adding.doubt));
     } finally {
       s.adding = null;
     }
@@ -108,9 +110,9 @@ export function paste(event) {
     }));
 }
 /** A meeting's notes, `[{name, type, data}]`. The user handed over no file, so they stay in the page until the
- *  message is sent. Whoever answers there takes no files: said at once; another one may take them. */
-export function put({ assistant, draft: d }, files) {
-  add(d, files.map(f => chip(f.name, null, { state: 'kept', again: ['files.paste', f] })));
+ *  message is sent. Whoever answers there takes no files: said at once; another one may take them. `then` as for `add`. */
+export function put({ assistant, draft: d }, files, then) {
+  add(d, files.map(f => chip(f.name, null, { state: 'kept', again: ['files.paste', f] })), then);
   d.held = !!noFiles(d.to ?? { id: assistant });
 }
 /** Uploads the kept ones among a message's files, before it is sent; fails when one of them can't go. */

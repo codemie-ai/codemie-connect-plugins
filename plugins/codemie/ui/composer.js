@@ -150,13 +150,13 @@ export function takeDraft() {
     p.skills = skills.slice(0, MOST_SKILLS);
     // What was typed for this assistant before stays in front.
     if (given.text && !given.send) d.text = joined(d.text, given.text);
-    if (given.reading || given.files.length || given.trouble) s.coming.push({ given, unit });
+    if (given.reading || given.files.length || given.trouble) s.coming.push({ given, unit, doubt: d.doubt });
     if (given.send && given.text) say(given.text);
   }
   for (const c of s.coming.filter(x => !x.given.reading)) {
     s.coming = s.coming.filter(x => x !== c);
     if (c.given.trouble) toast(c.given.trouble);
-    if (c.given.files.length) put(nowOf(c.unit), c.given.files);
+    if (c.given.files.length) put(nowOf(c.unit), c.given.files, c.doubt);
     isChanged = true;
   }
   if (isChanged) { showDraft(); redraw(); }
