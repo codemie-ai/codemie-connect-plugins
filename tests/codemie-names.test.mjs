@@ -86,6 +86,16 @@ test('nor has it one that says how an emoji is drawn, except behind an emoji', (
     for (const [a, b] of [['r', 'm -rf'], ['rm ', '-rf'], ['', 'rm'], ['rm', ''], ['1', '2'], ['1', ''], ['م', 'ن'], ['☀️', ''], ['🇺🇦', ''], ['x\n', '']]) assert.equal(plainText(a + s + b), a + code + b, JSON.stringify([a, b]));
   }
 });
+test('nor a sign that no font draws, in its block or behind Copy; a picture of braille letters keeps its empty ones', async t => {
+  const signs = ['\ufffc', '\u{110b1}', '\u{11d45}', '\u{11d97}'];
+  for (const c of signs) assert.equal(plainText(`rm${c} -rf`), `rm\\u{${c.codePointAt(0).toString(16)}} -rf`);
+  assert.equal(plainText('⠋\u2800⠙'), '⠋\u2800⠙');
+  const { frame } = await open(t, 'ch-1', { before: fake => { fake.data.chats[0].turns = [turn(0, 'And?', [answer(`\`\`\`sh\nrm${signs.join('')} -rf ⠋\u2800⠙\n\`\`\``)])]; } });
+  const code = frame.doc.querySelector('.code code').textContent;
+  assert.equal(code, 'rm\\u{fffc}\\u{110b1}\\u{11d45}\\u{11d97} -rf ⠋\u2800⠙');
+  await frame.click('copy-code');
+  assert.equal(frame.copied.at(-1), code);
+});
 test('200 000 such characters are read in one go', () => {
   for (const piece of ['می\u200cخ', 'م', '\u200c', 'م\u200c', '👩\u200d', '👩🏽\u200d', '\u064e', 'a\u200d', '☀\ufe0f', '\ufe0f']) {
     const [part, whole] = [12_500, 200_000].map(n => piece.repeat(Math.ceil(n / piece.length)));

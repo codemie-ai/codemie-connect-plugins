@@ -13,12 +13,13 @@ export const exact = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
 export const esc = v => exact(prose(v));
 
 const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+/** What nobody sees; the last four are signs that no font draws. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\ufffc\u{110b1}\u{11d45}\u{11d97}]/gu;
 /** England, Scotland and Wales have a flag made of such characters. */
 const RUNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|\p{Default_Ignorable_Code_Point}+/gu;
 const TURNS = /[\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
-/** In a name also the signs that no font draws; a text may have a picture of braille letters, with empty ones. */
-const IN_NAME = new RegExp(`${UNSEEN.source}|[\\u2800\\ufffc\\u{110b1}\\u{11d45}\\u{11d97}]`, 'gu');
+/** In a name also the empty braille letter; a longer text may have a picture made of such letters. */
+const IN_NAME = new RegExp(`${UNSEEN.source}|\\u2800`, 'gu');
 /** What says whether an emoji is drawn as a picture or as a sign. */
 const isStyle = c => c === '\ufe0e' || c === '\ufe0f';
 const EMOJI = /\p{Extended_Pictographic}$/u;
