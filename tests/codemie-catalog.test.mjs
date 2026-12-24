@@ -141,7 +141,7 @@ test('hostile text in every field stays text, attributes included', async t => {
   codemie.data.account.projects = [{ name: EVIL, title: EVIL, admin: false }];
   const pages = [
     await frame.show('assistants'), await frame.show('assistants', 'as-evil'), await frame.show('skills'), await frame.show('skills', 'sk-evil'),
-    await frame.click('file-text', { path: EVIL }), await frame.show('skills'), await frame.click('tab', { page: 'skills', id: 'installed' }), await frame.section(),
+    await frame.click('file-text', { path: EVIL }), await frame.show('skills'), await frame.click('tab', { page: 'skills', id: 'installed' }), await frame.card(),
   ];
   for (const html of pages) {
     assert.doesNotMatch(html, /<img/);
@@ -473,7 +473,7 @@ test('on this Mac stays open when the user signs out', async t => {
   const { frame } = await start(t);
   await frame.show('skills');
   await frame.click('tab', { page: 'skills', id: 'installed' });
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   assert.match(read(await frame.show('skills')), /You are not signed in.*meeting-digest/);
 });

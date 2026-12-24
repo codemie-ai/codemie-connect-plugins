@@ -12,7 +12,7 @@ const read = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g
 
 test('another server with the same name: nothing of the first stays', async t => {
   const { codemie, frame } = await start(t);
-  await frame.section();
+  await frame.card();
   await frame.show('assistants');
   S.assistants.q = 'tide';
   S.draft = { text: 'about the first server' };
@@ -25,7 +25,7 @@ test('another server with the same name: nothing of the first stays', async t =>
   assert.match(html, /tides\.example\.com[\s\S]*Reef guide/);
   assert.doesNotMatch(html, /Ledger reader|Lamp keeper/);
   assert.deepEqual([S.assistants.q, S.draft], ['', null]);
-  const settings = await frame.section();
+  const settings = await frame.card();
   assert.match(settings, /Reef guide/);
   assert.doesNotMatch(settings, /Ledger reader/);
 });
@@ -37,7 +37,7 @@ test('an ended session that comes without a name: the pages live with it, and so
   codemie.data.account = { state: 'expired', name: 'Mira Holt', origin: ORIGIN, role: null, projects: [], features: {} };
   await frame.click('tab', { page: 'assistants', id: 'marketplace' });
   for (const id of ['chat', 'assistants', 'skills', 'analytics']) assert.match(await frame.show(id), /sign-in has ended/, id);
-  assert.match(await frame.section(), /sign-in has ended/);
+  assert.match(await frame.card(), /sign-in has ended/);
   await frame.show('assistants');
   assert.equal(S.assistants.q, 'tide', 'taken as the same person until somebody signs in');
   codemie.person = { username: 'oskar.lind', name: 'Oskar Lind' };
@@ -128,14 +128,14 @@ test('the host half hears of every change of the account, whoever finds it, and 
   Object.assign(codemie.data.account, { state: 'in', username: 'oskar.lind', name: 'Oskar Lind' });
   await frame.show('assistants');
   assert.equal(heard(), 2, 'somebody else signed in, in another window of Connect');
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   assert.equal(heard(), 3, 'signing out is told once');
   await frame.click('sign-in');
   assert.equal(heard(), 4, 'and so is signing in');
   codemie.data.account.state = 'expired';
   await frame.hide();
-  await frame.section();
+  await frame.card();
   await frame.click('sign-in');
   assert.equal(heard(), 5, 'also when only the host half can have seen that the session ended');
 });
@@ -181,9 +181,55 @@ test('somebody else has signed in, seen while a sheet or a menu is open: both cl
   }
 });
 
+test('Settings → Plugins → CodeMie holds the account and both choices; Connect draws the two notices under them', async t => {
+  const { frame } = await start(t);
+  assert.deepEqual([frame.cards.length, frame.sections.length], [1, 0], 'no page and no entry of its own in Settings');
+  const { render, after, changed, ...rest } = frame.cards[0];
+  assert.deepEqual(rest, { settings: [{ key: 'assistant', draw: false }, { key: 'steps', draw: false }, 'notify', 'budget'] });
+  await frame.card();
+  const card = frame.main.children[0];
+  assert.deepEqual([frame.main.children.length, card.getAttribute('aria-label')], [1, 'CodeMie']);
+  const [account, choices, ...more] = card.querySelectorAll('.panel').map(el => read(el.innerHTML));
+  assert.match(account, /Mira Holt.*Sign out$/);
+  assert.match(choices, /^Start a new chat with .*What an assistant did before it answered /);
+  assert.deepEqual(more, []);
+  assert.deepEqual(card.querySelectorAll('select').map(el => [el.dataset.key, el.getAttribute('aria-label')]), [['assistant', 'Start a new chat with'], ['steps', 'What an assistant did before it answered']]);
+});
+
+test('settings: a switch in Connect’s own field is known to the page at once', async t => {
+  const { frame } = await start(t);
+  await frame.card();
+  for (const key of ['notify', 'budget']) {
+    await frame.save(key, false);
+    assert.equal(S.settings[key], false, key);
+  }
+});
+
+test('settings: while the account is read, when it can’t be, and when the sign-in has ended', async t => {
+  const codemie = fakeCodemie(t);
+  const held = codemie.hold('account.get');
+  const frame = await openFrame(t, { codemie });
+  const account = () => read(frame.doc.querySelector('.cmx.set .panel').innerHTML);
+  await frame.card();
+  assert.equal(account(), 'Looking for your CodeMie account…');
+  assert.equal(frame.doc.querySelectorAll('.cmx.set .blank').length, 0, 'one line, as what comes: Connect’s page doesn’t jump');
+  codemie.fail('account.get', 'offline');
+  held.release();
+  await settle();
+  assert.match(account(), /Can’t reach.*Try again$/);
+  codemie.heal('account.get');
+  codemie.data.account.state = 'expired';
+  await frame.click('again');
+  assert.match(account(), /^Your CodeMie sign-in has ended .*Sign in$/);
+  assert.match(read(frame.html()), /Sign in to see your assistants here\./);
+  await frame.click('sign-in');
+  assert.match(account(), /Mira Holt.*Sign out$/);
+  assert.match(read(frame.html()), /Your favorite assistants are listed here\./);
+});
+
 test('settings: signing in and out from there', async t => {
   const { frame } = await start(t, { state: 'out' });
-  assert.match(await frame.section(), /Not signed in/);
+  assert.match(await frame.card(), /Not signed in/);
   const html = await frame.click('sign-in');
   assert.match(html, /Mira Holt/);
   assert.match(html, /<option value="as-ledger">Ledger reader/, 'and what it offers is read');
@@ -192,15 +238,34 @@ test('settings: signing in and out from there', async t => {
   assert.doesNotMatch(out, /Mira Holt|Ledger reader/);
 });
 
+test('settings: after a sign-out nothing of that person is in the card, also not what comes late', async t => {
+  const { codemie, frame } = await start(t);
+  await frame.card();
+  await frame.change('setting', 'as-tides', { key: 'assistant' });
+  await frame.hide();
+  assert.match(await frame.card(), /Tide planner/, 'the one chosen, which isn’t a favorite');
+  await frame.hide();
+  const held = codemie.hold('assistants.list');
+  await frame.card();
+  const own = /Mira|Holt|Member|Tide planner|Ledger reader|codemie\.example\.com/;
+  assert.match(frame.html(), own);
+  assert.doesNotMatch(await frame.click('sign-out'), own);
+  held.release();
+  await settle();
+  assert.doesNotMatch(frame.html(), own);
+  assert.match(read(frame.html()), /Not signed in.*Sign in Start a new chat with Sign in to see your assistants here\. The one you used last The one you chose/);
+  assert.deepEqual([S.main.offered, S.main.name], [[], null]);
+});
+
 test('settings: the assistants offered are read each time, and a failed read is said', async t => {
   const { codemie, frame } = await start(t);
-  assert.doesNotMatch(await frame.section(), /Tide planner/);
+  assert.doesNotMatch(await frame.card(), /Tide planner/);
   await frame.show('assistants');
   await frame.click('fav', { page: 'assistants', id: 'as-tides' });
-  assert.match(await frame.section(), /<option value="as-tides">Tide planner/);
+  assert.match(await frame.card(), /<option value="as-tides">Tide planner/);
   await frame.hide();
   codemie.fail('assistants.list', 'offline');
-  const failed = await frame.section();
+  const failed = await frame.card();
   assert.match(failed, /couldn’t be read/);
   assert.match(failed, /Tide planner/, 'what was read stays');
   codemie.heal('assistants.list');

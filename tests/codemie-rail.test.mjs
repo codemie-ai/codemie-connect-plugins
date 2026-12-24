@@ -208,7 +208,7 @@ test('a chat’s link that comes when the chat was deleted, or for somebody who 
     const held = fake.hold('chat.share');
     await frame.click('share-chat');
     if (isGone) { await frame.click('head-menu'); await frame.click('delete-chat'); fake.data.chats.push({ ...fake.data.chats[0], id: 'ch-1' }); } else {
-      await frame.section();
+      await frame.card();
       await frame.click('sign-out');
       fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
       await frame.click('sign-in');

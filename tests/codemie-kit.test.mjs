@@ -272,7 +272,7 @@ test('signing in: Connect asks, the page goes on; a No is quiet; a new account s
   assert.match(await frame.click('sign-in'), /Ledger reader/);
   assert.ok(frame.hosted.some(h => h.name === 'account'), 'the host half hears it, for the widget');
   S.assistants.q = 'tide';
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   assert.match(await frame.show('assistants'), /Sign in to use CodeMie here/);
   assert.equal(S.assistants.q, '', 'nothing of the old account stays');
@@ -313,7 +313,7 @@ test('settings: who is signed in, the assistant for a new chat, how much of the 
     const codemie = fakeCodemie(t, { role });
     codemie.data.account.name = 'Mira <Holt>';
     const frame = await openFrame(t, { codemie });
-    const html = await frame.section();
+    const html = await frame.card();
     assert.match(html, /Mira &lt;Holt&gt;/);
     assert.match(html, new RegExp(`${words} · ${ORIGIN.slice(8).replaceAll('.', '\\.')}`));
     assert.match(html, /data-act="sign-out"/);
@@ -321,11 +321,11 @@ test('settings: who is signed in, the assistant for a new chat, how much of the 
     await frame.change('setting', 'as-ledger', { key: 'assistant' });
     await frame.change('setting', 'full', { key: 'steps' });
     assert.deepEqual(frame.hosted.filter(h => h.name === 'set').map(h => h.args), [{ key: 'assistant', value: 'as-ledger' }, { key: 'steps', value: 'full' }]);
-    const after = await frame.section();
+    const after = await frame.card();
     assert.match(after, /<option value="as-ledger" selected>/);
     assert.match(after, /<option value="full" selected>/);
   }
-  const out = await (await openFrame(t, { codemie: fakeCodemie(t, { state: 'out' }) })).section();
+  const out = await (await openFrame(t, { codemie: fakeCodemie(t, { state: 'out' }) })).card();
   assert.match(out, /Not signed in/);
   assert.match(out, /data-act="sign-in"/);
 });

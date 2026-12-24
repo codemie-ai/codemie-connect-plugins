@@ -1,4 +1,4 @@
-// CodeMie in Connect: the pages (ui/), ⌘K, a meeting's menu and the plugin's part of Settings.
+// CodeMie in Connect: the pages (ui/), ⌘K, a meeting's menu and the plugin's card in Settings.
 // Everything about CodeMie goes through `ctx.codemie`; the page has no network of its own.
 import { go, redraw, start } from './ui/kit.js';
 import { css } from './ui/style.js';

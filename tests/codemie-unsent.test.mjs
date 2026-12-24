@@ -224,10 +224,20 @@ test('Connect shows another page when a message is refused, and would drop the w
   await frame.show('chat', '');
   assert.equal(frame.notices.length, 2, 'once');
 });
+test('Settings show the plugin’s card when a message is refused: Connect says the words there', async t => {
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  const held = await begin(fake, frame, 'First');
+  fake.fail('chat.send', 'offline');
+  await frame.card();
+  held.release();
+  await settle();
+  assert.match(frame.notices.join(' '), /It isn’t known whether CodeMie has your message to Ledger reader\./);
+  assert.deepEqual(S.chat.untold, []);
+});
 test('another usual assistant is set while something is typed for the one before: it stays with that one', async t => {
   const { frame } = await open(t, 'new');
   await frame.write('For the ledger');
-  await frame.section();
+  await frame.card();
   S.settings = { ...S.settings, assistant: 'as-tides' };
   await frame.show('chat', '');
   assert.equal(box(frame).getAttribute('placeholder'), 'Message Tide planner');

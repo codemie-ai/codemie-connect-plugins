@@ -487,7 +487,7 @@ test('another account signs in while it is looked for: nothing of it stays', asy
     const held = fake.hold(op);
     await press(frame);
     const notices = frame.notices.length;
-    await frame.section();
+    await frame.card();
     await frame.click('sign-out');
     fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
     await frame.click('sign-in');

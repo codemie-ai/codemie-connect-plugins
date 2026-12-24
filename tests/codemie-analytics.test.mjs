@@ -430,7 +430,7 @@ test('another account: filters and figures of the first are gone', async t => {
   await frame.click('an-only', { name: 'lantern' });
   await frame.hide();
   codemie.fail('account.get', 'expired');
-  await frame.section();
+  await frame.card();
   codemie.heal('account.get');
   Object.assign(codemie.data.account, { username: 'oskar.lind', name: 'Oskar Lind', role: 'member' });
   S.account.state = 'expired';

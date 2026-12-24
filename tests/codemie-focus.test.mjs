@@ -69,7 +69,7 @@ test('the title takes the keyboard from nobody who moved on', async t => {
   frame.doc.querySelector('[data-input=find]').focus();
   go('assistants');
   await settle();
-  await frame.section();
+  await frame.card();
   assert.equal(at(frame), 'nothing', 'another page came by itself');
   const held = codemie.hold('skills.get');
   await frame.show('skills', 'sk-digest');
@@ -149,10 +149,10 @@ test('“Show more” of the chats keeps the keyboard when a new day moves it', 
   assert.equal(at(frame), 'Show more');
 });
 
-test('Settings: “Try again” hands the keyboard to the section', async t => {
+test('Settings: “Try again” hands the keyboard to the card', async t => {
   const { frame, codemie } = await start(t);
   codemie.fail('assistants.list', 'offline');
-  await frame.section();
+  await frame.card();
   assert.match(words(frame.html()), /Your favorites couldn’t be read/);
   codemie.heal('assistants.list');
   await press(frame, 'again');
@@ -163,13 +163,13 @@ test('Settings: so does the one of the account, and “Sign out” doesn’t bec
   const codemie = fakeCodemie(t);
   codemie.fail('account.get', 'offline');
   const frame = await openFrame(t, { codemie });
-  await frame.section();
+  await frame.card();
   assert.match(words(frame.html()), /Can’t reach/);
   codemie.heal('account.get');
   await press(frame, 'again');
   assert.match(words(frame.html()), /Sign out/);
   assert.ok(frame.doc.activeElement.matches('.cmx.set'));
-  assert.equal(frame.doc.activeElement.getAttribute('aria-label'), 'Account and chat');
+  assert.equal(frame.doc.activeElement.getAttribute('aria-label'), 'CodeMie');
   await press(frame, 'sign-out');
   assert.match(words(frame.html()), /Not signed in/);
   assert.ok(frame.doc.activeElement.matches('.cmx.set'), 'the next Return would sign in again');

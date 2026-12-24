@@ -22,14 +22,16 @@ share, put a skill into Claude Code or GitHub Copilot, ask about a meeting, and 
 - **Today** has a CodeMie widget with your budget and your last chats, the ones that wait for you first.
 - **Notices**, each with its switch in Settings → Plugins → CodeMie: an answer is ready or waits for your OK while its
   chat isn't on screen, and a budget is 80% used (once until it starts again).
+- **Settings → Plugins → CodeMie** has your account, the assistant a new chat starts with, and how much a chat shows of
+  what an assistant did.
 - **Ask CodeMie** in a meeting's ⋯ menu starts a new chat with that meeting's notes as a file.
 - **⌘K** finds New CodeMie chat, CodeMie assistants, CodeMie skills and CodeMie analytics.
 
 ## Signing in
 
-Settings → Plugins → CodeMie → Account and chat, or the Sign in button on any of its pages. Connect asks for your
-CodeMie address and opens your browser. Connect keeps the sign-in; the plugin never sees it, and has no network of its
-own: it asks Connect for a fixed list of things.
+Settings → Plugins → CodeMie, or the Sign in button on any of its pages. Connect asks for your CodeMie address and
+opens your browser. Connect keeps the sign-in; the plugin never sees it, and has no network of its own: it asks Connect
+for a fixed list of things.
 
 Before anything is shared, deleted or installed, Connect asks you in its own window. It also asks before a tool that can
 change something runs, unless you chose “Never ask”. The tools of some assistants and models can't be made to wait: they

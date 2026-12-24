@@ -51,6 +51,13 @@ test('the manifest asks for exactly what the plugin uses', () => {
   assert.equal(manifest.widgets.length, 1);
 });
 
+test('the settings make sense as Connect’s own fields too, while the plugin is off', () => {
+  const [assistant, steps] = manifest.settings;
+  for (const word of ['hidden', 'summary', 'full']) assert.match(steps.help, new RegExp(`\\b${word}\\b`), 'the words it takes');
+  assert.match(assistant.help, /here while the plugin is on/);
+  for (const { key, help } of manifest.settings) assert.ok(help.length <= 120, `${key}: ${help.length} characters`);
+});
+
 test('the texts of the store name what the plugin is for, and fit', () => {
   for (const text of [manifest.summary, manifest.agent.summary, readFileSync(`${PLUGIN}README.md`, 'utf8').split('\n\n')[1], readFileSync(`${PLUGIN}agent/CLAUDE.md`, 'utf8')]) for (const word of [/\bchat/i, /assistants/, /skills/, /analytics/i, /budget/]) assert.match(text, word);
   for (const text of [manifest.summary, manifest.agent.summary]) assert.ok(text.length <= 240, `${text.length} characters`);

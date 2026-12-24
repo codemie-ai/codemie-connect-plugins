@@ -51,7 +51,7 @@ export const settle = async () => { for (let i = 0; i < 4; i += 1) await new Pro
 export async function openFrame(t, { codemie, commands = {}, settings = {} } = {}) {
   const { doc, win, install } = createPage();
   install();
-  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], sheets: [], palette: [], slots: {}, sections: {}, activities: [], sheet: null, errors: [], draws: 0, paints: 0 };
+  const frame = { doc, went: [], notices: [], copied: [], opened: [], hosted: [], styles: [], sheets: [], palette: [], slots: {}, cards: [], sections: [], activities: [], sheet: null, errors: [], draws: 0, paints: 0 };
   frame.pictures = fakePictures(doc);
   const kept = { assistant: '', steps: 'summary', notify: true, budget: true, ...settings };
   const host = {
@@ -77,7 +77,7 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   function draw() {
     queued = false;
     frame.draws += 1;
-    doc.body.setAttribute('data-view', where.view === 'settings' ? 'section' : view ? 'activity' : 'none');
+    doc.body.setAttribute('data-view', where.view === 'settings' ? 'card' : view ? 'activity' : 'none');
     if (where.view !== 'settings' && view?.editing?.()) return;
     drawing = true;
     try {
@@ -151,7 +151,14 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
     onUnload: fn => own.push(fn),
     onFileDrop: fn => { frame.drop = fn; },
     activities: { add: a => { frame.activities.push(a); drawSoon(); } },
-    settings: { add: () => {}, section: s => { frame.sections[s.id] = s; } },
+    settings: {
+      add: card => {
+        if (typeof card?.render !== 'function') throw new Error('A settings card needs render()');
+        frame.cards.push(card);
+        drawSoon();
+      },
+      section: s => { frame.sections.push(s); },
+    },
     slots: { add: (name, item) => { (frame.slots[name] ??= []).push(item); }, list: () => ['call.header', 'call.menu', 'call.minutes'] },
     palette: { add: item => frame.palette.push(item) },
     widgets: { draw: () => {} },
@@ -197,7 +204,16 @@ export async function openFrame(t, { codemie, commands = {}, settings = {} } = {
   frame.html = () => { check(); return last; };
   frame.menu = () => doc.querySelector('.pop')?.innerHTML ?? '';
   frame.show = (id, route) => { place(id, route); return rest(); };
-  frame.section = (id = 'main') => { show(frame.sections[id], { view: 'settings', section: `codemie:${id}`, route: '' }); return rest(); };
+  /** Settings → Plugins → CodeMie: Connect draws the plugin's head there, then its card, then the fields of `save`. */
+  frame.card = () => { show(frame.cards.at(-1), { view: 'settings', section: 'plugins', route: '' }); return rest(); };
+  /** The user changes a setting in Connect's own field: a card that names it hears so. */
+  frame.save = (key, value) => {
+    kept[key] = value;
+    const card = frame.cards.at(-1);
+    if (card.settings?.some(x => (x.key ?? x) === key)) Promise.resolve(card.changed?.(key)).catch(e => frame.errors.push(e));
+    drawSoon();
+    return rest();
+  };
   frame.hide = () => { show(null, { view: '', section: '', route: '' }); return rest(); };
   frame.scroll = top => { doc.scrollingElement.scrollTop = top; doc.fire('scroll', doc.body); };
   const press = async (el, type, value) => {

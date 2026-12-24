@@ -164,7 +164,7 @@ test('a failure’s title and what follows it are two sentences, and old content
 
 test('an ended sign-in and a project have one name each', async t => {
   const { frame } = await start(t, { state: 'expired' });
-  assert.match(words(await frame.section()), /Your CodeMie sign-in has ended/);
+  assert.match(words(await frame.card()), /Your CodeMie sign-in has ended/);
   await frame.show('skills');
   assert.match(words(await frame.click('on-this-mac')), /Your CodeMie sign-in has ended\. Sign in again to see/);
   const again = await start(t);

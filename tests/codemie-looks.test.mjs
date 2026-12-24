@@ -20,6 +20,17 @@ test('the palest text colour is for icons: words in it would be too pale in the 
   assert.deepEqual(rules.filter(s => !/(\.ic|\.chev|\.go\[aria-disabled=true\])$/.test(s)), []);
   assert.doesNotMatch(css, /\.go\{[^}]*color:#fff/, 'the arrow of Send on the dark theme’s blue');
 });
+test('the card in Settings takes the height of what it shows, never the window’s, and has no padding of its own', async t => {
+  const { frame } = await start(t);
+  await frame.card();
+  const names = new Set(frame.main.querySelectorAll('[class]').flatMap(el => el.getAttribute('class').split(/\s+/)));
+  const rules = [...frame.styles.join('\n').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => [selector.trim(), body]);
+  const high = rules.filter(([, body]) => /\d[dsl]?vh\b/.test(body)).map(([selector]) => selector);
+  assert.ok(high.length > 2);
+  assert.deepEqual(high.filter(selector => [...selector.matchAll(/\.([\w-]+)/g)].every(([, name]) => names.has(name))), []);
+  assert.deepEqual(rules.filter(([selector]) => /data-view=(section|card)/.test(selector)), [], 'Connect’s frame does that');
+  assert.doesNotMatch(rules.find(([selector]) => selector === '.cmx.set')[1], /padding|height/);
+});
 test('headings go down one step at a time, on every page', async t => {
   const { frame } = await start(t);
   for (const [id, route] of PAGES) {

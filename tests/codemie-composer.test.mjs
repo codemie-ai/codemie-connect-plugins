@@ -589,7 +589,7 @@ test('files that are being chosen while another account signs in: they are nobod
   fake.dropped.set('h-1', 'plan.txt');
   const upload = fake.hold('files.upload');
   await frame.dropFiles([{ file: 'h-1', name: 'plan.txt', size: 900 }]);
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
   await frame.click('sign-in');

@@ -190,7 +190,7 @@ test('another account: the pictures go, and one that comes late isn’t shown', 
   assert.deepEqual(asked(fake), ['as-ledger', 'as-tides']);
   fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
   for (const a of fake.data.assistants) a.icon = false;
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   await frame.click('sign-in');
   held.release();
@@ -238,6 +238,6 @@ test('every square of an assistant says whose it is: cards, details, helpers, a 
   await frame.show('skills', 'sk-digest');
   at('.cmx');
   // A person is no assistant.
-  await frame.section();
+  await frame.card();
   assert.equal(frame.doc.querySelectorAll('.face.round[data-icon]').length, 0);
 });

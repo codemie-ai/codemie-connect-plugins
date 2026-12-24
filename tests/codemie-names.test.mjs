@@ -330,7 +330,7 @@ test('no name turns a line around, on any page, in any menu, in a sheet or a not
   await frame.type('find-chat', 'tide');
   look(frame, 'a search');
   for (const [id, route] of [['assistants'], ['assistants', 'as-ledger'], ['assistants', 'as-tides'], ['skills'], ['skills', 'sk-digest'], ['skills', 'installed']]) menus += await lookAround(frame, id, route);
-  await frame.section();
+  await frame.card();
   look(frame, 'Settings');
   assert.ok(menus > 20, `${menus} menus`);
 });

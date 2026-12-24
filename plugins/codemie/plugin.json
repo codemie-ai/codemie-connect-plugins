@@ -17,14 +17,14 @@
       "label": "Start a new chat with",
       "type": "string",
       "default": "",
-      "help": "The assistant a new chat starts with; empty for the one you used last. Chosen in Account and chat."
+      "help": "Best chosen here while the plugin is on: it lists your assistants then. Empty for the one you used last."
     },
     {
       "key": "steps",
       "label": "What an assistant did before it answered",
       "type": "string",
       "default": "summary",
-      "help": "hidden, summary or full. Chosen in Account and chat."
+      "help": "How much of it a chat shows. Type hidden, summary or full."
     },
     {
       "key": "notify",

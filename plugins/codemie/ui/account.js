@@ -1,8 +1,8 @@
-// Who is signed in: what a page shows instead of itself when nobody is, the plugin's part of
+// Who is signed in: what a page shows instead of itself when nobody is, the plugin's card in
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, cutWords, esc, exact, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, ROWS, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
+  ask, blank, btn, busy, call, cutWords, esc, exact, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, ROWS, S, search, SEPARATOR, settingsCard, signInEnded, waiting, whenOut,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -204,7 +204,7 @@ function choices() {
   return [['', 'The one you used last'], ...list.map(a => [a.id, a.name || 'Untitled'])];
 }
 const offers = guard();
-/** Reads them each time the section opens: a star may have changed. */
+/** Reads them each time the card opens: a star may have changed. */
 async function offer() {
   const mine = offers.take();
   const s = S.main;
@@ -224,7 +224,7 @@ const starred = () => S.account.features?.favorites !== false;
 function accountRow() {
   const { state, name, role, origin, fault } = S.account;
   const where = origin ? origin.replace(/^https?:\/\//, '') : '';
-  if (state === 'loading') return waiting('Looking for your CodeMie account…');
+  if (state === 'loading') return '<div class="set-line" role="status"><span class="spin"></span><p>Looking for your CodeMie account…</p></div>';
   if (state === 'trouble') return `<div class="set-line">${icon('alert')}<div class="grow"><b>${esc(fault.title)}</b><p>${esc(fault.text)}</p></div>${btn('Try again', 'again')}</div>`;
   if (state !== 'in') return `<div class="set-line">${icon('lock')}`
     + `<div class="grow"><b>${state === 'expired' ? 'Your CodeMie sign-in has ended' : 'Not signed in'}</b><p>${esc(where || 'Connect opens your browser and asks you to sign in there.')}</p></div>`
@@ -232,16 +232,17 @@ function accountRow() {
   return `<div class="set-line">${face(name, { round: true })}<div class="grow"><b>${esc(name || 'Signed in')}</b><p>${esc([ROLES[role], where].filter(Boolean).join(' · '))}</p></div>${btn('Sign out', 'sign-out', { disabled: busy('sign-in') })}</div>`;
 }
 
-/** The plugin's part of Connect's Settings; Connect draws the two notices' switches under it. */
-export const addSettings = () => section('main', {
-  label: 'Account and chat', settings: [{ key: 'assistant', draw: false }, { key: 'steps', draw: false }, 'notify', 'budget'], settingsAt: 'bottom',
+/** The plugin's card in Settings → Plugins → CodeMie; Connect draws the two notices' switches under it. */
+export const addSettings = () => settingsCard('main', {
+  settings: [{ key: 'assistant', draw: false }, { key: 'steps', draw: false }, 'notify', 'budget'],
   changed: () => loadSettings(),
   state: () => ({ offered: [], name: null, failed: false }), open: offer, close: () => offers.drop(),
   view() {
     const { failed } = S.main;
-    const words = failed ? `${starred() ? 'Your favorites' : 'Your projects’ assistants'} couldn’t be read. ${link('Try again', 'again')}`
+    const words = ['out', 'expired'].includes(S.account.state) ? 'Sign in to see your assistants here.'
+      : failed ? `${starred() ? 'Your favorites' : 'Your projects’ assistants'} couldn’t be read. ${link('Try again', 'again')}`
       : starred() ? 'Your favorite assistants are listed here.' : 'Assistants of your projects are listed here.';
-    return `<section class="cmx set" tabindex="-1" aria-label="Account and chat">
+    return `<section class="cmx set" tabindex="-1" aria-label="CodeMie">
       <div class="panel">${accountRow()}</div>
       <div class="panel">
         <div class="set-line"><div class="grow"><b>Start a new chat with</b><p>${words}</p></div>${pick('setting', 'Start a new chat with', choices(), S.settings.assistant, { key: 'assistant' })}</div>

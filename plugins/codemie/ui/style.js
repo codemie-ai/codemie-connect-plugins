@@ -9,7 +9,7 @@ export const css = `
 .cmx :where(h1,h2,h3,h4,p){margin:0}
 .cmx h1:focus,.cmx.set:focus,.cmx .gate:focus{outline:none}
 .cmx h1:focus-visible,.cmx.set:focus-visible,.cmx .gate:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
-.cmx.set:focus-visible{outline-offset:-2px}
+.cmx.set:focus-visible{outline-offset:-2px;border-radius:12px}
 .cmx .ic{width:16px;height:16px;flex:none}
 .cmx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cmx .muted{color:var(--text-2)}
@@ -196,11 +196,10 @@ body[data-view=activity] .cx-main:has(>.cmx.full){height:100%;padding:0;overflow
 .cmx .tab-panel{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr)}
 
 /* ---------------------------------------------------------------- settings */
-/* Connect's own card stands under it: their edges line up, and the ring keeps inside the frame. */
-body[data-view=section] .cx-main:has(>.cmx.set){padding-inline:0}
-.cmx.set{display:grid;gap:12px;padding-top:12px}
+/* The plugin's card: Connect's page around it has the padding, and its frame is as high as what is here. */
+.cmx.set{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .cmx.set .panel{padding:4px 16px}
-.cmx .set-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.cmx .set-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:62px;padding:12px 0;border-top:1px solid var(--line)}
 .cmx .set-line:first-child{border-top:0}
 .cmx .set-line .grow{flex:1 1 220px}
 .cmx .set-line p{font-size:12px;line-height:18px;color:var(--text-2);overflow-wrap:anywhere}

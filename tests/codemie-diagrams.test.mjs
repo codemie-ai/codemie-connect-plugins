@@ -469,7 +469,7 @@ test('another account: no diagram is left, and one that comes late isn’t shown
   await settle();
   assert.deepEqual(asked(fake), [CODE, 'pie']);
   fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
-  await frame.section();
+  await frame.card();
   await frame.click('sign-out');
   await frame.click('sign-in');
   fake.data.chats[0].turns[0].answers[0].text = block('graph LR');

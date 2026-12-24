@@ -40,10 +40,11 @@ const hasPage = () => typeof document !== 'undefined';
 export function page(id, def) {
   ctx.activities.add({ ...drawn(id, def), ...(def.editing ? { editing: def.editing } : {}), ...(def.badge ? { badge: def.badge } : {}) });
 }
-/** A section of the plugin's in Connect's Settings: as `page`, without a route, with Connect's
- *  own `settings`, `settingsAt` and `changed(key)`. */
-export function section(id, { settings, settingsAt, changed, ...def }) {
-  ctx.settings.section({ ...drawn(id, { ...def, section: true }), settings, settingsAt, changed });
+/** The plugin's card on its own page in Settings → Plugins: as `page`, without a name and a route, with
+ *  Connect's own `settings` and `changed(key)`. */
+export function settingsCard(id, { settings, changed, ...def }) {
+  const { render, after } = drawn(id, { ...def, isCard: true });
+  ctx.settings.add({ settings, changed, render, after });
 }
 function drawn(id, def) {
   S[id] = def.state?.() ?? {};
@@ -53,7 +54,7 @@ function drawn(id, def) {
 
 function show(id) {
   const def = pages.get(id);
-  const route = def.section ? '' : String(ctx.where().route || '');
+  const route = def.isCard ? '' : String(ctx.where().route || '');
   if (here?.id !== id || here.route !== route) {
     const left = here;
     const isSame = left?.id === id && !!def.isAt?.(route);
@@ -79,7 +80,7 @@ export function leave() {
 }
 
 /** Runs the shown page's `open` again, after a sign-in or a “Try again”. The button that asked for
- *  it mostly goes: the keyboard goes on from the page's title then, in Settings from the section. */
+ *  it mostly goes: the keyboard goes on from the page's title then, in Settings from the card. */
 export function reopen() {
   if (here) {
     if (hasPage()) handOn(document.activeElement, () => document.querySelector('.cmx h1[tabindex],.cmx.set'));
@@ -134,7 +135,7 @@ function settled(main) {
     here.top = scrolled.get(`${here.id}/${here.route}`) ?? 0;
     if (document.scrollingElement) document.scrollingElement.scrollTop = here.top;
     // The button that led here is gone: the keyboard goes on from the new page's title.
-    title = document.hasFocus() && !pages.get(here.id).section && (now === document.body || main.contains(now)) ? { had: now } : null;
+    title = document.hasFocus() && !pages.get(here.id).isCard && (now === document.body || main.contains(now)) ? { had: now } : null;
   }
   // The title may come with a later answer; who went on by themselves meanwhile stays there.
   if (title && now !== document.body && now !== title.had) title = null;
@@ -258,7 +259,7 @@ function listen() {
   ctx.onUnload(() => closeMenu());
   if (typeof MutationObserver === 'undefined') return;
   // Connect empties a hidden page and tells it nothing else: the frame's `data-view` says so.
-  const watch = new MutationObserver(() => { if (here && document.body.getAttribute('data-view') !== (pages.get(here.id).section ? 'section' : 'activity')) leave(); });
+  const watch = new MutationObserver(() => { if (here && document.body.getAttribute('data-view') !== (pages.get(here.id).isCard ? 'card' : 'activity')) leave(); });
   watch.observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
   ctx.onUnload(() => watch.disconnect());
 }
