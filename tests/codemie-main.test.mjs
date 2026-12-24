@@ -482,6 +482,19 @@ test('after signing in or out the widget is read again', async t => {
   assert.doesNotMatch(JSON.stringify(half.widget()), /Autumn/, 'nothing of the old account stays');
 });
 
+test('after a sign-in nothing of the former account is on Today, not even until the new chats are read', async t => {
+  const codemie = fakeCodemie(t);
+  const half = await load(t, { codemie });
+  assert.match(JSON.stringify(await drawn(half)), /Autumn/);
+  const held = codemie.hold('chat.list');
+  await half.commands.account({});
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(half.widget())), { items: [], empty: 'Getting your chats…' });
+  held.release();
+  await settle();
+  assert.match(JSON.stringify(half.widget()), /Autumn/);
+});
+
 test('Today: a session that ends between two calls is told as that', async t => {
   const codemie = fakeCodemie(t);
   const host = (op, args) => { if (op === 'chat.list') codemie.data.account.state = 'expired'; return codemie.host(op, args); };

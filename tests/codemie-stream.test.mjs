@@ -94,6 +94,20 @@ test('one loop follows a stream, however often its chat is opened, and none a cl
   fake.end(stream);
   await settle();
 });
+test('an answer that begins again: nothing of the first text stays, also when the new one is longer', async t => {
+  const { fake, frame } = await open(t);
+  const stream = await send(fake, frame);
+  fake.write(stream, 'The first words.\n\nThe second ones.\n\nAnd');
+  await settle();
+  assert.match(words(thread(frame)), /The first words\. The second ones\. And/);
+  fake.replace(stream, 'Quite another beginning.\n\nIt goes on for longer than the other one did.\n\nAnd on');
+  await settle();
+  const html = words(thread(frame));
+  assert.match(html, /Quite another beginning\. It goes on for longer than the other one did\. And on/);
+  assert.doesNotMatch(html, /first words|second ones/);
+  fake.end(stream);
+  await settle();
+});
 test('no news for 25 s: it is asked again, without a hurry', async t => {
   const { fake, frame } = await open(t);
   const stream = await send(fake, frame);

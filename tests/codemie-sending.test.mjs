@@ -383,6 +383,27 @@ test('somebody else signs in while the first of two notes goes up: the second on
   await frame.show('chat', 'new');
   assert.deepEqual([chips(frame), box(frame).value], [[], '']);
 });
+test('somebody else signs in while CodeMie takes the message: its chat isn’t shown to them, and their draft stays', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 14) });
+  const { fake, frame } = await open(t, 'new/as-ledger');
+  await frame.write('What did we decide?');
+  const held = fake.hold('chat.send');
+  await frame.key('Enter');
+  assert.equal(sent(fake).length, 1);
+  t.mock.timers.tick(61_000);
+  Object.assign(fake.data.account, { username: 'oskar.lind', name: 'Oskar Lind' });
+  await frame.show('assistants');
+  await settle();
+  await frame.show('chat', 'new');
+  await frame.write('Mine');
+  held.release();
+  await settle();
+  assert.equal(S.chat.at.id, null);
+  assert.equal(box(frame).value, 'Mine');
+  assert.doesNotMatch(words(frame.html()), /What did we decide/);
+  endAll(fake);
+  await settle();
+});
 test('a meeting’s notes for an assistant that takes no files: said at once, and another one can have them', async t => {
   const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[0].takesFiles = false; }, settings: { assistant: 'as-ledger' } });
   await notesFor(frame);
