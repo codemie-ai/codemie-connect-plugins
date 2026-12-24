@@ -9,7 +9,7 @@ import { analyticsCss } from '../plugins/codemie/ui/analytics-style.js';
 import { facts, go, redraw, S } from '../plugins/codemie/ui/kit.js';
 import { budget, fakeCodemie, skill } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
-import { analytics, last, wait, words } from './helpers/analytics-page.mjs';
+import { analytics, calm, last, wait, words } from './helpers/analytics-page.mjs';
 import { open as openChat } from './helpers/chat-page.mjs';
 
 const start = async (t, opts) => { const codemie = fakeCodemie(t, opts); return { codemie, frame: await openFrame(t, { codemie }) }; };
@@ -128,8 +128,9 @@ test('one way to clear the filters and one way back, by words and by looks', asy
   const back = frame.find('go', { to: 'skills' });
   assert.deepEqual([back.textContent, back.className], ['Skills', 'btn ghost sm']);
 
-  const page = (await analytics(t, { route: 'ai/people' })).frame;
+  const page = (await analytics(t, { route: 'ai/people', isStill: true })).frame;
   await page.change('an-period', 'last_7_days');
+  await calm(t);
   assert.deepEqual([clear, page.find('an-clear').textContent], ['Clear filters', 'Clear filters']);
   await page.click('an-person', { key: 'u-mira.holt' });
   await settle();

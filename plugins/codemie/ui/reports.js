@@ -8,11 +8,17 @@
 // table; `off`: CodeMie has the feature behind it turned off, so nothing is asked for. Figures stand
 // under the words of their own question only: another filter shows that it loads, and just the same
 // question asked again keeps the old figures meanwhile.
-import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, S, whyOf } from './kit.js';
+import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, resting, S, whyOf } from './kit.js';
 
-/** So many at once, and as many of those that can take minutes: the others don't wait for these. */
+/** So many at once, and so many of those that can take minutes, as Connect has places for them: the others don't wait
+ *  for these. One that nobody wants any more keeps its place until it ends. */
 const AT_ONCE = 4;
-/** AI Attribution's reports over a period: CodeMie gives itself up to nine minutes for one. */
+const LONG_AT_ONCE = 6;
+/** So long after the last change of a filter the long ones are asked for: each tick in a list is a change. */
+const QUIET = 1000;
+const quiet = resting();
+/** AI Attribution's reports over a period: CodeMie gives itself up to nine minutes for one. For Connect too the other
+ *  two are quick ones. */
 const isLong = a => a.report.startsWith('ai.') && !['ai.session', 'ai.frameworks'].includes(a.report);
 const QUICKER = 'A shorter period or one project is quicker.';
 /** The service keeps an answer as long. */
@@ -25,9 +31,10 @@ const SPARE = 30;
 let partsNow = () => [];
 const box = () => S.analytics.reports;
 /** The page's own part of `S.analytics`. An answer is `{key, report, args, state, at, data, meta,
- *  page, fault, slow, since, timer}`: `at` is 0 until there is one, `state` is waiting, asked or done; asked
- *  `since` then, and `timer` says that it is `slow`. */
-export const noReports = () => ({ answers: new Map(), parts: [], tables: new Set(), timers: new Set(), open: false });
+ *  page, fault, slow, since, timer, isQueued}`: `at` is 0 until there is one, `state` is waiting, asked or done;
+ *  asked `since` then, and `timer` says that it is `slow`; `isQueued`: a long one that has no place yet. `holds`: a
+ *  filter changed just now, and the long ones wait until no other change comes. */
+export const noReports = () => ({ answers: new Map(), parts: [], tables: new Set(), timers: new Set(), open: false, holds: false });
 
 const keyOf = ask => JSON.stringify(ask);
 export const answerTo = ask => box().answers.get(keyOf(ask));
@@ -41,6 +48,8 @@ export function need(parts, { again = false } = {}) {
   if (!b.open) for (const a of b.answers.values()) if (a.state === 'asked' && !a.slow) tellSlow(b, a);
   b.open = true;
   b.parts = parts;
+  // Another page: that is no filter.
+  if (again) stopHolding(b);
   const keep = new Set(asksOf(parts).map(keyOf));
   const spare = [...b.answers.values()].filter(a => !keep.has(a.key) && a.state !== 'asked');
   const kept = spare.filter(a => a.at).slice(-SPARE);
@@ -49,17 +58,28 @@ export function need(parts, { again = false } = {}) {
     const key = keyOf([report, args]);
     const a = b.answers.get(key);
     const old = a?.at && Date.now() - a.at > FRESH;
-    if (!a) b.answers.set(key, { key, report, args, state: 'waiting', at: 0, data: null, meta: null, page: null, fault: null, slow: false, since: 0, timer: null, refresh: false });
+    if (!a) b.answers.set(key, { key, report, args, state: 'waiting', at: 0, data: null, meta: null, page: null, fault: null, slow: false, since: 0, timer: null, isQueued: false, refresh: false });
     else if (a.state === 'done' && (old || (a.fault && again))) a.state = 'waiting';
   }
 }
 /** The page's state changed: asks for what it needs now, and draws it. */
 export function update(opts) { need(partsNow(), opts); redraw(); }
+/** The same for a filter, of which the next change may come at once. */
+export function updateFiltered() {
+  const b = box();
+  b.holds = true;
+  quiet.set(() => { b.holds = false; pump(); }, QUIET);
+  update();
+}
+/** The list of a filter was closed: no other change comes. */
+export const endFilter = () => quiet.now();
+function stopHolding(b) { quiet.drop(); b.holds = false; }
 /** The page left the screen: what still waits is not asked for. */
 export function rest() {
   const b = box();
   b.open = false;
   b.parts = [];
+  stopHolding(b);
   for (const t of b.timers) clearTimeout(t);
   b.timers.clear();
   for (const a of b.answers.values()) if (a.state === 'waiting') a.state = 'done';
@@ -81,14 +101,19 @@ function inView(id) {
 /** Asks for what waits; called after each redraw, when the parts have their places. */
 export function pump() {
   const b = box();
-  const hasRoom = a => [...b.answers.values()].filter(x => x.state === 'asked' && isLong(x) === isLong(a)).length < AT_ONCE;
-  const nextOf = p => (p.off ? undefined : p.asks.map(answerTo).find(a => a?.state === 'waiting' && hasRoom(a)));
+  const all = [...b.answers.values()];
+  const hasRoom = a => all.filter(x => x.state === 'asked' && isLong(x) === isLong(a)).length < (isLong(a) ? LONG_AT_ONCE : AT_ONCE);
+  const nextOf = p => (p.off ? undefined : p.asks.map(answerTo).find(a => a?.state === 'waiting' && !(b.holds && isLong(a)) && hasRoom(a)));
   while (b.open && !document.hidden) {
     const waiting = b.parts.filter(nextOf);
     const part = waiting.find(p => inView(p.id)) ?? waiting[0];
-    if (!part) return;
+    if (!part) break;
     askFor(b, nextOf(part));
   }
+  const isQueued = a => a.state === 'waiting' && isLong(a) && !hasRoom(a);
+  const moved = all.filter(a => a.isQueued !== isQueued(a));
+  for (const a of moved) a.isQueued = !a.isQueued;
+  if (moved.length) redraw();
 }
 function tellSlow(b, a) {
   a.timer = setTimeout(() => { a.slow = true; if (b === box() && b.open) redraw(); }, Math.max(0, a.since + SLOW - Date.now()));
@@ -111,7 +136,7 @@ async function askFor(b, a) {
 export function startReports(parts) {
   partsNow = parts;
   listenTo('visibilitychange', () => { if (!document.hidden && S.analytics) pump(); });
-  atEnd(() => { for (const t of S.analytics?.reports.timers ?? []) clearTimeout(t); });
+  atEnd(() => { quiet.drop(); for (const t of S.analytics?.reports.timers ?? []) clearTimeout(t); });
 }
 
 on('an-again', el => {
@@ -124,7 +149,7 @@ on('an-view', el => { const { tables } = box(); if (!tables.delete(el.dataset.id
 
 // ---------------------------------------------------------------- drawing
 /** The first words of a part that has nothing yet. */
-const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${!a?.slow ? 'Loading…'
+const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${a?.isQueued ? 'Waiting for the reports you asked for before. CodeMie is still working on them.' : !a?.slow ? 'Loading…'
   : `CodeMie is still working on this. ${isLong(a) ? `It can take several minutes, and you can go to another page meanwhile. ${QUICKER}` : 'A long period can take a minute or two.'}`}</p></div>`;
 const tookLong = a => a.fault.code === 'slow' && isLong(a);
 function failed(id, a) {

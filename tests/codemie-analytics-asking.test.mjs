@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { S } from '../plugins/codemie/ui/kit.js';
 import { fakeCodemie } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
-import { analytics, asked, last, marksOf, part, tilesOf, wait, words } from './helpers/analytics-page.mjs';
+import { analytics, asked, calm, last, marksOf, part, tilesOf, wait, words } from './helpers/analytics-page.mjs';
 import { ai, coder, kpis, metrics, overview, refuse, reports, sessions, table } from './helpers/codemie-reports.mjs';
 
 process.env.TZ = 'UTC';
@@ -174,21 +174,20 @@ test('a slow report says that CodeMie still works on it', async t => {
 
 // ---------------------------------------------------------------- AI Attribution, which can take minutes
 const QUICKER = /A shorter period or one project is quicker\./;
-/** The frame with AI Attribution's figures on their way, for as long as `release()` isn't called. */
-async function long(t) {
-  const { frame, codemie } = await analytics(t, { route: 'insights' });
+/** The frame with AI Attribution's figures on their way, for as long as `release()` isn't called; `first()` lets only
+ *  the one go that was asked for first. */
+async function long(t, role = 'admin') {
+  const { frame, codemie } = await analytics(t, { role, route: 'insights', isStill: true });
   const { call } = codemie;
-  let release;
-  const gate = new Promise(done => { release = done; });
-  codemie.call = async (op, args) => { const got = await call(op, args); if (args?.report?.startsWith('ai.')) await gate; return got; };
+  const waits = [];
+  let isOver = false;
+  codemie.call = async (op, args) => { const got = await call(op, args); if (!isOver && /^ai\.(?!session$|frameworks$)/.test(args?.report)) await new Promise(done => { waits.push(done); }); return got; };
   await frame.show('analytics', 'ai/overview');
   await settle();
-  return { frame, codemie, release: async () => { release(); await settle(); }, count: () => asked(codemie, 'ai.overview').length };
+  return { frame, codemie, first: async () => { waits.shift()(); await settle(); }, release: async () => { isOver = true; for (const done of waits.splice(0)) done(); await settle(); }, count: () => asked(codemie, 'ai.overview').length };
 }
 test('a report of AI Attribution takes long: it says for how long, that one may leave, and what is quicker', async t => {
   const { frame, release } = await long(t);
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22, 14) });
   // The page was left before it had said so. The time goes on meanwhile.
   await frame.show('assistants');
   t.mock.timers.tick(6000);
@@ -248,6 +247,7 @@ test('it comes while the user is on another page or tab: it is there when they a
 test('it came while the filter was another one: it is there with the filter before', async t => {
   const { frame, release, count } = await long(t);
   await frame.change('an-period', 'last_7_days');
+  await calm(t);
   await release();
   assert.equal(count(), 2);
   await frame.change('an-period', 'last_30_days');
@@ -256,25 +256,109 @@ test('it came while the filter was another one: it is there with the filter befo
   assert.doesNotMatch(part(frame, 'overview'), /Loading/);
 });
 test('it failed while the filter was another one: with the filter before it is asked for again, by itself', async t => {
-  const { frame, codemie } = await analytics(t, { route: 'ai/overview' });
+  const { frame, codemie } = await analytics(t, { route: 'ai/overview', isStill: true });
   const held = codemie.hold('analytics.get');
   await frame.change('an-period', 'last_60_days');
+  await calm(t);
   await frame.change('an-period', 'last_30_days');
   codemie.fail('analytics.get', 'slow');
   held.release();
   await settle();
   codemie.heal('analytics.get');
   await frame.change('an-period', 'last_60_days');
-  await settle();
+  await calm(t);
   assert.equal(asked(codemie, 'ai.overview').filter(a => a.filters.period === 'last_60_days').length, 2);
   assert.doesNotMatch(part(frame, 'overview'), /too long/);
 });
+test('a shorter period doesn’t wait for the reports that were asked for before; the seventh does, and says so', async t => {
+  const { frame, codemie, first, release } = await long(t);
+  for (const tab of ['people', 'repositories', 'sessions']) await frame.show('analytics', `ai/${tab}`);
+  const choose = async period => { await frame.change('an-period', period); await calm(t); };
+  const open = () => asked(codemie, 'ai.sessions').map(a => a.filters.period);
+  await choose('last_7_days');
+  await choose('last_60_days');
+  assert.deepEqual(open(), ['last_30_days', 'last_7_days', 'last_60_days']);
+  assert.match(part(frame, 'sessions'), /Loading/, 'the sixth');
+  await choose('last_24_hours');
+  const WAITS = /Waiting for the reports you asked for before\. CodeMie is still working on them\./;
+  assert.match(part(frame, 'sessions'), WAITS);
+  // One session is quick, and everything else goes on.
+  await frame.show('analytics', 'ai/session/tr-1');
+  await settle();
+  assert.doesNotMatch(words(frame.html()), /Loading|Waiting/);
+  await frame.show('chat', 'ch-1');
+  await frame.write('And winter?');
+  await frame.key('Enter');
+  assert.equal(codemie.asked('chat.send').length, 1);
+  await frame.show('analytics', 'ai/sessions');
+  assert.match(part(frame, 'sessions'), WAITS);
+  // The next place is for what is wanted now.
+  await choose('last_year');
+  assert.match(part(frame, 'sessions'), WAITS);
+  assert.equal(open().length, 3);
+  await first();
+  assert.deepEqual(open().slice(3), ['last_year']);
+  assert.match(part(frame, 'sessions'), /Loading/);
+  await release();
+  assert.doesNotMatch(part(frame, 'sessions'), /Loading|Waiting/);
+});
+test('ten quick ticks in a list ask for the long reports once: a second after the last one, or when the list closes', async t => {
+  const { frame, codemie, release } = await long(t, 'project_admin');
+  await frame.show('analytics', 'cli');
+  const count = report => asked(codemie, report).length;
+  await frame.click('an-choose', { kind: 'projects' });
+  for (let i = 0; i < 10; i += 1) {
+    await frame.click('an-toggle', { id: ['harbor', 'lantern'][i % 2] });
+    t.mock.timers.tick(900);
+    await settle();
+  }
+  assert.deepEqual([count('ai.activity'), count('ai.tools')], [1, 1]);
+  assert.equal(count('cli.agents'), 4, 'the others go on as before: once for each choice');
+  t.mock.timers.tick(100);
+  await settle();
+  assert.deepEqual([count('ai.activity'), count('ai.tools')], [2, 2]);
+  assert.deepEqual(last(codemie, 'ai.activity').filters.projects, ['harbor', 'lantern'], 'what is chosen now');
+  await frame.click('an-toggle', { id: 'harbor' });
+  assert.equal(count('ai.activity'), 2);
+  await frame.key('Escape');
+  await settle();
+  assert.equal(count('ai.activity'), 3);
+  await release();
+  // Another page doesn't wait.
+  await frame.change('an-period', 'last_7_days');
+  await frame.show('analytics', 'ai/people');
+  assert.equal(last(codemie, 'ai.people').filters.period, 'last_7_days');
+  // Who leaves before the second is over asks for nothing any more.
+  const { length } = codemie.asked('analytics.get');
+  await frame.change('an-period', 'last_60_days');
+  await frame.hide();
+  await calm(t);
+  assert.equal(codemie.asked('analytics.get').length, length);
+});
+test('six long reports at once, also when the page needs more', async t => {
+  const rows = page => Array.from({ length: 100 }, (_, i) => coder(`p${page}-${i}`));
+  const { frame, codemie } = await analytics(t, { route: 'ai/people', more: { 'ai.people': ({ page = 0 }) => ai({ rows: rows(page), total_count: 900 }) } });
+  for (let i = 0; i < 28; i += 1) await frame.click('an-more', { w: 'people' });
+  const before = asked(codemie, 'ai.people').length;
+  assert.ok(before > 6);
+  const gates = Array.from({ length: 6 }, () => codemie.hold('analytics.get'));
+  await frame.click('an-refresh');
+  assert.equal(asked(codemie, 'ai.people').length, before + 6);
+  for (const g of gates) g.release();
+  await settle();
+  assert.equal(asked(codemie, 'ai.people').length, before * 2);
+});
 test('the figures of the other tabs don’t wait for those that take minutes', async t => {
   const { frame, codemie, release, count } = await long(t);
-  for (const period of ['last_7_days', 'last_60_days', 'last_24_hours', 'last_year']) await frame.change('an-period', period);
-  await settle();
-  assert.equal(count(), 4, 'four of them at once');
+  for (const period of ['last_7_days', 'last_60_days', 'last_24_hours', 'last_year']) { await frame.change('an-period', period); await calm(t); }
+  assert.equal(count(), 5);
+  const before = codemie.asked('analytics.get').length;
+  const gates = Array.from({ length: 5 }, () => codemie.hold('analytics.get'));
   await frame.show('analytics', 'cli');
+  assert.equal(codemie.asked('analytics.get').length - before, 5, 'four, and the sixth long one beside them');
+  for (const id of ['heat', 'who']) assert.match(part(frame, id), /Loading/, id);
+  assert.match(part(frame, 'skills'), /Waiting for the reports/);
+  for (const g of gates) g.release();
   await settle();
   assert.match(part(frame, 'cli-summary'), /Sessions 40/);
   assert.ok(asked(codemie, 'cli.agents').length > 0);
@@ -376,10 +460,12 @@ test('a second report or a later page that couldn’t be read again is told too'
 });
 
 test('another question: no old figures under its words, and the one before comes back at once', async t => {
-  const { frame, codemie } = await analytics(t, { route: 'ai/overview' });
+  const { frame, codemie } = await analytics(t, { route: 'ai/overview', isStill: true });
   assert.equal(marksOf(frame, 'net').length, 31);
   const held = codemie.hold('analytics.get');
   await frame.change('an-period', 'last_60_days');
+  for (const id of ['overview', 'net']) assert.match(part(frame, id), /Loading/, id);
+  await calm(t);
   for (const id of ['overview', 'net']) assert.match(part(frame, id), /Loading/, id);
   assert.equal(marksOf(frame, 'net').length, 0, 'no days are made up');
   held.release();
@@ -396,10 +482,11 @@ test('another question: no old figures under its words, and the one before comes
 });
 
 test('answers nobody needs are kept for a while only: thirty of them', async t => {
-  const { frame } = await analytics(t, { route: 'ai/overview' });
+  const { frame } = await analytics(t, { route: 'ai/overview', isStill: true });
   for (let i = 1; i <= 28; i += 1) {
     await frame.change('an-period', 'own');
     await frame.change('an-date', `2026-11-${String(i).padStart(2, '0')}`, { id: 'from' });
+    await calm(t);
   }
   assert.ok(S.analytics.reports.answers.size <= 34, `${S.analytics.reports.answers.size} answers`);
   assert.match(part(frame, 'overview'), /Net lines/);
@@ -522,10 +609,11 @@ test('the people menu with projects chosen says so, whether it is empty or not',
 
 test('own dates over 90 days: AI Attribution names the days it covers, everywhere', async t => {
   const none = { 'ai.tools': ai({ skills_invoked: [] }), 'ai.sessions': sessions([]), 'ai.overview': overview({ kpis: kpis({ total_sessions: 0 }), daily_buckets: [] }) };
-  const { frame } = await analytics(t, { route: 'cli', more: none });
+  const { frame } = await analytics(t, { route: 'cli', more: none, isStill: true });
   await frame.change('an-period', 'own');
   await frame.change('an-date', '2026-01-05', { id: 'from' });
   await frame.change('an-date', '2026-11-30', { id: 'to' });
+  await calm(t);
   // Ninety days that end with 30 Nov.
   assert.match(part(frame, 'heat'), /from 2 Sep to 30 Nov/);
   assert.match(part(frame, 'skills'), /ten at most, from 2 Sep to 30 Nov[\s\S]*Nothing from 2 Sep to 30 Nov/);
@@ -536,9 +624,10 @@ test('own dates over 90 days: AI Attribution names the days it covers, everywher
   assert.doesNotMatch(text, /5 Jan/);
   assert.match(words(await frame.show('analytics', 'ai/sessions')), /Nothing from 2 Sep to 30 Nov/);
   await frame.change('an-date', '', { id: 'to' });
-  await settle();
+  await calm(t);
   assert.match(words(frame.html()), /Nothing since 23 Sep/);
   await frame.change('an-period', 'last_year');
+  await calm(t);
   assert.match(words(frame.html()), /Nothing in the last 90 days/);
 });
 

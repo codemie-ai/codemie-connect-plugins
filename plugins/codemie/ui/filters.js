@@ -8,7 +8,7 @@ import {
 import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
 import { rewind } from './grid.js';
-import { refresh, update } from './reports.js';
+import { endFilter, refresh, updateFiltered } from './reports.js';
 
 /** The periods CodeMie knows, with their days; its days begin at midnight UTC. */
 const PERIODS = [['last_24_hours', 'Last 24 hours', 1], ['last_7_days', 'Last 7 days', 7], ['last_30_days', 'Last 30 days', 30], ['last_60_days', 'Last 60 days', 60], ['last_year', 'Last year', 365]];
@@ -102,7 +102,7 @@ function change(more) {
   if (more.projects) { S.analytics.path = []; S.analytics.order.framework = ''; }
   Object.assign(f, more);
   rewind();
-  update();
+  updateFiltered();
 }
 on('an-period', el => {
   if (el.value !== 'own') { change({ period: el.value, own: false }); return; }
@@ -196,7 +196,7 @@ function look(delay) {
 export const closeLook = () => { menu.typed.drop(); menu.turn.drop(); };
 on('an-choose', el => {
   Object.assign(menu, { kind: el.dataset.kind, q: '', found: [], state: '' });
-  menu.el = openMenu(el, rows(), { label: KINDS[menu.kind].label, role: 'dialog', width: 300, onClose: closeLook, find: { state: () => menu.state, now: menu.typed.now } });
+  menu.el = openMenu(el, rows(), { label: KINDS[menu.kind].label, role: 'dialog', width: 300, onClose() { closeLook(); endFilter(); }, find: { state: () => menu.state, now: menu.typed.now } });
   if (menu.el) look(0);
 });
 on('an-look', el => { menu.q = el.value; look(250); });

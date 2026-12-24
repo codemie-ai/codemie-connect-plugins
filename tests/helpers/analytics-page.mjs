@@ -44,10 +44,13 @@ export const besideOf = (frame, id) => frame.doc.querySelectorAll(`[data-w=${id}
 /** The names in a part's legend, with what is said about them. */
 export const legendOf = (frame, id) => frame.doc.querySelectorAll(`[data-w=${id}] .an-legend li`).map(li => plain(li.innerHTML));
 
-/** A frame on a page of Analytics; `more` changes the canned reports. It is 22 Dec 2026, 14:00 UTC. */
-export async function analytics(t, { role = 'admin', route = 'insights', features, more = {} } = {}) {
+/** The second without another change of a filter, after which the long reports are asked for. */
+export const calm = async t => { t.mock.timers.tick(1000); await settle(); };
+/** A frame on a page of Analytics; `more` changes the canned reports. It is 22 Dec 2026, 14:00 UTC. `isStill`: no time
+ *  passes by itself, for `calm()`. */
+export async function analytics(t, { role = 'admin', route = 'insights', features, more = {}, isStill = false } = {}) {
   t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 14) });
+  t.mock.timers.enable({ apis: ['Date', ...(isStill ? ['setTimeout'] : [])], now: Date.UTC(2026, 11, 22, 14) });
   const codemie = fakeCodemie(t, { role, features });
   codemie.data.reports = { ...reports(), ...more };
   const frame = await openFrame(t, { codemie });
