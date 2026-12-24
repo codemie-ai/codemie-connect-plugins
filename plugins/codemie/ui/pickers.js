@@ -248,7 +248,7 @@ const LEVELS = { hidden: 'Hidden', summary: 'Summary', full: 'Full' };
 const SET = new Map([[true, 'On in this chat'], [false, 'Off in this chat']]);
 const toolsHtml = () => `${tools().map(([key, name, note]) => item(name, 'flip', { note: SET.get(picksOf()[key]) ?? note, on: picksOf()[key] === true, many: true, data: { key } })).join('')}
   <p class="pop-foot">What you leave alone stays as the assistant is set.</p>
-  ${SEPARATOR}${item('What it did', 'show-panel', { ic: 'eye', note: LEVELS[picksOf().level ?? S.settings.steps] })}${item('Before a tool runs', 'show-panel', { ic: 'shield', note: 'What it asks you first' })}`;
+  ${SEPARATOR}${item('What it did', 'show-panel', { ic: 'eye', note: LEVELS[picksOf().level ?? S.settings.steps] })}${item('Before a tool runs', 'show-panel', { ic: 'shield', note: 'Whether it asks you first' })}`;
 function paintTools() { if (toolsMenu) paintMenu(toolsMenu, toolsHtml()); }
 on('tools-menu', el => { toolsMenu = openMenu(el, toolsHtml(), { label: 'Tools', above: true, width: 280, onClose: () => { toolsMenu = null; } }); loadMakers(); });
 // As the assistant is set, on, off, and so on.

@@ -26,11 +26,13 @@ function policyHtml(a, isNew) {
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
   const isGone = isNew && !!draftOf().sending;
   const isAsked = isNew && asksAll();
+  // What is chosen stays pressed with a model whose tools can't wait: it counts again with another one.
+  const model = a.policy !== 'auto' && unasked(a);
+  const free = unkept(a) || (model && `With ${esc(model)} its tools run without asking, whatever is chosen here.`);
   const off = isNew ? POLICIES.filter(([id]) => isGone || (id !== 'ask' && id !== a.policy)) : [];
   return `${who}${choose(`Before ${a.name || 'the assistant'} uses a tool`, 'policy', POLICIES, isAsked || (isUnsure(a) && asksAll()) ? 'ask' : a.policy, { d: { assistant: a.id }, off: off.map(([id]) => id) })}
     ${say(off.length && `${isGone ? 'These' : off.length > 1 ? 'The others' : `“${off[0][1]}”`} can be chosen once the chat has begun.`)}`
-    + `${say(isUnsure(a) && `${UNSURE}${isAsked ? ' Press “Ask before every tool” again to take it back.' : ''}`)}`
-    + `${say(unkept(a))}`;
+    + `${say([free || (isUnsure(a) && UNSURE), isUnsure(a) && isAsked && 'Press “Ask before every tool” again to take it back.'].filter(Boolean).join(' '))}`;
 }
 /** What is chosen of a kind. Its place stays when nothing is, or the button after it would become another one. */
 const chosen = (list, kind) => `<div class="slot">`

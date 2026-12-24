@@ -91,7 +91,7 @@ test('“ask” goes with the first message only: from then on the chat has it, 
 });
 test('what applies shows as soon as the chat is there, before anything of it is read', async t => {
   const says = 'Tools of Tide planner run without asking, and that can’t be changed here.';
-  for (const [first, change, shows] of [['as-ledger', {}, null], ['as-tides', {}, says], ['as-ledger', { unsure: true }, 'Connect doesn’t know yet whether its tools wait']]) {
+  for (const [first, change, shows] of [['as-ledger', {}, null], ['as-tides', {}, says], ['as-ledger', { unsure: true }, 'Connect doesn’t know whether its tools wait: they may run without asking.']]) {
     const { fake, frame } = await open(t, 'new/as-ledger', { before: f => { fixed('auto')(f); Object.assign(f.data.assistants[0], change); } });
     await choose(frame, { ask: true });
     if (first === 'as-tides') await toTides(frame, '');
@@ -124,7 +124,7 @@ test('an assistant Connect couldn’t find out about in time: “ask” is taken
   await frame.click('toggle-panel');
   await frame.click('policy', { id: 'ask' });
   assert.ok(pressed(frame, 'ask'));
-  assert.match(panel(frame), /Connect doesn’t know yet whether its tools wait\..* Press “Ask before every tool” again to take it back\./);
+  assert.match(panel(frame), /Connect doesn’t know whether its tools wait: they may run without asking\. Press “Ask before every tool” again to take it back\./);
   await frame.click('policy', { id: 'ask' });
   assert.ok(!pressed(frame, 'ask'));
   await send(fake, frame, 'First');
@@ -270,10 +270,10 @@ test('the assistant’s own model can’t wait and another one is chosen: nobody
   await frame.click('toggle-panel');
   assert.match(hint(frame), /can’t be kept with Plain model/);
   await choose(frame, { model: 'deep' });
-  assert.match(hint(frame), /^Connect doesn’t know yet whether its tools wait\. It checks before each message\.$/);
+  assert.match(hint(frame), /^Connect doesn’t know whether its tools wait: they may run without asking\.$/);
 });
 test('an assistant whose rule the page doesn’t know, in a chat that asks: that is said, while it is read and when it can’t be', async t => {
-  const says = 'Connect doesn’t know yet whether its tools wait. It checks before each message.';
+  const says = 'Connect doesn’t know whether its tools wait: they may run without asking.';
   for (const how of ['reading', 'failed']) {
     const { fake, frame } = await open(t, 'ch-1', { before: f => { fixed('auto')(f); f.data.chats[0].policy = 'ask'; } });
     const held = how === 'reading' ? fake.hold('assistants.get') : fake.fail('assistants.get', 'offline');
@@ -300,7 +300,7 @@ test('a policy that is fixed and that nobody knows, in a new chat that asks: the
   await choose(frame, { ask: true });
   await toTides(frame, 'How high?');
   await frame.click('toggle-panel');
-  assert.match(panel(frame), /Tide planner Connect doesn’t know yet whether its tools wait\. It checks before each message\.$/);
+  assert.match(panel(frame), /Tide planner Connect doesn’t know whether its tools wait: they may run without asking\.$/);
 });
 
 // ---------------------------------------------------------------- an answer under way

@@ -17,7 +17,7 @@
       "label": "Start a new chat with",
       "type": "string",
       "default": "",
-      "help": "Best chosen here while the plugin is on: it lists your assistants then. Empty for the one you used last."
+      "help": "Best chosen while its card is shown here, which lists your assistants. Empty for the one you used last."
     },
     {
       "key": "steps",

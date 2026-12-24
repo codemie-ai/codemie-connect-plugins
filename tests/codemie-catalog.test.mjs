@@ -153,7 +153,7 @@ test('hostile text in every field stays text, attributes included', async t => {
 test('assistant details: whether its tools ask isn’t known yet', async t => {
   const { codemie, frame } = await start(t);
   codemie.data.assistants[0].unsure = true;
-  assert.match(read(await frame.show('assistants', 'as-ledger')), /Tools Connect doesn’t know yet whether its tools wait\. It checks before each message\./);
+  assert.match(read(await frame.show('assistants', 'as-ledger')), /Tools Connect doesn’t know whether its tools wait: they may run without asking\./);
   Object.assign(codemie.data.assistants[1], { unsure: true, tools: [], mcp: [], sources: [] });
   assert.doesNotMatch(read(await frame.show('assistants', 'as-tides')), /its tools wait/, 'it has none');
 });

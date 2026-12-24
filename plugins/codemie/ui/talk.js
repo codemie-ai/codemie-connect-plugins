@@ -274,9 +274,9 @@ export const loadEarlier = (one, joined) => once(`earlier:${one.id}`, async () =
 export async function readTotals(one) {
   if (one.counted && !one.turns.some(t => t.answers.some(a => a.costPending))) return;
   const mine = one.counts.take();
-  const { totals, name, asks, assistants, turns } = await call('chat.get', { chat: one.id });
+  const { totals, name, model, asks, assistants, turns } = await call('chat.get', { chat: one.id });
   if (!mine()) return;
-  Object.assign(one, { totals, asks, counted: true });
+  Object.assign(one, { totals, model, asks, counted: true });
   let isNew = !!name && name !== one.name;
   if (isNew) one.name = name;
   for (const t of one.turns) {

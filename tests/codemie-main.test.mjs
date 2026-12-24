@@ -54,7 +54,8 @@ test('the manifest asks for exactly what the plugin uses', () => {
 test('the settings make sense as Connect’s own fields too, while the plugin is off', () => {
   const [assistant, steps] = manifest.settings;
   for (const word of ['hidden', 'summary', 'full']) assert.match(steps.help, new RegExp(`\\b${word}\\b`), 'the words it takes');
-  assert.match(assistant.help, /here while the plugin is on/);
+  assert.match(assistant.help, /while its card is shown here/);
+  assert.doesNotMatch(assistant.help, /plugin is on/, 'on Windows it can be on without a card');
   for (const { key, help } of manifest.settings) assert.ok(help.length <= 120, `${key}: ${help.length} characters`);
 });
 

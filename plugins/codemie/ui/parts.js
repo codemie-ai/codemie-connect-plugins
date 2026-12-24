@@ -153,7 +153,7 @@ export const compact = n => (n >= 999.95e9 ? short(n / 1e12, 'T') : n >= 999.95e
 export const num = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
 export const kb = n => (n >= 1023.5 * 1024 ? `${(n / 1_048_576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /** What is said of an assistant whose `policy` is null. */
-export const UNSURE = 'Connect doesn’t know yet whether its tools wait. It checks before each message.';
+export const UNSURE = 'Connect doesn’t know whether its tools wait: they may run without asking.';
 /** Money: $12.40, $1 234.50, and “under $0.01” for less. */
 export const usd = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2).replace(/\d+(?=\.)/, whole => num(Number(whole)))}`);
 const pad = n => String(n).padStart(2, '0');
