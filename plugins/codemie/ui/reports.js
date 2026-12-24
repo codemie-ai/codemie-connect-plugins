@@ -1,6 +1,7 @@
 // The parts of an analytics page and their reports. A page is a list of parts; each names the
 // reports it needs, waits, fails and is tried again by itself. What is in view is asked for first,
-// four at a time, and nothing while the page is hidden. Answers live in the page's state only.
+// four at a time, and nothing while the page is hidden. Answers live in the page's state only; one
+// that comes while the user is on another page is there when they are back.
 //
 // A part: {id, title, sub, asks: [[report, args], …], draw(…answers), twin?(…answers), wide, bare,
 // actions, off}. The first ask decides whether there is something to draw; `twin` is the same as a
@@ -9,7 +10,11 @@
 // question asked again keeps the old figures meanwhile.
 import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, S, whyOf } from './kit.js';
 
+/** So many at once, and as many of those that can take minutes: the others don't wait for these. */
 const AT_ONCE = 4;
+/** AI Attribution's reports over a period: CodeMie gives itself up to nine minutes for one. */
+const isLong = a => a.report.startsWith('ai.') && !['ai.session', 'ai.frameworks'].includes(a.report);
+const QUICKER = 'A shorter period or one project is quicker.';
 /** The service keeps an answer as long. */
 const FRESH = 5 * 60_000;
 const SLOW = 10_000;
@@ -20,8 +25,9 @@ const SPARE = 30;
 let partsNow = () => [];
 const box = () => S.analytics.reports;
 /** The page's own part of `S.analytics`. An answer is `{key, report, args, state, at, data, meta,
- *  page, fault, slow}`: `at` is 0 until there is one, `state` is waiting, asked or done. */
-export const noReports = () => ({ answers: new Map(), parts: [], tables: new Set(), running: 0, timers: new Set(), open: false });
+ *  page, fault, slow, since, timer}`: `at` is 0 until there is one, `state` is waiting, asked or done; asked
+ *  `since` then, and `timer` says that it is `slow`. */
+export const noReports = () => ({ answers: new Map(), parts: [], tables: new Set(), timers: new Set(), open: false });
 
 const keyOf = ask => JSON.stringify(ask);
 export const answerTo = ask => box().answers.get(keyOf(ask));
@@ -31,6 +37,8 @@ const asksOf = parts => parts.flatMap(p => (p.off ? [] : p.asks));
  *  what no part needs any more is not asked for. `again`: the failed ones as well. */
 export function need(parts, { again = false } = {}) {
   const b = box();
+  // What was asked for before the page was left is still on its way.
+  if (!b.open) for (const a of b.answers.values()) if (a.state === 'asked' && !a.slow) tellSlow(b, a);
   b.open = true;
   b.parts = parts;
   const keep = new Set(asksOf(parts).map(keyOf));
@@ -41,7 +49,7 @@ export function need(parts, { again = false } = {}) {
     const key = keyOf([report, args]);
     const a = b.answers.get(key);
     const old = a?.at && Date.now() - a.at > FRESH;
-    if (!a) b.answers.set(key, { key, report, args, state: 'waiting', at: 0, data: null, meta: null, page: null, fault: null, slow: false, refresh: false });
+    if (!a) b.answers.set(key, { key, report, args, state: 'waiting', at: 0, data: null, meta: null, page: null, fault: null, slow: false, since: 0, timer: null, refresh: false });
     else if (a.state === 'done' && (old || (a.fault && again))) a.state = 'waiting';
   }
 }
@@ -73,26 +81,30 @@ function inView(id) {
 /** Asks for what waits; called after each redraw, when the parts have their places. */
 export function pump() {
   const b = box();
-  while (b.open && !document.hidden && b.running < AT_ONCE) {
-    const waiting = b.parts.filter(p => !p.off && p.asks.some(ask => answerTo(ask)?.state === 'waiting'));
+  const hasRoom = a => [...b.answers.values()].filter(x => x.state === 'asked' && isLong(x) === isLong(a)).length < AT_ONCE;
+  const nextOf = p => (p.off ? undefined : p.asks.map(answerTo).find(a => a?.state === 'waiting' && hasRoom(a)));
+  while (b.open && !document.hidden) {
+    const waiting = b.parts.filter(nextOf);
     const part = waiting.find(p => inView(p.id)) ?? waiting[0];
     if (!part) return;
-    askFor(b, answerTo(part.asks.find(ask => answerTo(ask)?.state === 'waiting')));
+    askFor(b, nextOf(part));
   }
 }
+function tellSlow(b, a) {
+  a.timer = setTimeout(() => { a.slow = true; if (b === box() && b.open) redraw(); }, Math.max(0, a.since + SLOW - Date.now()));
+  b.timers.add(a.timer);
+}
 async function askFor(b, a) {
-  b.running += 1;
-  a.state = 'asked';
-  const timer = setTimeout(() => { a.slow = true; if (b === box() && b.open) redraw(); }, SLOW);
-  b.timers.add(timer);
+  Object.assign(a, { state: 'asked', since: Date.now() });
+  tellSlow(b, a);
   const got = await call('analytics.get', { report: a.report, ...a.args, ...(a.refresh ? { refresh: true } : {}) }).catch(fault => ({ fault }));
-  clearTimeout(timer);
-  b.timers.delete(timer);
-  b.running -= 1;
+  clearTimeout(a.timer);
+  b.timers.delete(a.timer);
   Object.assign(a, { state: 'done', slow: false, refresh: false }, got?.fault ? { fault: got.fault } : { fault: null, at: Date.now(), data: got?.data ?? null, meta: got?.meta ?? null, page: got?.page ?? null });
-  // Another account signed in meanwhile, or the filter changed: nobody waits for this any more.
+  // Another account signed in meanwhile.
   if (b !== box()) return;
-  if (!asksOf(b.parts).some(ask => keyOf(ask) === a.key)) b.answers.delete(a.key);
+  // The page was left, or the filter changed: figures are kept for who comes back (`need`), a failure isn't.
+  if (!a.at && !asksOf(b.parts).some(ask => keyOf(ask) === a.key)) b.answers.delete(a.key);
   redraw();
 }
 /** Begins the loading; called once, when the plugin starts. `parts()` gives those of the page. */
@@ -112,9 +124,14 @@ on('an-view', el => { const { tables } = box(); if (!tables.delete(el.dataset.id
 
 // ---------------------------------------------------------------- drawing
 /** The first words of a part that has nothing yet. */
-const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${a?.slow ? 'CodeMie is still working on this. A long period can take a minute or two.' : 'Loading…'}</p></div>`;
-const failed = (id, fault) => `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}`
-  + `<div><b>${esc(fault.title)}</b><p>${esc(fault.said ? whyOf(fault) : fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
+const waitingFor = a => `<div class="an-wait"><span class="spin"></span><p>${!a?.slow ? 'Loading…'
+  : `CodeMie is still working on this. ${isLong(a) ? `It can take several minutes, and you can go to another page meanwhile. ${QUICKER}` : 'A long period can take a minute or two.'}`}</p></div>`;
+const tookLong = a => a.fault.code === 'slow' && isLong(a);
+function failed(id, a) {
+  const { fault } = a;
+  return `<div class="an-fail">${icon(fault.code === 'permission' ? 'lock' : fault.code === 'unavailable' ? 'minus' : 'alert')}`
+    + `<div><b>${esc(fault.title)}</b><p>${esc(fault.said ? whyOf(fault) : tookLong(a) ? QUICKER : fault.text)}</p>${link('Try again', 'an-again', { w: id })}</div></div>`;
+}
 
 function draw(part, answers) {
   try {
@@ -135,8 +152,8 @@ export function drawPart(part, h = 'h3') {
   let body;
   if (part.off) body = turnedOff();
   else if (first?.at) body = (old ? `<p class="an-old">${icon('alert')}`
-    + `<span><b>${esc(whyOf(old.fault))}</b> ${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
-  else body = waits ? waitingFor(first) : failed(part.id, first.fault);
+    + `<span><b>${esc(whyOf(old.fault))}</b> ${tookLong(old) ? `${QUICKER} ` : ''}${old === first ? 'This' : 'Some of this'} is what was read before. ${link('Try again', 'an-again', { w: part.id })}</span></p>` : '') + draw(part, answers);
+  else body = waits ? waitingFor(first) : failed(part.id, first);
   const busy = waits && first?.at;
   const table = box().tables.has(part.id);
   const toggle = part.twin && first?.at ? ibtn(table ? 'chart' : 'table', table ? 'Show the chart' : 'Show as a table', 'an-view', { cls: 'sm', data: { id: part.id } }) : '';

@@ -98,10 +98,11 @@ test('four at once, what is in view first, and nothing while the page is hidden'
   codemie.data.reports = Object.fromEntries(Object.entries(reports()).map(([name, r]) => [name, args => { order.push(name); return typeof r === 'function' ? r(args) : r; }]));
   const frame = await openFrame(t, { codemie });
   for (let i = 0; i < 4; i += 1) gates.push(codemie.hold('analytics.get'));
-  await frame.show('analytics', 'cli');
+  await frame.show('analytics', 'insights');
   assert.equal(codemie.asked('analytics.get').length, 4, 'the rest waits');
-  // The user scrolled: only the tools are in view now.
-  for (const el of frame.doc.querySelectorAll('[data-w]')) el.getBoundingClientRect = () => (el.dataset.w === 'tools' ? { top: 10, bottom: 300 } : { top: -900, bottom: -600 });
+  assert.ok(!order.includes('savings.routing'));
+  // The user scrolled: only the routing is in view now.
+  for (const el of frame.doc.querySelectorAll('[data-w]')) el.getBoundingClientRect = () => (el.dataset.w === 'routing' ? { top: 10, bottom: 300 } : { top: -900, bottom: -600 });
   frame.doc.hidden = true;
   gates[0].release();
   await settle();
@@ -109,7 +110,7 @@ test('four at once, what is in view first, and nothing while the page is hidden'
   frame.doc.hidden = false;
   frame.doc.fire('visibilitychange', frame.doc.body);
   await settle();
-  assert.equal(codemie.asked('analytics.get')[4].report, 'cli.tools');
+  assert.equal(codemie.asked('analytics.get')[4].report, 'savings.routing');
   await frame.hide();
   const before = codemie.asked('analytics.get').length;
   for (const g of gates.slice(1)) g.release();
@@ -165,10 +166,119 @@ test('a slow report says that CodeMie still works on it', async t => {
   assert.match(part(frame, 'cli-summary'), /Loading/);
   t.mock.timers.tick(10_000);
   await settle();
-  assert.match(part(frame, 'cli-summary'), /still working on this/);
+  assert.match(part(frame, 'cli-summary'), /still working on this\. A long period can take a minute or two\./);
   held.release();
   await settle();
   assert.match(part(frame, 'cli-summary'), /Sessions 40/);
+});
+
+// ---------------------------------------------------------------- AI Attribution, which can take minutes
+const QUICKER = /A shorter period or one project is quicker\./;
+/** The frame with AI Attribution's figures on their way, for as long as `release()` isn't called. */
+async function long(t) {
+  const { frame, codemie } = await analytics(t, { route: 'insights' });
+  const { call } = codemie;
+  let release;
+  const gate = new Promise(done => { release = done; });
+  codemie.call = async (op, args) => { const got = await call(op, args); if (args?.report?.startsWith('ai.')) await gate; return got; };
+  await frame.show('analytics', 'ai/overview');
+  await settle();
+  return { frame, codemie, release: async () => { release(); await settle(); }, count: () => asked(codemie, 'ai.overview').length };
+}
+test('a report of AI Attribution takes long: it says for how long, that one may leave, and what is quicker', async t => {
+  const { frame, release } = await long(t);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 22, 14) });
+  // The page was left before it had said so. The time goes on meanwhile.
+  await frame.show('assistants');
+  t.mock.timers.tick(6000);
+  await frame.show('analytics', 'ai/overview');
+  t.mock.timers.tick(3900);
+  await settle();
+  assert.match(part(frame, 'overview'), /Loading/);
+  t.mock.timers.tick(100);
+  await settle();
+  assert.match(part(frame, 'overview'), /still working on this\. It can take several minutes, and you can go to another page meanwhile\. A shorter/);
+  assert.match(part(frame, 'overview'), QUICKER);
+  await release();
+  assert.doesNotMatch(part(frame, 'overview'), /still working|Loading/);
+});
+test('it took too long: the same hint, also beside older figures; other reports keep their words', async t => {
+  let down = true;
+  const slow = () => refuse('slow');
+  const { frame, codemie } = await analytics(t, { route: 'ai/overview', more: { 'ai.overview': () => (down ? slow() : reports()['ai.overview']), 'cli.agents': slow, 'ai.session': slow } });
+  assert.match(part(frame, 'overview'), /CodeMie takes too long to answer.*A shorter period or one project is quicker\. Try again/);
+  codemie.fail('analytics.get', 'offline');
+  await frame.click('an-again', { w: 'overview' });
+  assert.match(part(frame, 'overview'), /Can’t reach.*Check your network or VPN/, 'for another reason it says that one');
+  codemie.heal('analytics.get');
+  down = false;
+  await frame.click('an-again', { w: 'overview' });
+  down = true;
+  await frame.click('an-refresh');
+  assert.match(part(frame, 'overview'), /CodeMie takes too long to answer\. A shorter period or one project is quicker\. This is what was read before\./);
+  await frame.show('analytics', 'cli');
+  await settle();
+  assert.match(part(frame, 'agents'), /CodeMie takes too long to answer It may be busy\. Try again in a moment\./);
+  await frame.show('analytics', 'ai/session/tr-1');
+  await settle();
+  assert.match(words(frame.html()), /CodeMie takes too long to answer It may be busy\./, 'one session has no period');
+  assert.doesNotMatch(words(frame.html()), QUICKER);
+});
+test('it comes while the user is on another page or tab: it is there when they are back, and nothing is asked twice', async t => {
+  for (const away of [['assistants'], ['analytics', 'cli'], null]) {
+    const { frame, codemie, release, count } = await long(t);
+    assert.equal(count(), 1);
+    const leave = async () => { if (away) await frame.show(...away); else await frame.hide(); await settle(); };
+    // Away and back while it is on its way, ...
+    await leave();
+    await frame.show('analytics', 'ai/overview');
+    await settle();
+    assert.equal(count(), 1, `${away}, while it runs`);
+    // ... and it comes while they are away.
+    await leave();
+    await release();
+    const before = codemie.asked('analytics.get').length;
+    await frame.show('analytics', 'ai/overview');
+    assert.doesNotMatch(part(frame, 'overview'), /Loading/, `${away}`);
+    await settle();
+    assert.deepEqual([count(), codemie.asked('analytics.get').length], [1, before], `${away}, after it came`);
+  }
+});
+test('it came while the filter was another one: it is there with the filter before', async t => {
+  const { frame, release, count } = await long(t);
+  await frame.change('an-period', 'last_7_days');
+  await release();
+  assert.equal(count(), 2);
+  await frame.change('an-period', 'last_30_days');
+  await settle();
+  assert.equal(count(), 2);
+  assert.doesNotMatch(part(frame, 'overview'), /Loading/);
+});
+test('it failed while the filter was another one: with the filter before it is asked for again, by itself', async t => {
+  const { frame, codemie } = await analytics(t, { route: 'ai/overview' });
+  const held = codemie.hold('analytics.get');
+  await frame.change('an-period', 'last_60_days');
+  await frame.change('an-period', 'last_30_days');
+  codemie.fail('analytics.get', 'slow');
+  held.release();
+  await settle();
+  codemie.heal('analytics.get');
+  await frame.change('an-period', 'last_60_days');
+  await settle();
+  assert.equal(asked(codemie, 'ai.overview').filter(a => a.filters.period === 'last_60_days').length, 2);
+  assert.doesNotMatch(part(frame, 'overview'), /too long/);
+});
+test('the figures of the other tabs don’t wait for those that take minutes', async t => {
+  const { frame, codemie, release, count } = await long(t);
+  for (const period of ['last_7_days', 'last_60_days', 'last_24_hours', 'last_year']) await frame.change('an-period', period);
+  await settle();
+  assert.equal(count(), 4, 'four of them at once');
+  await frame.show('analytics', 'cli');
+  await settle();
+  assert.match(part(frame, 'cli-summary'), /Sessions 40/);
+  assert.ok(asked(codemie, 'cli.agents').length > 0);
+  await release();
 });
 
 test('coming back: figures of the last minutes stay, older ones are asked for again', async t => {
