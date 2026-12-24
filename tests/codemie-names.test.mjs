@@ -11,6 +11,7 @@ import { answer, fakeCodemie, turn } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { boxOf, chips, hint, open, step, words } from './helpers/chat-page.mjs';
 import { reports } from './helpers/codemie-reports.mjs';
+import { tooMuch } from './helpers/work.mjs';
 
 /** “invoice” + an override that turns what follows around + a character without width. */
 const TURNED = 'invoice\u202efdp.exe\u200b';
@@ -49,6 +50,43 @@ test('a longer text keeps its lines and tabs, and shows every other character no
   assert.equal(prose(`a${'\u200b\u200c'.repeat(2)}b\u200b\u200c`), 'a\u200b\u200c\\u{200b}\\u{200c}b\u200b\u200c');
   assert.equal(prose('a\u200f\u202e\u200fb'), 'a\u200f\\u{202e}\\u{200f}b');
   assert.equal(prose(`${flag('gbeng')}\u200d\u200d\u200d`), `${flag('gbeng')}\u200d\u200d\\u{200d}`);
+});
+
+/** Words and emoji that need a character nobody sees: Persian, Hindi, Bengali, Sinhala; with a skin tone, with U+FE0F. */
+const WHOLE = ['می‌خواهم', 'क्‍ष', 'क्‌ष', 'র‍্যাব', 'ශ්‍රී', 'م\u064e\u200cن', '👩‍💻', '👩🏽‍💻', '🤷🏽‍♀️', '🤷‍♂', '❤️‍🔥', '🏳️‍🌈', '👨‍👩‍👧‍👦', '👩‍❤️‍💋‍👨'];
+test('a longer text keeps the one character that joins two letters or two parts of an emoji, or keeps the letters apart', () => {
+  for (const text of [...WHOLE, WHOLE.join(' '), `echo "${WHOLE.join('", "')}"\n`]) assert.equal(plainText(text), text);
+  // A file's or a tool's name says all of them.
+  for (const text of WHOLE) assert.doesNotMatch(plain(text), /[\u200c\u200d]/);
+});
+test('anywhere else in a longer text it is shown: a command has nothing that isn’t seen', () => {
+  const bare = text => text.replace(/[\u200c\u200d\u00ad\u200e\u200f\u061c]/g, c => `\\u{${c.codePointAt(0).toString(16)}}`);
+  for (const j of ['\u200c', '\u200d']) {
+    const all = [`rm${j} -rf`, `r${j}m`, `rm -${j}rf`, `1${j}2`, `é${j}é`, `я${j}я`, `${j}`, `م${j}`, `${j}م`, `क्${j}`, `م${j} ن`, `م ${j}ن`, `م${j}.ن`, `م${j}\nن`, `م${j}a`, `a${j}م`, `م${j}क`, `۱${j}۲`,
+      `م${j}${j}ن`, `م\u200c${j}\u200dن`, `م${j}\u00adن`, `م${j}\u200eن`, `👩${j}`, `${j}💻`, `👩${j} 💻`, `👩${j}x`, `x${j}💻`, `👩${j}${j}💻`, `🇺🇦${j}💻`, `▶${j}▶`, `1\ufe0f\u20e3${j}💻`, `👩${j}م`];
+    for (const text of all) assert.equal(plainText(text), bare(text), JSON.stringify(text));
+  }
+  for (const text of ['👩\u200c💻', 'م\u00adن', 'م\u200eن', 'م\u061cن']) assert.equal(plainText(text), bare(text));
+  // Two halves of characters that aren't there, and letters that show nothing themselves.
+  assert.equal(plainText('\ud83d\u200d\udcbb'), '\\u{d83d}\\u{200d}\\u{dcbb}');
+  assert.equal(plainText('ក\u17b4\u200cក'), 'ក\\u{17b4}\\u{200c}ក');
+});
+test('200 000 such characters are read in one go', () => {
+  for (const piece of ['می\u200cخ', 'م', '\u200c', 'م\u200c', '👩\u200d', '👩🏽\u200d', '\u064e', 'a\u200d']) {
+    const [part, whole] = [12_500, 200_000].map(n => piece.repeat(Math.ceil(n / piece.length)));
+    assert.equal(tooMuch(() => plainText(whole), () => { for (let i = 0; i < 16; i += 1) plainText(part); }, 4), '', JSON.stringify(piece));
+  }
+});
+test('a block, a line of code and a tool’s answer: honest text is shown as it was written, and Copy takes what is shown', async t => {
+  const text = `echo "${WHOLE.join(' ')}"\nrm\u200d -rf م\u200c\u200cن`;
+  const told = `echo "${WHOLE.join(' ')}"\nrm\\u{200d} -rf م\\u{200c}\\u{200c}ن`;
+  const { frame } = await open(t, 'ch-1', { settings: { steps: 'full' }, before: fake => { fake.data.chats[0].turns = [turn(0, 'And?', [answer(`\`\`\`sh\n${text}\n\`\`\`\n\nor \`${WHOLE[0]} rm\u200d\``, { steps: [step('a', { output: text })] })])]; } });
+  const code = frame.doc.querySelector('.code code').textContent;
+  assert.equal(code, told);
+  await frame.click('copy-code');
+  assert.equal(frame.copied.at(-1), code);
+  assert.ok(frame.html().includes(`<code>${WHOLE[0]} rm\\u{200d}</code>`));
+  assert.equal(frame.doc.querySelectorAll('.did pre').at(-1).textContent, told);
 });
 
 test('an answer: a command can’t hide or turn anything, in its block, in a line or behind Copy; the text around it neither', async t => {

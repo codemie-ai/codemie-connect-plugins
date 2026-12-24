@@ -20,8 +20,23 @@ const TURNS = /[\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
 /** A name that somebody else wrote, as text: characters nobody sees, or that turn what follows them
  *  around, become codes (`\u{202e}`), as in Connect's own dialogs. */
 export const plain = v => String(v ?? '').replace(UNSEEN, coded);
-/** The same for a longer text, such as code, a file or a tool's answer: its lines and tabs stay. */
-export const plainText = v => String(v ?? '').replace(UNSEEN, c => ('\n\t\r'.includes(c) ? c : coded(c)));
+/** Scripts in which U+200C keeps two letters apart, or U+200D joins them. */
+const JOINING = ['Arabic', 'Syriac', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Khmer', 'Myanmar'];
+/** Two letters of one of them; a sign above or below a letter counts as one. */
+const LETTERS = new RegExp(`^(?:${JOINING.map(script => `(?:(?=[\\p{L}\\p{M}])(?!\\p{Default_Ignorable_Code_Point})\\p{Script_Extensions=${script}}){2}`).join('|')})$`, 'u');
+const EMOJI_END = /(?:(?=\p{Extended_Pictographic})\p{Emoji_Presentation}|\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}])$/u;
+const EMOJI_START = /^\p{Extended_Pictographic}/u;
+/** Whether the character at `at`, which nobody sees, belongs to what is written on both sides of it: to two
+ *  letters or, U+200D, to two parts of an emoji. Next to anything else, such as a command's letters, it doesn't. */
+function joins(all, at) {
+  const c = all[at];
+  if (c !== '\u200c' && c !== '\u200d') return false;
+  const [before, after] = [all.slice(Math.max(0, at - 4), at), all.slice(at + 1, at + 3)];
+  return LETTERS.test(([...before].at(-1) ?? '') + ([...after][0] ?? '')) || (c === '\u200d' && EMOJI_END.test(before) && EMOJI_START.test(after));
+}
+/** The same for a longer text, such as code, a file or a tool's answer: its lines and tabs stay, and what joins
+ *  the letters of some scripts and the parts of an emoji. */
+export const plainText = v => String(v ?? '').replace(UNSEEN, (c, at, all) => ('\n\t\r'.includes(c) || joins(all, at) ? c : coded(c)));
 /** The same for running text: only what turns it around, the characters that nobody but a machine can read, and
  *  what follows two others that nobody sees: a long run of them is a hidden text. What joins the letters of some
  *  scripts and the parts of an emoji stays, as do the marks of text from right to left, and three flags. */
