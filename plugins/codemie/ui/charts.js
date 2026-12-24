@@ -1,7 +1,7 @@
 // The charts of Analytics as HTML: boxes placed by percentages, so they fit any width. Each value
 // has its words: printed beside its bar, or in its mark's label, which is also the tooltip, on
 // hover and with the arrow keys. A tooltip is drawn by itself; the page is not drawn again for it.
-import { compact, esc, listenTo, paint } from './kit.js';
+import { compact, esc, exact, listenTo, paint } from './kit.js';
 import { addUp, say, show } from './figures.js';
 
 const at = n => `${Number(n.toFixed(2))}%`;
@@ -43,7 +43,7 @@ const AXIS = {
 };
 /** A mark's label for a screen reader, and its tooltip: a title, then a value, its name and its
  *  colour on each line. Of all marks of a chart one takes the Tab key, and the arrows go on. */
-const mark = (i, title, values) => ` role="img" tabindex="${i ? -1 : 0}" aria-label="${esc(`${title}: ${values.map(([v, name]) => (name ? `${name} ${v}` : v)).join(', ')}`)}" data-tip="${esc([title, ...values.map(v => v.join('\t'))].join('\n'))}"`;
+const mark = (i, title, values) => ` role="img" tabindex="${i ? -1 : 0}" aria-label="${esc(`${title}: ${values.map(([v, name]) => (name ? `${name} ${v}` : v)).join(', ')}`)}" data-tip="${exact([title, ...values.map(v => v.join('\t'))].join('\n'))}"`;
 const unitOf = (fig, unit) => `${say(fig)}${unit && fig.value !== null ? ` ${fig.value === 1 && !fig.partial ? unit.replace(/s$/, '') : unit}` : ''}`;
 
 /** The plot around its columns: the axis with its grid, and a legend for more than one series. */

@@ -377,7 +377,7 @@ export function sheet(title, body, { foot = '' } = {}) {
   closeMenu();
   const isNew = !hasSheet();
   const mine = opened = {};
-  const el = ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: title, onClose: () => { opened = null; } });
+  const el = ctx.ui.sheet(`<div class="cmx sheet"><header><h2>${esc(title)}</h2>${ibtn('close', 'Close', 'close-sheet')}</header><div class="sheet-body">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}</div>`, { label: prose(title), onClose: () => { opened = null; } });
   const field = isNew && el.querySelector('.field:not([readonly])');
   if (field) { field.focus(); field.select(); }
   return () => opened === mine && hasSheet();
@@ -428,7 +428,7 @@ export function openMenu(anchor, html, { label = 'Menu', width = 240, right = fa
   const el = document.createElement('div');
   el.className = 'cmx pop';
   el.setAttribute('role', role);
-  el.setAttribute('aria-label', label);
+  el.setAttribute('aria-label', prose(label));
   el.style.width = `${width}px`;
   ctx.ui.patch(el, html);
   // In a sheet the menu lives in it, where the sheet keeps the Tab key.

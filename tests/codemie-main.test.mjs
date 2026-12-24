@@ -130,6 +130,35 @@ test('the running answer says its chat’s name; the list is asked only when it 
   assert.equal(codemie.asked('chat.list').length, 0);
 });
 
+test('a name can’t turn around what is said of it, in a notice or on Today; an emoji and a long name are fine', async t => {
+  const codemie = fakeCodemie(t);
+  const [autumn, tide] = codemie.data.chats;
+  autumn.name = `Autumn \u202e${'\u2066'.repeat(200)}`;
+  tide.name = '👩‍💻 Low tide';
+  autumn.assistant.name = 'Ledger \u202ereader';
+  codemie.data.account.projects = [{ name: 'harbor', title: 'Harbor \u202e' }];
+  codemie.data.reports.budgets.data.rows = [budget('harbor', 90, 100), budget('mira.holt', 10, 100)];
+  const half = await load(t, { codemie });
+  for (const c of [autumn, tide]) codemie.end((await codemie.call('chat.send', { chat: c.id, assistant: 'as-ledger', text: 'x' })).stream);
+  await half.tick();
+  const said = half.notices.map(([, text]) => text);
+  assert.equal(said.length, 3);
+  assert.match(said[0], /^“Autumn \\u\{202e\}\\u\{2066\}.*…” has its answer\.$/);
+  assert.equal(said[1], '“👩‍💻 Low tide” has its answer.');
+  assert.match(said[2], /^Harbor \\u\{202e\} has used 90% of its budget\./);
+  const today = JSON.stringify(await drawn(half));
+  for (const text of [...said, today]) assert.doesNotMatch(text, /[\u202a-\u202e\u2066-\u2069]/);
+  half.commands.showing({ chat: 'ch-1' });
+  await settle();
+  assert.match(JSON.stringify(half.widget()), /Ledger \\\\u\{202e\}reader/);
+});
+test('names are made safe here as on the pages', () => {
+  const source = name => readFileSync(`${PLUGIN}${name}`, 'utf8');
+  const [host, pages] = [source('main.js'), source('ui/parts.js')];
+  for (const line of [/^const RUNS = .*$/m, /^const TURNS = .*$/m, /^const coded = .*$/m]) assert.equal(line.exec(host)[0], line.exec(pages)[0]);
+  assert.equal(/^const named = name => String\(name(.*)$/m.exec(host)[1], /^export const prose = v => String\(v(.*)$/m.exec(pages)[1]);
+});
+
 test('chats by any id: no name of JavaScript’s own gets in', async t => {
   const codemie = fakeCodemie(t);
   for (const id of ['constructor', '__proto__']) codemie.data.chats.push({ ...codemie.data.chats[1], id, name: null });

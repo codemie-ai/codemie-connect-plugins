@@ -1,6 +1,6 @@
 // The message box: what is typed, the files and choices that go with it, and the keys. What was sent
 // comes back into it when CodeMie doesn't take it.
-import { btn, busy, esc, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
+import { btn, busy, esc, exact, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
 import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, pageOpen, takesWords } from './chat-state.js';
@@ -78,7 +78,7 @@ export function composerHtml() {
       + `${ibtn('close', 'Let the usual assistant answer', 'drop-to', { cls: 'sm' })}</div>` : ''}</div>
     <div class="composer"><div class="files">${chips}</div>`
     + `<textarea rows="1" dir="auto" data-input="draft" aria-label="${esc(who?.name ? `Message to ${who.name}` : 'Message')}"`
-      + ` placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${esc(d.text)}</textarea>
+      + ` placeholder="${esc(who?.name ? `Message ${who.name}` : 'Write a message, or type @ to choose an assistant')}">${exact(d.text)}</textarea>
       <div class="composer-bar">${slot(noFiles(who) ? '' : ibtn('paperclip', picking() ? 'Choosing files…' : 'Attach files, or drop them here', 'attach', { disabled: picking() }))}
         ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}`
         + `${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}`

@@ -1,7 +1,7 @@
 // The chat page: the list of chats, the thread with its bar and message box, and the panel, put
 // together. What is behind them is in talk.js; this file has the bar and its menus.
 import {
-  atEnd, btn, busy, call, closeMenu, copy, count, esc, face, fileIcon, hasSheet, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, safe, SEPARATOR, sheet, toast,
+  atEnd, btn, busy, call, closeMenu, copy, count, esc, exact, face, fileIcon, hasSheet, ibtn, icon, item, link, listenTo, mark, more, on, once, openMenu, page, paint, paintMenu, plain, redraw, S, safe, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { gate, projectTitle, signInButton } from './account.js';
 import { offerBox, showDraft } from './box.js';
@@ -131,7 +131,7 @@ on('share-chat', () => once('share', async () => {
   // The user has gone on: over another chat the link would pass for that one's.
   if (!isShown(one) || hasSheet()) { tell(`The link to “${name}” is ready. To copy it, press Share… in that chat once more.`); return; }
   sheet('Link to this chat', `<p>${esc(name)}</p><p class="muted">It opens for anyone who can sign in to your company’s CodeMie.</p>`
-    + `<label class="form"><span>Link</span><input class="field" type="text" readonly value="${esc(url)}"></label>`,
+    + `<label class="form"><span>Link</span><input class="field" type="text" readonly value="${exact(url)}"></label>`,
     { foot: btn('Done', 'close-sheet') + btn('Copy the link', 'copy-share', { cls: 'primary', ic: 'copy' }) });
 }));
 on('copy-share', () => copy(document.querySelector('.plug-sheet input')?.value));

@@ -2,7 +2,7 @@
 // HTML in it is text, a link is `https:` or it is no link, a picture from another site is a link to it,
 // and characters nobody sees show as codes (parts.js). One pass over a line finds what pairs with what, so the time grows with the length of
 // the text whatever it holds; nesting stops at a depth.
-import { esc, fileButton, icon, plain, plainText, prose } from './parts.js';
+import { esc, exact, fileButton, icon, plain, plainText, prose } from './parts.js';
 
 const DEPTH = 8;
 /** The longest address of a link; a longer one stays text. */
@@ -286,7 +286,7 @@ function inline(s, files, depth = 0, linked = false) {
   let out = '';
   let done = 0;
   let i = 0;
-  const say = to => { if (to > done) out += esc(prose(s.slice(done, to))); };
+  const say = to => { if (to > done) out += esc(s.slice(done, to)); };
   /** Puts `html` in place of the characters from `i` to `to`. */
   const put = (html, to) => { say(i); out += html; i = to; done = to; };
   while (i < s.length) {
@@ -374,7 +374,7 @@ function addressEnd(s, from) {
   while (end > from + 8 && '.,;:!?\'_~'.includes(s[end - 1])) end -= 1;
   return end;
 }
-const anchor = (url, html, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${esc(url.href)}" title="${esc(url.href)}">${html}</a>`;
+const anchor = (url, html, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${exact(url.href)}" title="${esc(url.href)}">${html}</a>`;
 function linkTo(text, address, files, depth) {
   if (address.startsWith(FILE)) return fileOf(text, address, files, false);
   const url = webAddress(address);

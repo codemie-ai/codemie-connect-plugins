@@ -1,7 +1,7 @@
 // Analytics → Insights → Your budgets, one panel: the user's own side by side, and their projects
 // folded into one line that opens to a table. Colour and a word come from 80% of a limit on; what
 // CodeMie doesn't know in full has a quiet mark, told once at the end.
-import { count, esc, icon, on, redraw, S } from './kit.js';
+import { count, esc, exact, icon, on, redraw, S } from './kit.js';
 import { projectTitle } from './account.js';
 import { dash, dayName, fig, isDay, isPart, listOf, marked, say, show, today } from './figures.js';
 import { grid, listState } from './grid.js';
@@ -142,7 +142,7 @@ function share(p, b, { mixed, day }) {
     state && `<span>${icon('alert')}${state}</span>`, shared && !free && spent.value ? `<span>You ${marked(spent)}</span>` : '',
     mixed && !shared && !free ? '<span>Your own limit</span>' : '', day && b.day ? `<span>until ${esc(b.day)}</span>` : '',
   ].join('');
-  return `<div class="an-share${toneOf(level)}"><p data-kind="${esc(b.kind)}">${sum}</p>${free || limit.value === 0 ? '' : meter(b, label, shared ? `${say(percent(level))} used by everyone` : spentOf(b))}${notes && `<p class="an-sub">${notes}</p>`}</div>`;
+  return `<div class="an-share${toneOf(level)}"><p data-kind="${exact(b.kind)}">${sum}</p>${free || limit.value === 0 ? '' : meter(b, label, shared ? `${say(percent(level))} used by everyone` : spentOf(b))}${notes && `<p class="an-sub">${notes}</p>`}</div>`;
 }
 /** `day`: the day all of them start again, when nothing above the table says it. */
 function table(projects, day) {

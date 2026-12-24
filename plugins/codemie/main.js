@@ -22,6 +22,12 @@ const SETTINGS = {
 const USUAL = { assistant: '', steps: 'summary', notify: true, budget: true };
 
 const isNumber = v => typeof v === 'number' && Number.isFinite(v);
+/** Somebody's name in a notice or on Today: what turns the words after it around, or is there for machines only,
+ *  becomes a code. ui/parts.js has the same as `prose`: this half has to be one file. */
+const RUNS = /\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f}|\p{Default_Ignorable_Code_Point}+/gu;
+const TURNS = /[\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
+const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
+const named = name => String(name ?? '').replace(RUNS, run => (run.startsWith('\u{1f3f4}') ? run : [...run].map((c, i) => (i > 1 || TURNS.test(c) ? coded(c) : c)).join('')));
 const cut = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 /** $1 234.50, as the pages write it. */
 const money = n => (n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ' ')}`);
@@ -67,7 +73,8 @@ function budgetsOf(report, { username, projects }) {
     // Flagged beside a figure, that is only the part that is known. “At least” nothing would say nothing.
     const isPart = spent > 0 && !!(r.spend_unavailable || r.spend_partial);
     const type = { cli: 'CLI ', premium: 'premium ' }[kind] ?? '';
-    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${projects?.find(p => p.name === who)?.title || who}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent: levelOf(r), isPart, reset: r.budget_reset_at ?? null };
+    const project = named(projects?.find(p => p.name === who)?.title || who);
+    return { key: r.project_name, mine, plain: !kind, name: mine ? `your ${type}budget` : `${project}${type ? ` ${type.trim()}` : ''}`, spent, limit, percent: levelOf(r), isPart, reset: r.budget_reset_at ?? null };
   });
   return [...list.filter(b => b.mine), ...list.filter(b => !b.mine)];
 }
@@ -123,7 +130,7 @@ export function apply(ctx) {
     const words = { done: 'has its answer', waiting: 'waits for your OK', error: 'stopped with an error' };
     for (const { chat, name, state } of news) {
       const known = name || names.get(chat);
-      ctx.notify('CodeMie', `${known ? `“${cut(known, 100)}”` : 'A chat'} ${words[state]}.`);
+      ctx.notify('CodeMie', `${known ? `“${cut(named(known), 100)}”` : 'A chat'} ${words[state]}.`);
     }
   }
 
@@ -225,7 +232,7 @@ export function apply(ctx) {
       title: c.name || 'Untitled chat', sub: states.get(c.id) ?? [c.assistant?.name, day(c.updated)].filter(Boolean).join(' · '),
       first: ['Waits for your OK', 'Answer ready'].includes(states.get(c.id)),
     }));
-    const items = [...chats.filter(c => c.first), ...(kept.budget ? [budgetLine(kept.budget)] : []), ...chats.filter(c => !c.first)].map(({ title, sub }) => ({ title, sub }));
+    const items = [...chats.filter(c => c.first), ...(kept.budget ? [budgetLine(kept.budget)] : []), ...chats.filter(c => !c.first)].map(({ title, sub }) => ({ title: named(title), sub: named(sub) }));
     const room = isNumber(fits?.items) && fits.items > 0 ? fits.items : { S: 3, L: 10 }[size] ?? 5;
     if (!onWindows || !items.length) return { items: items.slice(0, room), empty: EMPTY[kept.state] ?? EMPTY.offline };
     return { items: [...items.slice(0, Math.max(0, room - 1)), { title: 'CodeMie’s pages open on a Mac only', sub: 'On Windows you see your chats and budget here.' }], empty: '' };

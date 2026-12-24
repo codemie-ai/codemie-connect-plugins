@@ -1,7 +1,7 @@
 // Assistants and Skills: the two lists, their tabs, filters, search and cards. What one of them
 // shows when it is opened is in details.js, and “On this Mac” in installed.js.
 import {
-  atEnd, blank, btn, busy, call, closeMenu, esc, face, frame, go, guard, handOn, heading, isLast, link, mark, note, newIn, on, once, page, pick, prose, redraw, resting, S, search, stat, tabPanel, tabs, tag, told,
+  atEnd, blank, btn, busy, call, closeMenu, esc, exact, face, frame, go, guard, handOn, heading, isLast, link, mark, note, newIn, on, once, page, pick, redraw, resting, S, search, stat, tabPanel, tabs, tag, told,
 } from './kit.js';
 import { gate, projectButton, projectTitle, ready, trouble, webLink } from './account.js';
 import { newChat } from './draft.js';
@@ -97,9 +97,9 @@ function close(id) {
 
 // ---------------------------------------------------------------- cards
 const card = (id, x, face_, foot) => `<article class="card"><div class="card-top">${face_}`
-  + `<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${esc(x.id)}"><span>${esc(x.name || 'Untitled')}</span></button>${by(x.by)}</div>`
+  + `<div class="grow"><button type="button" class="card-title" data-act="open" data-page="${id}" data-id="${exact(x.id)}"><span>${esc(x.name || 'Untitled')}</span></button>${by(x.by)}</div>`
   + `${star(id, x, 'sm')}</div>
-  <p class="card-about">${esc(prose(x.about))}</p><div class="card-foot">${foot}</div></article>`;
+  <p class="card-about">${esc(x.about)}</p><div class="card-foot">${foot}</div></article>`;
 
 const CARD = {
   assistants(a) {

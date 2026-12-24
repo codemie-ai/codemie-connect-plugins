@@ -1,6 +1,6 @@
 // The skills Connect put on this Mac: where each went, its state, and what the user may do with it.
 // Connect asks before it installs, updates or removes; the plugin only says which one.
-import { blank, btn, busy, call, closeMenu, day, esc, go, guard, item, mark, more, note, on, once, openMenu, plain, redraw, S, SEPARATOR, tag, toast, waiting } from './kit.js';
+import { blank, btn, busy, call, closeMenu, day, esc, exact, go, guard, item, mark, more, note, on, once, openMenu, plain, redraw, S, SEPARATOR, tag, toast, waiting } from './kit.js';
 import { signInButton, trouble } from './account.js';
 
 const AGENTS = { claude: 'Claude Code', copilot: 'GitHub Copilot', both: 'Claude Code and GitHub Copilot' };
@@ -47,7 +47,7 @@ const set = items => { turn.drop(); Object.assign(S.skills.installed, { items, s
 /** This one is fetched, for its update or, when its folder is gone, to be installed again. */
 const isGetting = i => getting !== null && (getting === i.key || (i.state === 'missing' && getting === i.id));
 const row = i => `<div>${mark(i.kind === 'assistant' ? 'chat' : 'skill', 's')}`
-  + `<div class="grow"><button type="button" class="link name" data-act="open" data-page="${i.kind === 'assistant' ? 'assistants' : 'skills'}" data-id="${esc(i.id)}">${esc(i.name || 'Untitled')}</button>
+  + `<div class="grow"><button type="button" class="link name" data-act="open" data-page="${i.kind === 'assistant' ? 'assistants' : 'skills'}" data-id="${exact(i.id)}">${esc(i.name || 'Untitled')}</button>
   <div class="small muted">${esc([placeText(i), day(i.installed) && `installed ${day(i.installed)}`].filter(Boolean).join(' · '))}</div>`
   + `${i.state === 'unreadable' ? '<div class="small muted">Connect isn’t allowed to look into its folder.</div>' : ''}`
   + `</div>${stateTag(i)}

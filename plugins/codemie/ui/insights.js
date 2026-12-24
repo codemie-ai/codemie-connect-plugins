@@ -1,5 +1,5 @@
 // Analytics → Insights: the budgets, what CodeMie costs, and what the money goes on.
-import { clock, count as counted, esc, link, on, S } from './kit.js';
+import { clock, count as counted, esc, exact, link, on, S } from './kit.js';
 import { projectTitle } from './account.js';
 import { budgetPanel, startAgain } from './budgets.js';
 import { addUp, dash, dayAt, fig, isZero, metric, readTable, say, share, show } from './figures.js';
@@ -27,7 +27,7 @@ export function without(figs, none) {
 const late = (answer, draw) => (answer?.at ? draw() : answer?.fault && answer.state === 'done' ? dash('This couldn’t be read. Refresh asks again') : '<span class="an-late" title="Loading">…</span>');
 /** Two or three choices side by side. */
 export const seg = (act, label, list, value) => `<div class="seg" role="group" aria-label="${esc(label)}">`
-  + `${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${esc(id)}">${esc(words)}</button>`).join('')}</div>`;
+  + `${list.map(([id, words]) => `<button type="button" aria-pressed="${id === value}" data-act="${act}" data-id="${exact(id)}">${esc(words)}</button>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- budgets
 const BUDGETS = ['budgets', {}];

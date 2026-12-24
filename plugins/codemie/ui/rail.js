@@ -1,7 +1,7 @@
 // The list of chats beside the thread, drawn: search, what isn't sent, the pinned ones, the assistants and
 // chats used last, the folders; and what a chat's ⋯ menu does. The chats themselves are in chats.js.
 import {
-  btn, call, closeMenu, closeSheet, count, esc, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, more, newIn, on, once, openMenu, paint, paintMenu, redraw, resting, S, safe, search, SEPARATOR, sheet, toast,
+  btn, call, closeMenu, closeSheet, count, esc, exact, face, go, guard, handOn, ibtn, icon, isStill, item, keepRow, link, more, newIn, on, once, openMenu, paint, paintMenu, redraw, resting, S, safe, search, SEPARATOR, sheet, toast,
 } from './kit.js';
 import { webItem } from './account.js';
 import { itemOf, nameOf, NEW, pageOpen, titleOf, usedLately } from './chat-state.js';
@@ -47,7 +47,7 @@ function row(c, key) {
       : unread.get(c.id) === 'error' ? '<span class="dot bad" role="img" aria-label="The answer failed" title="The answer failed"></span>'
         : unread.has(c.id) ? '<span class="dot" role="img" aria-label="New answer" title="New answer"></span>' : '';
   const name = titleOf(c);
-  const d = `data-id="${esc(c.id)}" data-key="${key}"`;
+  const d = `data-id="${exact(c.id)}" data-key="${key}"`;
   return `<div class="rail-item${here ? ' on' : ''}">`
     + `<button type="button" class="rail-chat" data-act="chat" ${d}${here ? ' aria-current="page"' : ''} title="${esc(name)}">`
     + `<span class="cut grow">${esc(name)}</span>${sign}</button>`
@@ -57,11 +57,11 @@ function row(c, key) {
 function unsentRow({ assistant, words }) {
   const name = assistant ? nameOf(assistant) || 'Assistant' : '';
   return `<div class="rail-item">`
-    + `<button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${esc(assistant)}"` : ''} data-key="unsent" title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">`
+    + `<button type="button" class="rail-chat" data-act="${assistant ? 'new-with' : 'new-chat'}"${assistant ? ` data-id="${exact(assistant)}"` : ''} data-key="unsent" title="${esc(`Not sent${name ? ` to ${name}` : ''}: ${words}`)}">`
     + `<span class="cut grow">${esc(words)}</span></button></div>`;
 }
 function assistantRow({ id, name }) {
-  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="new-with" data-id="${esc(id)}" data-key="used" title="${esc(`New chat with ${name}`)}">`
+  return `<div class="rail-item"><button type="button" class="rail-chat" data-act="new-with" data-id="${exact(id)}" data-key="used" title="${esc(`New chat with ${name}`)}">`
     + `${face(name, { size: 's', id: id })}<span class="cut grow">${esc(name)}</span></button>`
     + `${more(`More for ${name}`, 'used-menu', { cls: 'sm', data: { id } })}</div>`;
 }
@@ -132,7 +132,7 @@ function foldersHtml() {
     const list = inside.get(name) ?? [];
     const open = rail.open === name;
     const n = rail.isListed && !rail.isCut ? `<span class="rail-n" aria-label="${count(list.length, 'chat')}">${list.length}</span>` : '';
-    return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${esc(name)}" aria-expanded="${open}" title="${esc(name)}">`
+    return `<div class="rail-item"><button type="button" class="rail-chat" data-act="folder" data-name="${exact(name)}" aria-expanded="${open}" title="${esc(name)}">`
       + `${icon('folder')}<span class="cut grow">${esc(name)}</span>${n}${icon('chevron-right', 'chev')}</button></div>`
       + `${open ? `<div class="rail-in">${list.slice(0, shownOf('folder')).map(c => row(c, 'folder')).join('')}${restOf('folder', list) || (list.length ? '' : note('No chat is in here yet.'))}</div>` : ''}`;
   };
@@ -267,7 +267,7 @@ function openFolder(name) { const { rail } = S.chat; rail.open = name; delete ra
 on('move-to', el => { closeMenu(true); return moveTo(el.dataset.id, el.dataset.name); });
 
 /** A sheet that asks for a name; Return saves it (chat.js hears the key). */
-const nameSheet = (title, value, act, d) => sheet(title, `<label class="form"><span>Name</span><input class="field" type="text" dir="auto" value="${esc(value)}" maxlength="80" data-enter="${act}" autocomplete="off"></label>`,
+const nameSheet = (title, value, act, d) => sheet(title, `<label class="form"><span>Name</span><input class="field" type="text" dir="auto" value="${exact(value)}" maxlength="80" data-enter="${act}" autocomplete="off"></label>`,
   { foot: btn('Cancel', 'close-sheet') + btn('Save', act, { cls: 'primary', data: d }) });
 const typedName = () => document.querySelector('.plug-sheet input')?.value.trim() ?? '';
 on('rename-chat', el => { const { id } = el.dataset; closeMenu(); nameSheet('Rename chat', titleOf(anyOf(id)), 'save-name', { id }); });

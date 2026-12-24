@@ -2,12 +2,15 @@
 // they are read as what they are, never pass for a part of the page, and hide nothing, nor does a copy of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { btn, ibtn, more, plain, prose, plainText } from '../plugins/codemie/ui/parts.js';
 import { growing, md } from '../plugins/codemie/ui/markdown.js';
 import { askHtml, sentence } from '../plugins/codemie/ui/steps.js';
-import { answer, turn } from './helpers/fake-codemie.mjs';
-import { settle } from './helpers/fake-frame.mjs';
-import { chips, open, step, words } from './helpers/chat-page.mjs';
+import { S } from '../plugins/codemie/ui/kit.js';
+import { answer, fakeCodemie, turn } from './helpers/fake-codemie.mjs';
+import { openFrame, settle } from './helpers/fake-frame.mjs';
+import { boxOf, chips, hint, open, step, words } from './helpers/chat-page.mjs';
+import { reports } from './helpers/codemie-reports.mjs';
 
 /** “invoice” + an override that turns what follows around + a character without width. */
 const TURNED = 'invoice\u202efdp.exe\u200b';
@@ -181,6 +184,146 @@ test('a picture opens in a sheet that says it is one, with its name under that',
   assert.equal(frame.sheet.label, 'Picture');
   assert.match(words(frame.sheet.html), /^ Picture .*Allow this tool\?/);
   assert.doesNotMatch(frame.sheet.html, /<h2>Allow/);
+});
+
+// ---------------------------------------------------------------- every name of the server's, on every page
+const TURNS = /[\u202a-\u202e\u2066-\u2069]/;
+/** What isn't somebody's words: numbers of things, kinds, states, dates, pictures. */
+const OWN = new Set(['id', 'state', 'type', 'policy', 'origin', 'role', 'scope', 'agent', 'visibility', 'file', 'path', 'texts', 'content', 'picture', 'diagram', 'key', 'assistant_id', 'user_id', 'trace_id',
+  'columns', 'format', 'event_type', 'weekday', 'subscription_type', 'subscription_types', 'project_origin', 'project_origins', 'summary_state', 'catalog_source', 'timestamp', 'filters_applied']);
+/** The same data with a character in every name that turns around what follows it. */
+const turned = (v, key) => (OWN.has(key) || (key === 'assistant' && typeof v === 'string') ? v : typeof v === 'string' ? v.replace(/\p{L}{4,}/u, w => `${w}\u202e`)
+  : Array.isArray(v) ? v.map(x => turned(x, key)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, turned(x, k)])) : v);
+const turnAll = fake => { for (const [k, v] of Object.entries(fake.data)) fake.data[k] = turned(v, k); };
+/** Attributes that nobody reads: the page gets its values, numbers and addresses back from them. */
+const isRead = k => !/^(data-.*|value|href|id|class|style|src)$/.test(k);
+/** Fails when something on screen turns what follows it around: the page, a menu, a sheet, and what the window says. */
+function look(frame, where) {
+  const at = el => el.childNodes.forEach(n => {
+    if (n.nodeType === 3) assert.doesNotMatch(n.nodeValue, TURNS, `${where}: the text “${n.nodeValue.trim().slice(0, 80)}”`);
+    else { for (const [k, v] of n.map) if (isRead(k)) assert.doesNotMatch(v, TURNS, `${where}: ${k}="${v.slice(0, 80)}"`); at(n); }
+  });
+  at(frame.doc.body);
+  for (const text of [...frame.notices, ...frame.copied, frame.sheet?.label ?? '']) assert.doesNotMatch(text, TURNS, where);
+}
+/** A page, and each menu that opens on it. Gives how many there were. */
+async function lookAround(frame, id, route) {
+  await frame.show(id, route);
+  const where = `${id}/${route ?? ''}`;
+  assert.ok(id !== 'analytics' || !/couldn’t|in a shape/.test(words(frame.html())), where);
+  look(frame, where);
+  const seen = new Set();
+  const next = () => frame.doc.querySelectorAll('main [aria-haspopup]').find(b => b.getAttribute('aria-disabled') !== 'true' && !seen.has(b.outerHTML.replace(/ aria-expanded="true"/, '')));
+  for (let b = next(); b; b = next()) {
+    seen.add(b.outerHTML);
+    b.focus();
+    b.click();
+    await settle();
+    assert.ok(frame.menu(), `${where}: ${b.textContent}`);
+    look(frame, `${where}, the menu “${b.getAttribute('aria-label') ?? b.textContent}”`);
+    await frame.key('Escape');
+  }
+  return seen.size;
+}
+
+test('no name turns a line around, on any page, in any menu, in a sheet or a notice', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { role: 'project_admin', before: f => {
+    const [ledger, tides] = f.data.assistants;
+    Object.assign(tides, { policy: 'auto', policyLocked: true });
+    f.data.chats[0].turns = [turn(0, 'And?', [answer('Done.', { steps: [step('a')], files: f.data.files })], { files: f.data.files })];
+    f.data.assistants.push({ ...ledger, id: 'as-outside', name: 'Harbor pilot', type: 'a2a' });
+    turnAll(f);
+  } });
+  assert.match(fake.data.chats[0].name, TURNS);
+  let menus = 0;
+  await frame.click('toggle-panel');
+  for (const route of ['ch-1', 'ch-2', 'new', 'new/as-ledger', 'new/as-tides', 'new/as-outside']) menus += await lookAround(frame, 'chat', route);
+  // What is chosen, a line about who answers, and what is said of chats that go elsewhere.
+  await frame.show('chat', 'ch-1');
+  await frame.click('open-picker', { kind: 'skill' });
+  await frame.click('pick-skill', { id: 'sk-digest' });
+  await frame.key('Escape');
+  await frame.click('open-picker', { kind: 'source' });
+  await frame.click('pick-source', { id: 'src-handbook' });
+  await frame.key('Escape');
+  await frame.write('@');
+  await settle();
+  look(frame, 'the assistants to choose from');
+  await frame.click('pick-assistant', { id: 'as-outside' });
+  look(frame, 'what is chosen');
+  assert.match(words(frame.html()), /Harbor\\u\{202e\} pilot answers this message\. It runs outside CodeMie/);
+  await frame.click('share-chat');
+  assert.ok(frame.sheet);
+  look(frame, 'the link to a chat');
+  await frame.key('Escape');
+  await frame.type('find-chat', 'tide');
+  look(frame, 'a search');
+  for (const [id, route] of [['assistants'], ['assistants', 'as-ledger'], ['assistants', 'as-tides'], ['skills'], ['skills', 'sk-digest'], ['skills', 'installed']]) menus += await lookAround(frame, id, route);
+  await frame.section();
+  look(frame, 'Settings');
+  assert.ok(menus > 20, `${menus} menus`);
+});
+test('the same in Analytics', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 14) });
+  const codemie = fakeCodemie(t, { role: 'admin' });
+  const all = reports();
+  codemie.data.reports = Object.fromEntries(Object.entries(all).map(([k, r]) => [k, typeof r === 'function' ? args => turned(r(args)) : turned(r)]));
+  const { reports: canned } = codemie.data;
+  turnAll(codemie);
+  codemie.data.reports = canned;
+  const frame = await openFrame(t, { codemie });
+  let [menus, named] = [0, 0];
+  for (const route of ['insights', 'cli', 'budgets', 'ai/overview', 'ai/people', 'ai/projects', 'ai/sessions', 'ai/session/tr-1']) {
+    menus += await lookAround(frame, 'analytics', route);
+    if (/\\u\{202e\}/.test(words(frame.html()))) named += 1;
+  }
+  assert.ok(menus > 10 && named > 5, `${menus} menus, names on ${named} pages`);
+});
+test('the line that says that nothing will be asked can be read, whatever the assistant is called', async t => {
+  const name = 'Ledger \u202ereader';
+  for (const [more, says] of [[{ policy: 'auto', policyLocked: true }, /Tools of Ledger \\u\{202e\}reader run without asking, and that can’t be changed here\./],
+    [{ type: 'a2a' }, /Ledger \\u\{202e\}reader runs outside CodeMie: its tools run without asking\./]]) {
+    const { frame } = await open(t, 'new/as-ledger', { before: f => { Object.assign(f.data.assistants[0], { name, ...more }); } });
+    await frame.click('toggle-panel');
+    assert.match(words(frame.doc.querySelector('.config').innerHTML), says);
+    assert.equal(boxOf(frame).getAttribute('aria-label'), 'Message to Ledger \\u{202e}reader');
+    assert.doesNotMatch(hint(frame), TURNS);
+  }
+});
+test('an honest name stays as it is written', async t => {
+  const name = '👩‍💻 می‌خواهم 🇺🇦';
+  const { frame } = await open(t, 'new/as-ledger', { before: f => { f.data.assistants[0].name = name; f.data.chats[0].name = name; } });
+  assert.equal(boxOf(frame).getAttribute('aria-label'), `Message to ${name}`);
+  assert.equal(frame.find('chat', { id: 'ch-1' }).textContent, name);
+});
+test('what goes back to CodeMie is the name as it is: a new name, a folder, a project', async t => {
+  const { fake, frame } = await open(t, 'ch-1', { before: turnAll });
+  const [chat] = fake.data.chats;
+  await frame.click('chat-menu', { id: 'ch-1' });
+  await frame.click('rename-chat');
+  assert.equal(frame.sheet.box.querySelector('input').value, chat.name);
+  await frame.click('save-name');
+  assert.deepEqual(fake.asked('chat.rename'), [{ chat: 'ch-1', name: chat.name }]);
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('move-chat');
+  await frame.click('move-to', { name: fake.data.folders[0] });
+  assert.deepEqual(fake.asked('chat.move'), [{ chat: 'ch-2', folder: fake.data.folders[0] }]);
+  await frame.show('assistants');
+  await frame.click('pick-project');
+  await frame.click('project', { name: fake.data.projects[0].name });
+  assert.equal(fake.asked('assistants.list').at(-1).project, fake.data.projects[0].name);
+  for (const v of [chat.name, fake.data.folders[0], S.assistants.project]) assert.match(v, TURNS);
+});
+test('a text that is shown goes through `esc`, what the page reads back through `exact`', () => {
+  const dir = new URL('../plugins/codemie/ui/', import.meta.url);
+  for (const file of readdirSync(dir)) {
+    const source = readFileSync(new URL(file, dir), 'utf8');
+    assert.doesNotMatch(source, /[ `'](data-[a-z]+|value|href)="[^"$]*\$\{esc\(/, `${file}: the page would get another value back`);
+    if (file === 'parts.js') continue;
+    for (const [all, before] of source.matchAll(/(.{0,60})\bexact\(/g)) {
+      assert.match(before, /([ `](data-[a-z]+|value|href)="[^"$]*\$\{|@ to choose an assistant'\)\}">\$\{)$/, `${file}: “${all}” shows a text as it is`);
+    }
+  }
 });
 
 test('an attribute that is added to a button never lands inside one of its values', () => {

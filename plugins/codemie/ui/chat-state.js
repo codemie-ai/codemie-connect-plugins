@@ -1,7 +1,7 @@
 // What the chat page keeps, `S.chat`, and what can be read off it: where the user is, who answers, and
 // how an answer stands. No HTML and, but for learning about an assistant, no calls: talk.js reads and
 // follows chats, unsent.js has the message boxes, send.js sends.
-import { call, Fault, guard, prose, redraw, S } from './kit.js';
+import { call, Fault, guard, redraw, S } from './kit.js';
 
 /** A new chat, in an address and in the key of its message box. */
 export const NEW = 'new';
@@ -105,7 +105,7 @@ export function nameOf(id) {
     ?? S.main?.offered?.find(a => a.id === id)?.name ?? '';
 }
 /** A chat's name; one CodeMie hasn't named yet has its first words. */
-export const titleOf = c => prose(c?.name || c?.words || itemOf(c?.id)?.words) || 'New chat';
+export const titleOf = c => c?.name || c?.words || itemOf(c?.id)?.words || 'New chat';
 /** The assistants that were used last, `{id, name}`, at most `n` and without `but`: those of the newest chats. CodeMie
  *  gives no name for one that is deleted, or that the user can't see any more: it isn't offered. */
 export function usedLately(n, but = null) {

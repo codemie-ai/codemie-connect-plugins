@@ -1,7 +1,7 @@
 // One assistant and one skill, opened: what it does, what it is made of, who sees it, and what the
 // user can do with it. Its state is `S.assistants.one` and `S.skills.one`.
 import {
-  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, face, facts, fileIcon, guard, ibtn, icon, isId, item, kb, link, mark, more, note, on, openMenu, panel, plain, plainText, prose, redraw, S, tag, toast, UNSURE, waiting,
+  ask, back as backTo, blank, btn, busy, call, closeMenu, compact, copy, count, day, esc, exact, face, facts, fileIcon, guard, ibtn, icon, isId, item, kb, link, mark, more, note, on, openMenu, panel, plain, plainText, redraw, S, tag, toast, UNSURE, waiting,
 } from './kit.js';
 import { codemieUrl, projectTitle, trouble, webItem } from './account.js';
 import { isForeign } from './chat-state.js';
@@ -46,7 +46,7 @@ const head = (face_, x, actions) => `<header class="detail-head">${face_}<div cl
 const known = n => (n === null || n === undefined ? null : compact(n));
 const kits = rows => `<div class="kits">${rows.map(([name, what]) => `<div><b>${esc(plain(name) || 'Untitled')}</b>${what ? `<p>${esc(plainText(what))}</p>` : ''}</div>`).join('')}</div>`;
 const chips = (id, list) => `<div class="chips">`
-  + `${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${esc(x.id)}">`
+  + `${list.map(x => `<button type="button" class="chip" data-act="open" data-page="${id}" data-id="${exact(x.id)}">`
     + `${id === 'skills' ? icon('skill') : face(x.name, { size: 's', id: x.id })}<span>${esc(x.name || 'Untitled')}</span></button>`).join('')}</div>`;
 /** A long text in full view, up to a length that is still drawn at once. */
 const long = text => `<pre class="long" tabindex="0">${esc(plainText(text.slice(0, LONG_MAX)))}</pre>${text.length > LONG_MAX ? '<div class="file-note"><span>Only the beginning is shown.</span></div>' : ''}`;
@@ -56,7 +56,7 @@ const inCodeMie = (id, which, type) => (codemieUrl() ? `${webItem('Open in CodeM
     ${webItem('Edit in CodeMie', 'If you may change it', id, ...(type === 'A2A' ? ['remote'] : []), which, 'edit')}
     ${item('Copy link', 'copy-link', { ic: 'copy', data: { page: id, id: which } })}` : '');
 on('copy-link', el => { closeMenu(); copy(codemieUrl(el.dataset.page, el.dataset.id)); });
-const about = x => panel('What it does', `<p class="prose">${esc(prose(x.about) || 'Its author wrote nothing about it.')}</p>`);
+const about = x => panel('What it does', `<p class="prose">${esc(x.about || 'Its author wrote nothing about it.')}</p>`);
 
 /** The page of `S[id].one`: waiting, a failure, or what `draw` makes of it. */
 function detail(id, draw) {
@@ -96,7 +96,7 @@ export const assistantDetail = () => detail('assistants', (a, full, stale) => {
       ${a.variables.length ? note('warn', 'plug', `<b>It uses values of your own.</b> Set them once in CodeMie; Connect never sees them.${kits(a.variables.map(v => [v.key, v.about]))}`) : ''}
       ${about(a)}
       ${a.starters.length ? panel('Start with', `<div class="starters">`
-        + `${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${esc(a.id)}" data-text="${esc(s)}"><span>${esc(prose(s))}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
+        + `${a.starters.map(s => `<button type="button" class="starter" data-act="starter" data-id="${exact(a.id)}" data-text="${exact(s)}"><span>${esc(s)}</span>${icon('arrow')}</button>`).join('')}</div>`) : ''}
       ${a.instructions ? panel('Instructions', long(a.instructions), btn('Copy', 'copy-instructions', { ic: 'copy', cls: 'ghost sm' })) : ''}
     </div><div class="detail-side">
       ${panel('Overview', facts([['Project', a.project && projectTitle(a.project)], ['Visible to', seen], ['Model', a.model], ['Tools', runs ? POLICY[a.policy] ?? UNSURE : null], ['Steps', a.hidesSteps ? 'Hidden by its author' : null],
@@ -154,7 +154,7 @@ const shownFile = () => {
 function files(s) {
   const { path } = S.skills.one;
   const list = [{ path: 'SKILL.md', size: null, script: false }, ...s.files];
-  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${esc(f.path)}" aria-pressed="${f.path === path}">`
+  const row = f => `<button type="button" class="file-row" data-act="file-text" data-path="${exact(f.path)}" aria-pressed="${f.path === path}">`
     + `${icon(fileIcon(f.path))}<span class="grow cut">${esc(plain(f.path))}</span>${f.script ? tag('Script', 'warn') : ''}`
     + `${f.size === null || f.size === undefined ? '' : `<span class="muted small">${esc(kb(f.size))}</span>`}</button>`;
   const got = shownFile();

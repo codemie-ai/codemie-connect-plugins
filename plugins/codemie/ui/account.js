@@ -2,7 +2,7 @@
 // Settings, and the project menu, which looks further for an admin or auditor. Connect owns the sign-in: the
 // plugin asks for it and never sees a password or the session.
 import {
-  ask, blank, btn, busy, call, cutWords, esc, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, ROWS, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
+  ask, blank, btn, busy, call, cutWords, esc, exact, face, forget, guard, icon, item, link, on, once, openMenu, paintMenu, pick, redraw, reopen, resting, ROWS, S, search, section, SEPARATOR, signInEnded, waiting, whenOut,
 } from './kit.js';
 
 /** An answer about the account is taken as true for this long. */
@@ -110,7 +110,7 @@ on('sign-out', () => once('sign-in', () => change('account.signOut')));
  *  none to open: Connect takes `https:` only, and asks the user before it opens one. */
 export const codemieUrl = (...path) => (String(S.account.origin).startsWith('https://') ? `${S.account.origin}/${path.map(encodeURIComponent).join('/')}` : '');
 /** A button that opens such a page in the browser. */
-export const webLink = (label, title, ...path) => (codemieUrl() ? `<a class="btn" href="${esc(codemieUrl(...path))}" title="${esc(title)}">${icon('external')}<span>${esc(label)}</span></a>` : '');
+export const webLink = (label, title, ...path) => (codemieUrl() ? `<a class="btn" href="${exact(codemieUrl(...path))}" title="${esc(title)}">${icon('external')}<span>${esc(label)}</span></a>` : '');
 /** The same as a menu's row; `words` is its second line. */
 export const webItem = (label, words, ...path) => (codemieUrl() ? item(label, '', { ic: 'external', note: words, href: codemieUrl(...path) }) : '');
 
@@ -119,7 +119,7 @@ const titleOf = p => p.title || p.name;
 export const projectTitle = name => titleOf(S.account.projects?.find(p => p.name === name) ?? { name });
 /** The button that says which project a list is limited to. Its choice runs `project` with
  *  `data-page` and `data-name` ('' for all). */
-export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${esc(id)}"`
+export const projectButton = (id, value) => `<button type="button" class="btn pick-btn" data-act="pick-project" data-page="${exact(id)}"`
   + ` aria-haspopup="dialog" aria-label="Project: ${esc(value ? projectTitle(value) : 'all projects')}">`
   + `<span>${esc(value ? projectTitle(value) : 'All projects')}</span>${icon('chevron-down')}</button>`;
 

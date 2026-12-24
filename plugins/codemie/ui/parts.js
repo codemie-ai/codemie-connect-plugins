@@ -5,8 +5,12 @@ import { icon } from './icons.js';
 export { icon };
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-/** Text as HTML, for an element's content and for a quoted attribute. */
-export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
+/** Text as HTML, for an element's content and for a quoted attribute. This one is for what the page reads back as
+ *  it is: a `data-…` value, a field's value, an address. */
+export const exact = v => String(v ?? '').replace(/[&<>"']/g, c => ESCAPES[c]);
+/** The same for every text the user reads, whoever wrote it: nothing in it hides, or turns around the words
+ *  after it (`prose`). A name stands in the page's own sentences. */
+export const esc = v => exact(prose(v));
 
 const coded = c => `\\u{${c.codePointAt(0).toString(16)}}`;
 const UNSEEN = /(?![\ufe0e\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
@@ -27,7 +31,7 @@ export const prose = v => String(v ?? '').replace(RUNS, run => (run.startsWith('
 export const isId = v => /^[A-Za-z0-9_-]{1,128}$/.test(v ?? '');
 
 /** `data-…` attributes; a value of null or undefined leaves its attribute out. */
-export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${esc(v)}"`)).join('');
+export const data = o => Object.entries(o).map(([k, v]) => (v === null || v === undefined ? '' : ` data-${k}="${exact(v)}"`)).join('');
 
 /** A button that is off for now: it keeps the focus (`disabled` would drop it), and kit.js ignores it. */
 const off = disabled => (disabled ? ' aria-disabled="true"' : '');
@@ -48,9 +52,9 @@ export const link = (label, act, d = {}, cls = '') => `<button type="button" cla
 /** A row of a menu. `pic` is HTML in the place of the icon; `note` is a second, smaller line; `on` ticks it, one of several or, with `many`,
  *  any of them; `href` makes it a web address. */
 export const item = (label, act, { ic, pic, data: d = {}, note, on, many, danger, href } = {}) => {
-  const inner = `${pic ?? (ic ? icon(ic) : '')}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(prose(note))}</small>` : ''}</span>${on ? icon('check') : ''}`;
+  const inner = `${pic ?? (ic ? icon(ic) : '')}<span class="mi-text"><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icon('check') : ''}`;
   const cls = `menu-item${danger ? ' danger' : ''}`;
-  if (href) return `<a class="${cls}" role="menuitem" href="${esc(href)}">${inner}</a>`;
+  if (href) return `<a class="${cls}" role="menuitem" href="${exact(href)}">${inner}</a>`;
   return `<button type="button" class="${cls}" ${on === undefined ? 'role="menuitem"' : `role="menuitem${many ? 'checkbox' : 'radio'}" aria-checked="${!!on}"`} data-act="${act}"${data(d)}>${inner}</button>`;
 };
 export const SEPARATOR = '<div class="menu-sep" role="separator"></div>';
@@ -93,10 +97,10 @@ export const note = (tone, ic, html) => `<div class="note ${tone}">${icon(ic)}<d
 
 /** A select: `options` are `[value, label]`. A change runs `act` with the select. */
 export const pick = (act, label, options, value, d = {}) =>
-  `<span class="pick"><select data-act="${act}"${data(d)} aria-label="${esc(label)}">${options.map(([v, text]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down')}</span>`;
+  `<span class="pick"><select data-act="${act}"${data(d)} aria-label="${esc(label)}">${options.map(([v, text]) => `<option value="${exact(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>${icon('chevron-down')}</span>`;
 /** A search box: each change runs `act` (`data-input`). */
 export const search = (act, label, value, d = {}) =>
-  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${esc(value)}" data-input="${act}"${data(d)} dir="auto" autocomplete="off" spellcheck="false"></label>`;
+  `<label class="search-box">${icon('search')}<input class="field" type="search" placeholder="${esc(label)}" aria-label="${esc(label)}" value="${exact(value)}" data-input="${act}"${data(d)} dir="auto" autocomplete="off" spellcheck="false"></label>`;
 /** A menu's list shows so many rows. */
 export const ROWS = 100;
 /** What a list says that has more than it shows; `q`: what is searched for already. */

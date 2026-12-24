@@ -1,7 +1,7 @@
 // The panel for one chat: who answers and what its tools ask first, the model, skills and data, how
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
-import { btn, closeMenu, data, esc, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
+import { btn, closeMenu, data, esc, exact, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
 import { learn, main, takesWords } from './chat-state.js';
 import { holdSight, paintSides } from './live.js';
 import { asksLess, modelName, projectOf, tools, unasked, unkept } from './pickers.js';
@@ -20,7 +20,7 @@ const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
 const isUnsure = a => a?.policy === null;
 /** What an assistant asks before its tools run. */
 function policyHtml(a, isNew) {
-  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${esc(a.id)}">${face(a.name, { size: 's', id: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
+  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${exact(a.id)}">${face(a.name, { size: 's', id: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
   const say = words => (words ? `<p>${words}</p>` : '');
   if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. That can’t be changed here.'));
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
@@ -70,7 +70,7 @@ export function settingsHtml() {
     ${part('What it did before it answered', hides ? '<p>The author of this assistant hides its steps. A tool that needs your OK is still shown.</p>' : choose('What it did before it answered', 'level', LEVELS, p.level ?? S.settings.steps))}
     ${one ? part('Folder', `${btn(one.folder || 'No folder', 'folder-menu', { ic: 'folder', cls: 'sm wide', data: { id: one.id } })}`) : ''}
     ${full?.helpers?.length ? part('Assistants it can ask', `<div class="chips">`
-      + `${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${esc(h.id)}">`
+      + `${full.helpers.map(h => `<button type="button" class="chip" data-act="go" data-to="assistants/${exact(h.id)}">`
         + `${face(h.name, { size: 's', id: h.id })}<span>${esc(h.name || 'Untitled')}</span></button>`).join('')}</div>`) : ''}
     ${one ? part('Used so far', totalsHtml(one.totals)) : ''}</aside>`;
 }

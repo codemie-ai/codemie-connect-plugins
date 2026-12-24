@@ -3,7 +3,7 @@
 // theirs; an admin or an auditor looks in all of CodeMie. The server decides again whose numbers
 // it gives. The words for a period are here too: they name what the answer covers, not more.
 import {
-  btn, call, cutWords, esc, goAlong, guard, icon, inMenu, item, link, on, openMenu, paintMenu, pick, resting, ROWS, S, search, SEPARATOR,
+  btn, call, cutWords, esc, exact, goAlong, guard, icon, inMenu, item, link, on, openMenu, paintMenu, pick, resting, ROWS, S, search, SEPARATOR,
 } from './kit.js';
 import { LETTERS, PROJECTS_MOST, seesAll } from './account.js';
 import { addDays, dayName, daysBetween, isDay, today } from './figures.js';
@@ -80,7 +80,7 @@ function chooser(kind) {
   const words = !list.length ? all : list.length === 1 ? list[0].name : many(list.length);
   return `<button type="button" class="btn pick-btn" data-act="an-choose" data-kind="${kind}" aria-haspopup="dialog" aria-label="${esc(`${label}: ${words}`)}"><span>${esc(words)}</span>${icon('chevron-down')}</button>`;
 }
-const date = (id, label) => `<input class="field an-date" type="date" min="${SINCE}" max="${today()}" value="${esc(F()[id])}" data-act="an-date" data-id="${id}" aria-label="${label}" title="${label}">`;
+const date = (id, label) => `<input class="field an-date" type="date" min="${SINCE}" max="${today()}" value="${exact(F()[id])}" data-act="an-date" data-id="${id}" aria-label="${label}" title="${label}">`;
 const SEES = {
   member: 'You see your own usage.', admin: 'You see everyone’s usage.', auditor: 'You see everyone’s usage.',
   project_admin: 'You see everyone in the projects you manage, and your own usage elsewhere.',

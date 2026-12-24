@@ -8,7 +8,7 @@
 // table; `off`: CodeMie has the feature behind it turned off, so nothing is asked for. Figures stand
 // under the words of their own question only: another filter shows that it loads, and just the same
 // question asked again keeps the old figures meanwhile.
-import { atEnd, call, esc, Fault, ibtn, icon, link, listenTo, on, redraw, resting, S, whyOf } from './kit.js';
+import { atEnd, call, esc, exact, Fault, ibtn, icon, link, listenTo, on, redraw, resting, S, whyOf } from './kit.js';
 
 /** So many at once, and so many of those that can take minutes, as Connect has places for them: the others don't wait
  *  for these. One that nobody wants any more keeps its place until it ends. */
@@ -185,7 +185,7 @@ export function drawPart(part, h = 'h3') {
   const head = part.title ? `<div class="panel-head"><div class="grow"><${h}>${esc(part.title)}</${h}>${part.sub ? `<p>${esc(part.sub)}</p>` : ''}</div>`
     + `${busy ? `<span class="spin" title="${first?.slow ? 'CodeMie is still working on this' : 'Loading'}"></span>` : ''}`
     + `${part.actions ?? ''}${toggle}</div>` : '';
-  return `<section class="an-part${part.bare ? '' : ' panel'}${part.wide ? ' wide' : ''}" data-w="${esc(part.id)}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>${head}<div class="an-body">${body}</div></section>`;
+  return `<section class="an-part${part.bare ? '' : ' panel'}${part.wide ? ' wide' : ''}" data-w="${exact(part.id)}" tabindex="-1"${busy ? ' aria-busy="true"' : ''}>${head}<div class="an-body">${body}</div></section>`;
 }
 /** One line for a screen reader about what is still on its way. */
 export function progress() {
