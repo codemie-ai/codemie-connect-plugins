@@ -12,7 +12,7 @@ import { toEnd } from './live.js';
 import { hearChats, noteChat, refreshChats, watch } from './chats.js';
 import { arrived, askedTurn, indexOf, isChatOf, isNewTurn, isOwn, messageOf, questionOf, startOf } from './onway.js';
 import { attach, check, isShown, keep, noteRunning, readOne, stop } from './talk.js';
-import { answerer, awaitsFiles, becomeChat, comeAllBack, comeBack, draftOf, dropEdit, fit, hasContent, inDoubt, isHere, joined, leaveBeside, startAnew, tell, unitOf } from './unsent.js';
+import { answerer, awaitsFiles, becomeChat, comeAllBack, comeBack, draftOf, dropEdit, fillsNow, fit, hasContent, inDoubt, isHere, joined, leaveBeside, startAnew, tell, unitOf } from './unsent.js';
 
 /** What keeps the message in the box from being sent now, as a word; '' when it can go. */
 export function whyNot() {
@@ -348,5 +348,8 @@ export function editLast(one) {
 /** What was in the box before comes back. */
 export function endEdit() {
   const d = draftOf();
-  if (d.edit) Object.assign(d, d.edit.before, { edit: null, trouble: null, held: false });
+  if (!d.edit) return;
+  const { adding } = S.chat;
+  if (adding?.isChange && fillsNow(adding) === d) adding.isOff = true;
+  Object.assign(d, d.edit.before, { edit: null, trouble: null, held: false });
 }

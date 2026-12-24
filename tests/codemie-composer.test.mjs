@@ -465,19 +465,141 @@ test('files that are being chosen for a message that becomes one with another: t
   assert.deepEqual(sent(fake).slice(1).map(m => [m.text, m.files.length]), [['With a file\n\nWhat changed this week?', 1]]);
   await endAll(fake);
 });
-test('files that are being chosen while another account signs in: they are nobody’s', async t => {
+test('files that are being chosen for the next message, and the last question is taken back to be changed: they stay with the message', async t => {
+  for (const isSent of [false, true]) {
+    const { fake, frame } = await open(t);
+    await frame.write('A new message');
+    const held = fake.hold('files.pick');
+    await frame.click('attach');
+    await frame.click('edit-question');
+    assert.deepEqual(chips(frame), [], 'the question doesn’t wait for them');
+    if (isSent) {
+      await frame.key('Enter');
+      assert.deepEqual([sent(fake).map(m => m.files.length), chips(frame)], [[0], [['up', 'Adding files…']]]);
+      await endAll(fake);
+    }
+    held.release();
+    await settle();
+    if (!isSent) {
+      assert.deepEqual([chips(frame), box(frame).value], [[], 'How did autumn go?']);
+      await frame.click('end-edit');
+    }
+    assert.deepEqual([chips(frame).map(c => c[0]), box(frame).value], [['ready'], 'A new message']);
+  }
+});
+test('files that are being chosen for the question that is being changed: they go into it, or nowhere when the change is given up', async t => {
+  const { fake, frame } = await open(t);
+  await frame.write('A new message');
+  await frame.click('edit-question');
+  let held = fake.hold('files.pick');
+  await frame.click('attach');
+  assert.deepEqual(chips(frame), [['up', 'Adding files…']]);
+  await frame.click('end-edit');
+  assert.deepEqual(chips(frame), []);
+  held.release();
+  await settle();
+  assert.deepEqual([chips(frame), box(frame).value, frame.notices], [[], 'A new message', []]);
+  await frame.click('edit-question');
+  held = fake.hold('files.pick');
+  await frame.click('attach');
+  // A change that is given up in another chat has nothing to do with it.
+  await frame.show('chat', 'ch-2');
+  await frame.click('edit-question');
+  await frame.click('end-edit');
+  await frame.show('chat', 'ch-1');
+  held.release();
+  await settle();
+  assert.deepEqual(chips(frame).map(c => c[0]), ['ready']);
+  await frame.click('send');
+  assert.deepEqual(sent(fake).map(m => [m.turn, m.files.length]), [[0, 1]]);
+  assert.deepEqual([chips(frame), box(frame).value], [[], 'A new message']);
+  await endAll(fake);
+});
+test('files that are being chosen for the next message while a changed question isn’t taken and comes back: they stay with the message', async t => {
+  for (const code of ['permission', 'slow']) {
+    const { fake, frame } = await open(t);
+    await frame.click('edit-question');
+    await frame.write('How did winter go?');
+    const [asks, held] = [fake.hold('chat.send'), fake.hold('files.pick')];
+    await frame.key('Enter');
+    await frame.click('attach');
+    const reading = fake.hold('chat.get');
+    fake.fail('chat.send', code);
+    asks.release();
+    await settle();
+    assert.deepEqual([box(frame).value, chips(frame)], ['How did winter go?', []], code);
+    held.release();
+    await settle();
+    assert.deepEqual(chips(frame), [], code);
+    // CodeMie has the question after all: it leaves the box, and the file doesn't.
+    if (code === 'slow') { fake.heal('chat.send'); await fake.call('chat.send', sent(fake)[0]); }
+    reading.release();
+    await settle();
+    if (code !== 'slow') await frame.click('end-edit');
+    assert.deepEqual([box(frame).value, chips(frame).map(c => c[0])], ['', ['ready']], code);
+    await endAll(fake);
+  }
+});
+test('files that couldn’t be added while the user is elsewhere: it is said once the chats are on screen, with the names that are known', async t => {
+  const { fake, frame } = await open(t);
+  const back = async () => {
+    await frame.hide();
+    const before = frame.notices.length;
+    return async () => { assert.equal(frame.notices.length, before, 'Connect would drop it'); await frame.show('chat', 'ch-2'); return frame.notices.slice(before); };
+  };
+  // All at once: Connect gives no names.
+  let held = fake.hold('files.pick');
+  await frame.click('attach');
+  let isBack = await back();
+  fake.fail('files.pick', 'offline');
+  held.release();
+  await settle();
+  assert.deepEqual(await isBack(), ['The files you chose weren’t added to your message. Can’t reach codemie.example.com.']);
+  fake.heal('files.pick');
+  // One of them.
+  await frame.show('chat', 'ch-1');
+  fake.refused.set('plan.txt', 'It is too large.');
+  held = fake.hold('files.pick');
+  await frame.click('attach');
+  isBack = await back();
+  held.release();
+  await settle();
+  assert.deepEqual(await isBack(), ['“plan.txt” wasn’t added to your message.']);
+  // Dropped ones; what the user has taken out isn't missed.
+  await frame.show('chat', 'ch-1');
+  held = fake.hold('files.upload');
+  await frame.dropFiles(['a', 'b', 'c', 'd', 'e'].map(name => ({ file: name, name: `${name}.txt`, size: 9 })));
+  await frame.click('drop-file', { key: S.chat.units.get('ch-1').draft.files.find(f => f.name === 'b.txt').key });
+  isBack = await back();
+  fake.fail('files.upload', 'offline');
+  held.release();
+  await settle();
+  assert.deepEqual(await isBack(), ['“a.txt”, “c.txt”, “d.txt” and 1 more weren’t added to your message.']);
+  // Who is at the message sees it there.
+  await frame.show('chat', 'ch-1');
+  const { length } = frame.notices;
+  await frame.dropFiles([{ file: 'f', name: 'f.txt', size: 9 }]);
+  assert.deepEqual([chips(frame).at(-1)[0], frame.notices.length], ['bad', length]);
+});
+test('files that are being chosen while another account signs in: they are nobody’s, and nothing is said about them', async t => {
   const { fake, frame } = await open(t);
   const held = fake.hold('files.pick');
   await frame.click('attach');
+  fake.refused.set('plan.txt', 'It is too large.');
+  fake.dropped.set('h-1', 'plan.txt');
+  const upload = fake.hold('files.upload');
+  await frame.dropFiles([{ file: 'h-1', name: 'plan.txt', size: 900 }]);
   await frame.section();
   await frame.click('sign-out');
   fake.person = { username: 'oskar.lind', name: 'Oskar Lind' };
   await frame.click('sign-in');
   await frame.show('chat', 'ch-1');
   assert.deepEqual(chips(frame), []);
+  const { length } = frame.notices;
   held.release();
+  upload.release();
   await settle();
-  assert.deepEqual(chips(frame), []);
+  assert.deepEqual([chips(frame), frame.notices.length], [[], length]);
   await send(fake, frame, 'Mine');
   assert.deepEqual(sent(fake).map(m => m.files), [[]]);
   await endAll(fake);

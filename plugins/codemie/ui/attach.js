@@ -1,10 +1,10 @@
 // Files for a message: picked in the system's dialog, dropped on the page, pasted as a picture, or a
 // meeting's notes. Connect uploads them; the page keeps their names and CodeMie's tokens.
-import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, plain, redraw, S, toast, whyOf } from './kit.js';
+import { busy, call, esc, Fault, fileIcon, ibtn, icon, kb, on, once, plain, redraw, S, whyOf } from './kit.js';
 import { offerBox } from './box.js';
-import { noFiles } from './chat-state.js';
+import { noFiles, pageOpen } from './chat-state.js';
 import { base64 } from './draft.js';
-import { draftOf, nowOf, unitOf } from './unsent.js';
+import { draftOf, fillsNow, nowOf, tell, unitOf } from './unsent.js';
 
 export const MOST_FILES = 20;
 const MOST_BYTES = 100 * 1_048_576;
@@ -20,12 +20,20 @@ const chip = (name, size, more) => ({ key: `f-${made += 1}`, name, size, state: 
 function add(d, chips) {
   const room = Math.max(0, MOST_FILES - d.files.length);
   const taken = chips.slice(0, room);
-  if (chips.length > room) toast(`A message takes up to ${MOST_FILES} files. ${chips.length - room === 1 ? 'One was' : `${chips.length - room} were`} left out.`);
+  if (chips.length > room) tell(`A message takes up to ${MOST_FILES} files. ${chips.length - room === 1 ? 'One was' : `${chips.length - room} were`} left out.`);
   d.files = [...d.files, ...taken];
   return taken;
 }
-/** Uploads chips with one call; each then becomes the file CodeMie made of it, or says what is wrong. */
-async function upload(chips, op, args) {
+/** Names the files of these that weren't taken, for who isn't at their message: there each says it itself. */
+function tellBad(unit, chips) {
+  const { draft: d } = nowOf(unit);
+  const bad = chips.filter(c => c.state === 'bad' && [...d.files, ...(d.edit?.before.files ?? [])].includes(c)).map(c => `“${plain(c.name)}”`);
+  if (!bad.length || (pageOpen() && unitOf() === nowOf(unit))) return;
+  tell(`${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''} ${bad.length > 1 ? 'weren’t' : 'wasn’t'} added to your message.`);
+}
+/** Uploads a unit's chips with one call; each then becomes the file CodeMie made of it, or says what is wrong. */
+async function upload(unit, chips, op, args) {
+  const s = S.chat;
   redraw();
   try {
     const { files, failed } = await call(op, args);
@@ -38,34 +46,45 @@ async function upload(chips, op, args) {
   } catch (fault) {
     for (const c of chips) Object.assign(c, { state: 'bad', message: whyOf(fault) }, fault.code === 'not_found' && { again: null });
   }
+  if (S.chat === s) tellBad(unit, chips);
   redraw();
 }
 
 /** Files dropped on the page, as Connect's handles. */
 export async function drop(files) {
-  const d = draftOf();
-  const taken = add(d, files.map(f => chip(f.name, f.size, f.size > MOST_BYTES ? { state: 'bad', message: 'It is over 100 MB.' } : { again: ['files.upload', { handles: [f.file] }] })));
+  const unit = unitOf();
+  const taken = add(unit.draft, files.map(f => chip(f.name, f.size, f.size > MOST_BYTES ? { state: 'bad', message: 'It is over 100 MB.' } : { again: ['files.upload', { handles: [f.file] }] })));
   const good = taken.filter(c => c.state === 'up');
-  if (good.length) await upload(good, 'files.upload', { handles: good.flatMap(c => c.again[1].handles) }); else redraw();
+  if (good.length) await upload(unit, good, 'files.upload', { handles: good.flatMap(c => c.again[1].handles) }); else redraw();
 }
 on('file-again', el => {
-  const c = draftOf().files.find(f => f.key === el.dataset.key);
+  const unit = unitOf();
+  const c = unit.draft.files.find(f => f.key === el.dataset.key);
   if (c?.state !== 'bad' || !c.again) return undefined;
   c.state = 'up';
   offerBox();
-  return upload([c], ...c.again);
+  return upload(unit, [c], ...c.again);
 });
 on('attach', () => {
   if (picking()) return undefined;
   const s = S.chat;
   const unit = unitOf();
   // Connect chooses and uploads in one call: until it is back the message waits for its files (`isAdding`).
-  s.adding = unit;
+  const adding = { unit, isChange: !!unit.draft.edit, isOff: false };
+  s.adding = adding;
   return once('attach', async () => {
     try {
-      const { files, failed } = await call('files.pick', {});
-      // Meanwhile the message may have gone to another assistant's new chat.
-      add(nowOf(unit).draft, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]);
+      const got = await call('files.pick', {}).catch(fault => ({ fault }));
+      // Meanwhile the message may be in another assistant's new chat, or behind a question that is being changed.
+      const to = S.chat === s && fillsNow(adding);
+      if (!to) return;
+      if (got.fault) {
+        // None of them came, and Connect doesn't say their names.
+        if (got.fault.code !== 'cancelled') tell(`The files you chose weren’t added to your message. ${whyOf(got.fault)}`);
+        return;
+      }
+      const { files, failed } = got;
+      tellBad(unit, add(to, [...files.map(f => chip(f.name, f.size, { ...f, state: 'ready' })), ...failed.map(f => chip(f.name, null, { state: 'bad', message: f.message || 'CodeMie didn’t take it.' }))]));
     } finally {
       s.adding = null;
     }
@@ -78,14 +97,14 @@ export const hasPictures = event => picturesOf(event).length > 0 && !event.clipb
 /** Pictures from the clipboard. */
 export function paste(event) {
   const pictures = picturesOf(event);
-  const d = draftOf();
+  const unit = unitOf();
   redraw();
-  return Promise.all(add(d, pictures.map(f => chip(f.name || 'Picture.png', f.size, f.size > MOST_PASTED ? { state: 'bad', message: 'A pasted picture can have 8 MB. Drop the file here instead.' } : { from: f })))
+  return Promise.all(add(unit.draft, pictures.map(f => chip(f.name || 'Picture.png', f.size, f.size > MOST_PASTED ? { state: 'bad', message: 'A pasted picture can have 8 MB. Drop the file here instead.' } : { from: f })))
     .filter(c => c.state === 'up').map(async c => {
       const { from } = c;
       delete c.from;
       c.again = ['files.paste', { name: c.name, type: from.type, data: base64(new Uint8Array(await from.arrayBuffer())) }];
-      await upload([c], ...c.again);
+      await upload(unit, [c], ...c.again);
     }));
 }
 /** A meeting's notes, `[{name, type, data}]`. The user handed over no file, so they stay in the page until the

@@ -33,8 +33,15 @@ function isBlank(unit) {
 export const joined = (...texts) => texts.map(t => t.trim()).filter(Boolean).join('\n\n');
 /** The unit that has this one's content now. */
 export function nowOf(unit) { let u = unit; while (u.into) u = u.into; return u; }
-/** Files are being chosen and uploaded for this unit (attach.js), or the window for that is still open. */
-export const isAdding = unit => !!S.chat.adding && nowOf(S.chat.adding) === unit;
+/** What the files go into that are being chosen (attach.js), `{unit, isChange, isOff}`: the question that was being
+ *  changed at the click, or the next message, also while that stands behind a changed question. Null when the
+ *  change was given up. */
+export function fillsNow({ unit, isChange, isOff }) {
+  const { draft: d } = nowOf(unit);
+  return isOff ? null : isChange ? d : d.edit?.before ?? d;
+}
+/** Files are being chosen and uploaded for what is in this unit's box, or the window for that is still open. */
+export const isAdding = unit => !!S.chat.adding && fillsNow(S.chat.adding) === unit.draft;
 
 // ---------------------------------------------------------------- the one on screen
 /** The key of the place on screen; a new chat's names its assistant, once that is known. */

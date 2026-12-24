@@ -25,7 +25,8 @@ export const mayLeave = d => isCopy(d) && d.doubt.look !== 'done';
 /** CodeMie has the message: its copy goes. False when the user has changed it: then it stays. */
 export function settle(d) {
   const goes = isCopy(d);
-  if (goes) Object.assign(d, d.doubt.was, { held: false });
+  // Files may have come meanwhile for the message that stands behind a changed question.
+  if (goes) Object.assign(d, d.doubt.was, d.edit && { files: d.edit.before.files }, { held: false });
   Object.assign(d, { doubt: null, trouble: null });
   return goes;
 }
