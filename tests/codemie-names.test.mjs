@@ -259,6 +259,11 @@ test('no name turns a line around, on any page, in any menu, in a sheet or a not
   sheet('Files of Harbor \u202e', '');
   look(frame, 'a sheet with a name in its title');
   await frame.key('Escape');
+  await frame.click('chat-menu', { id: 'ch-2' });
+  await frame.click('move-chat');
+  await frame.click('move-to', { name: fake.data.folders[0] });
+  assert.match(frame.notices.at(-1), /^Moved to “.*\\u\{202e\}.*”\.$/);
+  look(frame, 'a notice');
   await frame.type('find-chat', 'tide');
   look(frame, 'a search');
   for (const [id, route] of [['assistants'], ['assistants', 'as-ledger'], ['assistants', 'as-tides'], ['skills'], ['skills', 'sk-digest'], ['skills', 'installed']]) menus += await lookAround(frame, id, route);
