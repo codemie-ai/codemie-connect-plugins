@@ -2,7 +2,7 @@
 // draws of it, or stays code.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diagramsOf } from '../plugins/codemie/ui/diagrams.js';
+import { isKnown } from '../plugins/codemie/ui/mermaid.js';
 import { settle } from './helpers/fake-frame.mjs';
 import { HOSTILE, open, send, words } from './helpers/chat-page.mjs';
 
@@ -258,7 +258,13 @@ test('only what is known is drawn by itself: each spelling that could load somet
     // Characters by their number, or only half of them; two slashes with something in between.
     `${FLOW}A[%68ttps%3A%2F%2Fx.example]`, `${FLOW}A[50%%3A]`, 'sequenceDiagram\n  A->>B: 50%%3A', `${FLOW}A[ﬂ°x]`, `${FLOW}A[A&LT]`, `${FLOW}A[x;y]`, `${FLOW}style A fill:a%2Fb`, `${FLOW}style A fill: #047;`, 'graph TD\n  linkStyle 0 stroke:#058;', `${FLOW}classDef x fill: #125;`, 'classDiagram\n  A : #47; x', 'classDiagram\n  A : #47;', 'classDiagram\n  class A {\n    #47; x\n  }', `${FLOW}A[x & #47;]`, `${FLOW}A[&D;]`, `${FLOW}A[A&L<br>T;]`,
     `${FLOW}A[/ /x.example]`, `${FLOW}A[/\ufe0f/x.example]`, `${FLOW}A[/<br>/x.example]`, 'sequenceDiagram\n  participant x//x.example/p', 'sequenceDiagram\n  rect rgb(//1.2.3.4/5)', 'sequenceDiagram\n  rect rgb(/ /1.2.3.4)', `${FLOW}A[https:<br>x.example]`, `${FLOW}A[a:b]`,
-    // What Mermaid may read as a statement of its own, or as a part of the one before.
+    // What Mermaid may read as a statement of its own, or as a part of the one before. In these it did: the style came from the next line, ...
+    ...['A --> B : x; classDef bad', 'A --> B : x; style A', 'A : x; classDef bad', 'A : x %% y; classDef bad', 'note left of A : x; classDef bad'].map(x => `stateDiagram-v2\n  ${x}\n  background-image: url("x/p.png")\n  class A bad`),
+    // ... a note had ended before, ...
+    ...['x end note', 'x END NOTE', 'END NOTE', ': x', '%% x\n  : x'].map(x => `stateDiagram-v2\n  note left of A\n  ${x}\n  classDef bad background-image: image-set("x/p.png" 1x)\n  class A bad\n  note left of B\n  y\n  end note`),
+    // ... or a task was none.
+    ...['todayMarker background-image: url("x/p.png")', 'TODAYMARKER mask: image-set("x" 1x)', 'todayMarker mask: url(x)', 'title x; todayMarker mask: url(x)', 'a; b'].map(x => `gantt\n  ${x}, a : 1`),
+    'classDiagram\n  A : x; style B', 'classDiagram\n  A --> B : x; classDef bad', 'classDiagram\n  class A {\n    x; y\n  }', 'erDiagram\n  A ||--o{ B : x; classDef bad', `${FLOW}A --> B %% x; style A`,
     'sequenceDiagram\n  A->>B: x; rect url(p.svg)', 'sequenceDiagram\n  A->>B: x; "y"', 'stateDiagram-v2\n  classDef a fill:red %% , mask: image-set("x" 1x)', `${FLOW}A --> B %% {init: {}}`, 'pie\n  "x" : 1 %% %%{init}',
     `${FLOW}style A mask:x`, `${FLOW}style A filter:x`, `${FLOW}style A fill:red;mask:x`, `${FLOW}A["![x](y)"]`, `${FLOW}A["\`x\`"]`, `${FLOW}A[$$x$$]`, `${FLOW}A[$\u200d$x]`, `${FLOW}A[%\u200d2F]`, `${FLOW}A[x@y]`,
     // Characters that aren't seen, and more of them than a line needs.
@@ -369,14 +375,26 @@ test('only what is known is drawn by itself: each spelling that could load somet
     for (const [i, code] of codes.entries()) assert.deepEqual(all[i], shows, code);
     assert.deepEqual(asked(fake), shows[0] === 'code' ? [] : codes);
   }
-  // However long a code is, that is seen at once.
-  const began = performance.now();
-  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ', 'style a ', 'style ', 'classDef ', ':style a ', 'links ', 'links:', 'links \n', 'style a\n', 'classDef \n ', '&quo', ': ', 'rgb(', 'style a:rgb(1', ';', '\\n', '/ ']) diagramsOf()(`pie${x.repeat(19_000 / x.length)}`);
-  // Nor do lines that are as long as they may be take their time, each built to be tried in many ways.
-  for (const [kind, ...units] of [['graph TD', 'a-->', 'a & ', 'a -- a ', 'a--', 'style a fill:a,', 'subgraph a[a'], ['sequenceDiagram', 'a a', 'a - ', 'a->>b: ; '], ['classDiagram', '~a, a', 'a "a" ', '<<a '], ['gantt', 'a : ', 'a: 1:1'], ['journey', 'a: 5: '], ['mindmap', '(a', '"a"']]) {
-    for (const unit of units) diagramsOf()(`${kind}\n${`${unit.repeat(200).slice(0, 390)}@\n`.repeat(50)}`);
+});
+test('however a code is built, whether it is known is seen at once', () => {
+  // The page of these tests has a `performance.now` that stands still.
+  const now = () => Number(process.hrtime.bigint()) / 1e6;
+  const quick = (code, says) => { const began = now(); isKnown(code); const took = now() - began; assert.ok(took < 300, `${took.toFixed()} ms: ${says}`); };
+  for (const x of ['\n', '\r', ' ', '#', '<', '&', '%%', '<<a ', 'style #abc ', '-', '\u00a0', '<br ', 'style a ', 'style ', 'classDef ', ':style a ', 'links ', 'links:', 'links \n', 'style a\n', 'classDef \n ', '&quo', ': ', 'rgb(', 'style a:rgb(1', ';', '\\n', '/ ']) quick(`pie${x.repeat(19_000 / x.length)}`, JSON.stringify(x));
+  // A line that doesn't fit in the end is tried in every way in which it can be read. 24 times is enough to see
+  // that there are many; as long as a line can be, that would never end.
+  const signs = ['↔', 'ℹ', '©', '✓', '→', '×', '#️⃣', '👍🏽', '🇺🇦', 'é', 'e\u0301', '\u200d', 'A', 'A&B ', '1', '1:1', '1:<br>', 'a:<br>', '# ', '#1 ', '; ', ': ', '% ', '$1', '~1', '/a', '/ a', '< ', '<br>', '\\n', '(', ' (', ')', '"', '|', '[]', '[a]', '{a}', '{', '":1', ' ', '.', '-'];
+  const kinds = {
+    'graph TD': ['A[', 'A["', 'A -->|', 'A -- ', 'subgraph ', 'a-->', 'a & ', 'style a fill:', '%% ', 'A %% '], sequenceDiagram: ['A->>B: ', 'A->>B: a; ', 'Note over A: ', 'participant ', 'loop '], classDiagram: ['A : ', 'class A { ', 'note "', 'A~', '<<', 'A --> B : '],
+    'stateDiagram-v2': ['A : ', 'note left of A\n', 'state "'], erDiagram: ['A { ', 'A['], gantt: ['', 'title '], 'pie title ': [''], pie: ['"'], mindmap: ['', '('], journey: ['', 'a: 1: '], timeline: [''], gitGraph: ['commit id: "'],
+  };
+  for (const n of [24, 390]) {
+    for (const [kind, starts] of Object.entries(kinds)) {
+      for (const from of starts) for (const sign of signs) for (const end of ['@', '"']) quick(`${kind}\n${from}${sign.repeat(n).slice(0, n)}${end}`, `${kind}, ${from}, ${sign} × ${n}`);
+    }
   }
-  assert.ok(performance.now() - began < 500);
+  // As many such lines as a code has.
+  for (const line of ['a-->', 'a & ', 'a -- a ', 'style a fill:a,', 'subgraph a[a']) quick(`graph TD\n${`${line.repeat(200).slice(0, 390)}\n`.repeat(49)}@`, line);
 });
 test('“Draw it” and “Try again” go with their click: the keyboard goes to the same block', async t => {
   for (const code of ['graph TD\n  A[https://x.example]', CODE]) {

@@ -1,21 +1,29 @@
 // Which diagrams are asked for without a click. CodeMie draws them in a browser, or has a service on the web do it,
 // and either may load what a code names. So everything in a code has to be known here: its kind, each statement, each
 // character. The first thing that isn't, and the diagram waits for the user, though most likely nothing is wrong with
-// it. With what is known, the address of another site can't be written: no `//`, no colon between two letters but in a
-// plain style, no character by its number, no tag but a line break. That is no proof: how a code is read is up to Mermaid.
+// it. What this holds on to: with what is known, the address of another site can't be written. There is no `//`, no
+// colon between two letters but in a plain style, no sign of an address by its number, and no tag but a line break. So
+// none of these may be let in anywhere, however harmless the place looks. That is no proof: how a code is read is up to
+// Mermaid, and it has read some lines as others than they are taken for here.
 
 /** A letter or a number of any script; but `ﬂ°` is Mermaid's own sign for `&`. */
 const L = '(?:(?!ﬂ)[\\p{L}\\p{M}\\p{N}_])';
-/** What a label has without quotes. Some signs are plain only before this or that. */
+/** What a label has without quotes. Some signs are plain only before this or that.
+ *  A text may be read in one way only here: a line that doesn't fit in the end is tried in all ways, and with two for a
+ *  character that is twice the time for each one more. So the characters that are plain anywhere stand in one class. */
 const PLAIN = [
-  L, '[ .,!?\'’‘“”„«»…–—+*=>•→←↔≤≥≠×°€£✓✗、。，：；！？（）،؟।-]', '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{RI}\\u200c\\u200d]',
+  '(?!ﬂ)[\\p{L}\\p{M}\\p{N}_ .,!?\'’‘“”„«»…–—+*=>•→←≤≥≠×°€£✓✗、。，：；！？（）،؟।\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{RI}\\u200c\\u200d-]',
   '\\\\n', '<\\/?[bB][rR] ?\\/?>', '<(?=[ =\\d])', ':(?= )', '\\d:(?=\\d|<[bB][rR])', '[;#&](?= )', '[A-Z]&[A-Z](?=[ ,"\\])}|]|$)',
   '\\/(?=\\]| ?[\\p{L}\\p{N}])', '%(?=[ .,;:!?)"\\]|]|$)', '\\$(?=[ \\d(]|$)', '~(?=\\d)',
 ].join('|');
 const QUOTED = `"(?:${PLAIN}|[()|])*"`;
 const LABEL = `(?:${QUOTED}|(?:${PLAIN})+)`;
-/** Behind a semicolon Mermaid may read a statement: there are no quotes and brackets there. */
-const TEXT = `(?:(?!;)(?:${PLAIN})|[()|"])+(?:;(?= )(?:${PLAIN})+)?`;
+/** What stands behind a colon or a statement's name. Mermaid may end it at a semicolon and read a new statement, which
+ *  can go on in the next line. Only what is said in a sequence has one: no statement of that kind has a style. */
+const TEXT = `(?:(?!;)(?:${PLAIN})|[()|"])+`;
+const SAID = `${TEXT}(?:;(?= )(?:${PLAIN})+)?`;
+/** The same where Mermaid may read a style instead: a bracket only behind a space, which makes no `url(`. */
+const LOOSE = `\\(?(?:(?! \\(|;)(?:${PLAIN})| \\(|[)|"])+`;
 const WORDS = `(?:${L}|[ .,!?'’])+`;
 /** A name in the code, several of them, and one of several words. */
 const ID = `${L}+(?:[./-]${L}+)*`;
@@ -38,14 +46,14 @@ const LINK = `(?:<?(?:--+[->]|==+[=>]|-\\.+->?|--+[ox](?= ))(?: ?\\|${LABEL}\\|)
 const STATE = `(?:${ID}|\\[\\*\\])(?::::${ID})?`;
 /** What a list is of, as in `List~int~`; and a line between the braces of a class or a table. */
 const OF = `~(?!\\d)${ID}(?:, ?${ID})*~`;
-const MEMBER = `(?:(?:#(?!\\S*;)|~)?(?:${PLAIN}|[()|"]|\\[\\]|${OF})+|<<${WORDS}>>)`;
+const MEMBER = `(?:(?:#(?!\\S*;)|~)?(?:(?!;)(?:${PLAIN})|[()|"]|\\[\\]|${OF})+|<<${WORDS}>>)`;
 
 /** The kinds by their first line, each with the statements it can have. */
 const KINDS = Object.entries({
   [`(?:graph|flowchart)(?: ${WAY})?`]: [...STYLES, `subgraph (?:${LABEL}|${ID} ?\\[${LABEL}\\])`, 'end', `${NODE}(?: ?${LINK} ?${NODE})*`],
   sequenceDiagram: [
     `(?:create )?(?:participant|actor) ${NAME}(?: as ${TEXT})?`, `(?:activate|deactivate|destroy) ${NAME}`, 'autonumber', `title:? ${TEXT}`,
-    `${NAME} ?(?:<<)?--?(?:>>?|[x)]) ?[+-]?${NAME} ?: ${TEXT}`, `[Nn]ote (?:left of|right of|over) ${NAME}(?:, ?${NAME})? ?: ${TEXT}`,
+    `${NAME} ?(?:<<)?--?(?:>>?|[x)]) ?[+-]?${NAME} ?: ${SAID}`, `[Nn]ote (?:left of|right of|over) ${NAME}(?:, ?${NAME})? ?: ${SAID}`,
     `(?:loop|alt|else|opt|par|and|critical|option|break)(?: ${TEXT})?`, `box ${WORDS}`, `rect ${COLOUR}`, 'end',
   ],
   'classDiagram(?:-v2)?': [
@@ -59,7 +67,7 @@ const KINDS = Object.entries({
   erDiagram: [`${ID}(?:\\[${LABEL}\\])?(?: ?\\{(?: ${MEMBER} ?\\})?)?`, `${ID} [|}][|o](?:--|\\.\\.)[|o][|{] ${ID} : ${TEXT}`],
   gantt: [
     `(?:title|section|excludes) ${TEXT}`, 'dateFormat [YMDTHms]+(?:[ :./-][YMDTHms]+)*', 'axisFormat %[a-zA-Z](?:[ :./-]?%[a-zA-Z])*', 'tickInterval \\w+', `todayMarker (?:off|${RULES})`,
-    `${TEXT}(?: :|: )(?:[\\w ,.-]|\\d:(?=\\d))+`,
+    `${LOOSE}(?: :|: )(?:[\\w ,.-]|\\d:(?=\\d))+`,
   ],
   [`pie(?: showData)?(?: title ${TEXT})?`]: [`title ${TEXT}`, `${QUOTED} ?: ?[\\d.]+`],
   mindmap: [TEXT, `(?:${ID})?${BOX}`],
@@ -68,10 +76,12 @@ const KINDS = Object.entries({
   [`gitGraph(?: ${WAY})?:?`]: [`(?:commit|(?:branch|checkout|switch|merge) ${ID}|cherry-pick)(?: (?:id|tag|msg|type|order|parent):(?: ?${QUOTED}| \\w+))*`],
 }).map(([kind, statements]) => [kind, statements.join('|')].map(x => new RegExp(`^(?:${x});?$`, 'u')));
 const INSIDE = new RegExp(`^${MEMBER}$`, 'u');
+/** A line of a note in a state diagram: Mermaid can end the note before the line that ends it here. */
+const NOTED = new RegExp(`^${LOOSE}$`, 'u');
 /** A comment has a line of its own, or stands behind a statement: Mermaid may take it for a part of that. */
 const COMMENT = new RegExp(`^(?:${TEXT})?$`, 'u');
-const BEHIND = new RegExp(`^(?:${PLAIN})*$`, 'u');
-/** No line of a plain diagram is longer. So it is looked at in no time, whatever stands in it. */
+const BEHIND = new RegExp(`^(?:(?!;)(?:${PLAIN}))*$`, 'u');
+/** No line of a plain diagram is longer. How long a line can take grows with more than its length. */
 const LONG = 400;
 
 /** Whether everything in the code is known. */
@@ -85,7 +95,7 @@ export function isKnown(code) {
     if (!comments.every(x => (line ? BEHIND : COMMENT).test(x))) return false;
     if (!line) continue;
     if (end) {
-      if (line === end) end = ''; else if (!INSIDE.test(line)) return false;
+      if (line === end) end = ''; else if (!(end === '}' ? INSIDE : NOTED).test(line)) return false;
     } else if (!statement) {
       statement = KINDS.find(([kind]) => kind.test(line))?.[1];
       if (!statement) return false;
