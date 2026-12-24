@@ -2,7 +2,7 @@
 // top-level `pagination` as `page`): figures that are null or partial, columns nobody asked for,
 // days without data left out. `reports()` answers every report of the analytics pages.
 const META = { timestamp: '2026-12-22T14:00:00Z', data_as_of: '2026-12-22T14:00:00Z', filters_applied: {}, execution_time_ms: 31 };
-const AI_META = { timestamp: '2026-12-22T14:00:00Z', data_as_of: '2026-12-21', execution_time_ms: 210, unpriced_models: [], catalog_source: 'litellm', cost_incomplete: false };
+const AI_META = { timestamp: '2026-12-22T14:00:00Z', data_as_of: '2026-12-21', execution_time_ms: 210, unpriced_models: [], catalog_source: 'list', cost_incomplete: false };
 
 /** Metrics: `[id, value, format, more]`. */
 export const metrics = (...list) => ({
