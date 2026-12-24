@@ -156,6 +156,31 @@ test('signed out in another window: at the next call the chats and the draft go,
   assert.equal(frame.doc.querySelector('.composer textarea').value, '');
 });
 
+test('somebody else has signed in, seen while a sheet or a menu is open: both close, with what they show', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 22, 14) });
+  for (const [id, route, ...clicks] of [
+    ['chat', 'ch-1', ['chat-menu', { id: 'ch-1' }], ['rename-chat']],
+    ['chat', 'ch-1', ['share-chat']],
+    ['chat', 'ch-1', ['chat-menu', { id: 'ch-1' }], ['move-chat']],
+    ['chat', 'new', ['open-picker', { kind: 'skill' }]],
+    ['assistants', '', ['pick-project']],
+  ]) {
+    const { codemie, frame } = await start(t);
+    await frame.show('skills');
+    // A minute later the next page asks who is signed in, and is shown meanwhile.
+    t.mock.timers.tick(61_000);
+    const held = codemie.hold('account.get');
+    await frame.show(id, route);
+    for (const click of clicks) await frame.click(...click);
+    assert.ok(frame.sheet || frame.menu());
+    Object.assign(codemie.data.account, { username: 'oskar.lind', name: 'Oskar Lind' });
+    held.release();
+    await settle();
+    assert.equal(S.account.name, 'Oskar Lind');
+    assert.deepEqual([!frame.sheet, !frame.menu()], [true, true], clicks.join());
+  }
+});
+
 test('settings: signing in and out from there', async t => {
   const { frame } = await start(t, { state: 'out' });
   assert.match(await frame.section(), /Not signed in/);

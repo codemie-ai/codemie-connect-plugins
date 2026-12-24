@@ -87,8 +87,10 @@ export function reopen() {
   }
   redraw();
 }
-/** Every page's state as at the start: nothing of one account stays for the next. */
+/** Every page's state as at the start: nothing of one account stays for the next, nor in a menu or a sheet. */
 export function forget() {
+  closeMenu();
+  if (hasPage() && hasSheet()) closeSheet();
   for (const [id, def] of pages) { def.close?.(); S[id] = def.state?.(S[id]) ?? {}; }
   Object.assign(S, { draft: null, icons: null, diagrams: null });
 }

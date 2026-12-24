@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { btn, ibtn, more, plain, prose, plainText } from '../plugins/codemie/ui/parts.js';
 import { growing, md } from '../plugins/codemie/ui/markdown.js';
 import { askHtml, sentence } from '../plugins/codemie/ui/steps.js';
-import { S } from '../plugins/codemie/ui/kit.js';
+import { S, sheet } from '../plugins/codemie/ui/kit.js';
 import { answer, fakeCodemie, turn } from './helpers/fake-codemie.mjs';
 import { openFrame, settle } from './helpers/fake-frame.mjs';
 import { boxOf, chips, hint, open, step, words } from './helpers/chat-page.mjs';
@@ -255,6 +255,9 @@ test('no name turns a line around, on any page, in any menu, in a sheet or a not
   await frame.click('share-chat');
   assert.ok(frame.sheet);
   look(frame, 'the link to a chat');
+  await frame.key('Escape');
+  sheet('Files of Harbor \u202e', '');
+  look(frame, 'a sheet with a name in its title');
   await frame.key('Escape');
   await frame.type('find-chat', 'tide');
   look(frame, 'a search');
