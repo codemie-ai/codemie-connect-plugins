@@ -5,6 +5,7 @@ Plugins for [CodeMie Connect](https://github.com/codemie-ai/codemie-connect). Th
 
 | Plugin | What it does |
 |---|---|
+| [CodeMie](plugins/codemie/README.md) | Your company's CodeMie in Connect: chat with its assistants, install skills for Claude Code or GitHub Copilot, and see analytics and your budget |
 | [Meeting Recorder](plugins/meeting-recorder/README.md) | Turns on meeting recording in CodeMie Connect: the Teams calls you choose, transcribed on this computer into transcripts, notes and tasks |
 | [Todoist](plugins/todoist/README.md) | Makes your Todoist Connect's task list: Today and Tasks show your Todoist tasks, and what you add, tick, move or edit in Connect is done in Todoist |
 
@@ -34,9 +35,12 @@ A plugin can also run code and fill a role in Connect:
 
 - `main` runs inside Connect and answers it through `ctx` (for a task provider, `ctx.tasks.provide`: list, add,
   update, close and remove tasks).
-- `client` is the plugin's own page: Connect puts it in the sidebar under Plugins.
+- `client` is the plugin's own page: Connect puts it in the sidebar under Plugins. It may load more modules from the
+  plugin's folder (CodeMie's are in `ui/`).
 - `provides` names the role the plugin fills, and `requires` the Connect capability that role needs. The install
   sheet asks for the role on its own line ("Hold your tasks" for `tasks`); the role is granted only once agreed.
+- `uses` names what the plugin may use of Connect, for example `"codemie": { "chat": true }` for the CodeMie the user
+  is signed in to. The install sheet lists each.
 
 ### Testing a plugin from this folder
 

@@ -2,6 +2,7 @@
   "name": "codemie",
   "featured": ["meeting-recorder"],
   "plugins": [
+    { "id": "codemie", "source": "./plugins/codemie", "categories": ["ai"] },
     { "id": "meeting-recorder", "source": "./plugins/meeting-recorder", "categories": ["meetings"] },
     { "id": "todoist", "source": "./plugins/todoist", "categories": ["tasks"] }
   ]

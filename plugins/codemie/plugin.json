@@ -1,0 +1,55 @@
+{
+  "id": "codemie",
+  "name": "CodeMie",
+  "version": "1.0.0",
+  "summary": "Your company's CodeMie inside Connect: chat with its assistants, find the assistants and skills your projects share, install a skill for Claude Code or GitHub Copilot, ask about a meeting, and see analytics and your budget.",
+  "icon": "icon.svg",
+  "main": "main.js",
+  "client": "client.js",
+  "uses": {
+    "codemie": { "chat": true, "files": true, "skills": true, "analytics": true },
+    "echo": { "read": ["calls"] }
+  },
+  "agent": { "summary": "Shows the user's CodeMie in Connect's own pages: chats with its assistants, the assistants and skills of their projects, analytics and budgets. It has nothing for Claude to run." },
+  "settings": [
+    {
+      "key": "assistant",
+      "label": "Start a new chat with",
+      "type": "string",
+      "default": "",
+      "help": "Best chosen while its card is shown here, which lists your assistants. Empty for the one you used last."
+    },
+    {
+      "key": "steps",
+      "label": "What an assistant did before it answered",
+      "type": "string",
+      "default": "summary",
+      "help": "How much of it a chat shows. Type hidden, summary or full."
+    },
+    {
+      "key": "notify",
+      "label": "Tell me when an answer is ready or waits for my OK",
+      "type": "bool",
+      "default": true,
+      "help": "Only while that chat isn't on screen."
+    },
+    {
+      "key": "budget",
+      "label": "Tell me when I have used 80% of a budget",
+      "type": "bool",
+      "default": true,
+      "help": "Once for each budget until it starts again."
+    }
+  ],
+  "widgets": [
+    {
+      "id": "chats",
+      "label": "CodeMie",
+      "about": "Your budget and your last chats, with the ones that wait for you first.",
+      "kind": "list",
+      "sizes": ["S", "M", "L"],
+      "refresh": 300
+    }
+  ],
+  "connect": { "min": "3.2.0", "features": [] }
+}

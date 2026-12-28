@@ -4,7 +4,7 @@
 **Generated**: 2026-12-17 (sliced from the parent technical-analysis.md)
 **Research path**: filesystem (scoped workspace)
 
-Workspace root: `/Users/Nikita_Levyankov/repos/codemie-ai`
+Workspace root: `<workspace>`
 
 | Repo id | Path | Revision | Impact |
 |---|---|---|---|
@@ -111,6 +111,6 @@ The plugins repo has no Todoist, no Todoist tests and manifest checks that rejec
 
 ## 8. External References
 
-- `/Users/Nikita_Levyankov/repos/codemie-ai/codemie-connect-marketplace/plugins/todoist` (`444d78d`) — behaviour reference. Manifest: `"id":"todoist","version":"1.1.0","engine":">=1.0","requires":["tasks_provider"],"provides":["tasks"]`, `uses.network.hosts: ["api.todoist.com"]`. Settings: `token` (secret, "Todoist › Settings › Integrations › Developer"), `project` (default "Connect"), `scope` (default "all"), `label` (default "connect"). Header (lines 1-7): host half only, `list`/`changedSince` cover all projects or only the Project, new tasks go to the Project. Error prefix `needs_token:` and others at about lines 190-205.
-- `/Users/Nikita_Levyankov/repos/codemie-ai/codemie-connect-plugins` (`d2e4a53`) — `marketplace.json` `{"name":"codemie","featured":["meeting-recorder","knowledge"],…}`; Knowledge `plugin.json` `"connect":{"min":"3.1.0","features":[]}`; `tests/manifest.test.mjs:26` `REQUIRES = ['work','deliver','deliver_provider','echo','reply_context']`.
+- `<workspace>/codemie-connect-marketplace/plugins/todoist` (`444d78d`) — behaviour reference. Manifest: `"id":"todoist","version":"1.1.0","engine":">=1.0","requires":["tasks_provider"],"provides":["tasks"]`, `uses.network.hosts: ["api.todoist.com"]`. Settings: `token` (secret, "Todoist › Settings › Integrations › Developer"), `project` (default "Connect"), `scope` (default "all"), `label` (default "connect"). Header (lines 1-7): host half only, `list`/`changedSince` cover all projects or only the Project, new tasks go to the Project. Error prefix `needs_token:` and others at about lines 190-205.
+- `<workspace>/codemie-connect-plugins` (`d2e4a53`) — `marketplace.json` `{"name":"codemie","featured":["meeting-recorder","knowledge"],…}`; Knowledge `plugin.json` `"connect":{"min":"3.1.0","features":[]}`; `tests/manifest.test.mjs:26` `REQUIRES = ['work','deliver','deliver_provider','echo','reply_context']`.
 - `codemie-connect` (reference only) — host contract from `todoist-tasks-provider-role`, `todoist-tasks-provider-read` and `todoist-tasks-provider-sync`.
