@@ -26,6 +26,7 @@ const TURNS = 30;
 const STREAMS = 6;
 const TOO_LONG = 'This answer is longer than Connect can show. Read it in CodeMie';
 const STRICT = ['auto', 'smart', 'ask'];
+export const CHANGED = 'This answer has changed in CodeMie since you opened the chat. Open the chat again';
 export const BARRED = "This chat asks before every tool, and that can't be kept with this model. Choose another, or the assistant's own";
 /** What the host half hears instead of the frame's codes. */
 const HOST_CODES = {
@@ -226,6 +227,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       s.stored = copy({ ...at, answers: [...at.answers, { ...whole, error: state === 'error' ? error : null }] });
       // Why an answer failed CodeMie doesn't keep; Connect knows which ones it gave up on.
       if (error?.code === 'limit') whole.error = error;
+      s.given = [s.turn, [...at.answers, whole].map(stampOf)];
       if (state === 'done' || !fake.forgets) at.answers.push(whole); else if (fake.forgets === 'turn' && !at.answers.length) chatOf(s.chat).turns.splice(s.turn, 1);
     }
     wake(s);
@@ -235,10 +237,26 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     s.idle = false;
     while (s.version <= after && going(s) && !s.idle) { await new Promise(go => s.waiting.push(go)); streamOf(stream); }
     const from = epoch === s.epoch && length <= s.text.length ? length : 0;
+    if (s.given) give(s.chat, [s.given]);
     return {
       version: s.version, epoch: s.epoch, from, text: s.text.slice(from),
       steps: [...s.steps.values()].filter(x => x.version > after).map(x => x.step), state: s.state, error: s.error, turn: s.stored ?? null,
     };
+  }
+
+  // ---------------------------------------------------------------- which answers the page was given
+  const stamps = new WeakMap();
+  let stamped = 0;
+  const stampOf = a => { if (!stamps.has(a)) stamps.set(a, stamped += 1); return stamps.get(a); };
+  /** By chat and turn, what the page was given there last. */
+  const given = new Map();
+  function give(chat, turns) { given.set(chat, new Map([...given.get(chat) ?? [], ...turns])); }
+  /** The answer that a rating or an export names: only the one that the page was given at this place. */
+  function answerNow(chat, at, n) {
+    const now = chatOf(chat).turns[at]?.answers[n];
+    if (!now) throw failure('not_found');
+    if (given.get(chat)?.get(at)?.[n] !== stampOf(now)) throw failure('not_found', CHANGED);
+    return now;
   }
 
   // ---------------------------------------------------------------- the lists
@@ -332,6 +350,7 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
       const running = runningIn(chat);
       const who = found(assistants(), c.assistant.id);
       const turns = copy(c.turns.slice(start, end));
+      give(chat, c.turns.slice(start, end).map((t, i) => [start + i, (t.answers ?? []).map(stampOf)]));
       if (c.tooLong && turns.length) turns.at(-1).answers.push(answer(c.tooLong === true ? '' : c.tooLong, { state: 'error', error: { code: 'limit', message: TOO_LONG }, assistant: who.id, seconds: null, cost: null }));
       if (running && turns.length) turns.at(-1).answers.push(answer('', { state: live.get(running).state, assistant: live.get(running).assistant }));
       return {
@@ -382,11 +401,11 @@ export function fakeCodemie(t, { role = 'member', state = 'in', features = {} } 
     'chat.rename': ({ chat, name }) => { chatOf(chat).name = name; },
     'chat.pin': ({ chat, on }) => { chatOf(chat).pinned = on; },
     'chat.move': ({ chat, folder }) => { chatOf(chat).folder = folder || null; },
-    'chat.rate': ({ chat, turn: at, answer: n, mark }) => { chatOf(chat).turns[at].answers[n].mark = mark; },
+    'chat.rate': ({ chat, turn: at, answer: n, mark }) => { answerNow(chat, at, n).mark = mark; },
     'chat.clear': ({ chat }) => { quiet(chat).turns = []; },
     'chat.remove': ({ chat }) => { data.chats.splice(data.chats.indexOf(quiet(chat)), 1); },
     'chat.share': ({ chat }) => ({ url: `${ORIGIN}/share/${chatOf(chat).id}` }),
-    'chat.export': ({ chat, format }) => ({ saved: `${chatOf(chat).name}.${format}` }),
+    'chat.export': ({ chat, format, turn: at, answer: n }) => { if (n !== undefined) answerNow(chat, at, n); return { saved: `${chatOf(chat).name}.${format}` }; },
 
     'files.pick': () => uploaded(['plan.txt']),
     'files.upload': ({ handles }) => uploaded(handles.map(h => fake.dropped.get(h) ?? `${h}.txt`)),

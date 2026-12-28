@@ -1,6 +1,6 @@
 // The chats behind the chat page: what is read of one, and the answer that arrives in it. What is
 // sent is in send.js. No HTML here: thread.js, composer.js and rail.js draw what is in `S.chat`.
-import { call, Fault, go, guard, isId, once, redraw, S, showing, told } from './kit.js';
+import { call, Fault, go, guard, isId, once, redraw, S, showing, toast, told } from './kit.js';
 import { ready } from './account.js';
 import { asFault, blankAnswer, blankOne, hidesSteps, isGoing, isUnderWay, lastAnswer, learn, main, nameOf, NEW, pageOpen, setOpen } from './chat-state.js';
 import { keepEnd, mend, numberOf } from './ends.js';
@@ -101,6 +101,8 @@ export async function readOne(one) {
   try {
     const got = await call('chat.get', { chat: one.id });
     if (!mine() || S.chat !== s) return;
+    // An answer above the reader may have become another one.
+    if (isShown(one)) holdSight();
     merge(one, { ...got, ...changedSince(one.id, asked) });
   } catch (e) {
     if (!mine() || S.chat !== s) return;
@@ -134,6 +136,48 @@ function merge(one, got) {
   noteRunning(one);
   noteChat(one);
   learnAll(one);
+}
+
+// ---------------------------------------------------------------- which answer it is
+/** What tells an answer from another one in its place. Its date doesn't: CodeMie may store the same one again. */
+const signOf = a => JSON.stringify([a.assistant, a.text, (a.steps ?? []).map(s => s.id)]);
+/** The same of the answer that CodeMie has as `number` in turn `index`; null when there is none. */
+export function signAt(one, index, number) {
+  const answer = one.turns.find(t => t.index === index)?.answers.filter(a => !a.own)[number];
+  return answer ? signOf(answer) : null;
+}
+/** The answers that are over in turn `from` and after it, as CodeMie has them. */
+const overIn = (turns, from) => JSON.stringify(turns.filter(t => t.was === undefined && t.index >= from)
+  .map(t => [t.index, t.answers.filter(a => !a.own && !isUnderWay(a)).map(signOf)]).filter(([, all]) => all.length));
+/** Whether `turns`, just read, have other answers than the page shows of them. */
+function isOther(one, turns) {
+  const first = list => list.find(t => t.was === undefined)?.index ?? 0;
+  const from = Math.max(first(one.turns), first(turns));
+  return overIn(one.turns, from) !== overIn(turns, from);
+}
+/** Reads turn `index` and the ones before it again: `readOne` reads the newest only. */
+async function readOlder(one, index) {
+  const { turns } = await call('chat.get', { chat: one.id, before: index + 1 });
+  const now = new Map(turns.map(t => [t.index, tidy(t)]));
+  if (isShown(one)) holdSight();
+  one.turns = one.turns.map(t => (t.was === undefined && now.get(t.index)) || t);
+  mend(one);
+  redraw();
+}
+/** `run` does something with the answer that CodeMie has as `number` in turn `index`. When another one has come to
+ *  its place Connect refuses that (`not_found`): the chat is read again then, and it is said. */
+export async function onAnswer(one, index, number, run) {
+  const was = signAt(one, index, number);
+  try {
+    return await run();
+  } catch (fault) {
+    if (fault.code !== 'not_found' || !isShown(one)) throw fault;
+    await readOne(one);
+    if (one.state === 'ready' && signAt(one, index, number) === was) await readOlder(one, index).catch(() => {});
+    // When the chat itself is gone the page says so.
+    if (isShown(one) && one.state === 'ready') toast('This answer has changed in CodeMie, so that wasn’t done.');
+    throw new Fault('cancelled');
+  }
 }
 
 // ---------------------------------------------------------------- the answer under way
@@ -276,6 +320,8 @@ export async function readTotals(one) {
   const mine = one.counts.take();
   const { totals, name, model, asks, assistants, turns } = await call('chat.get', { chat: one.id });
   if (!mine()) return;
+  // Connect takes what it gave last for what is on screen, and rates or saves that.
+  if (isShown(one) && isOther(one, turns.map(tidy))) { await readOne(one); return; }
   Object.assign(one, { totals, model, asks, counted: true });
   let isNew = !!name && name !== one.name;
   if (isNew) one.name = name;
@@ -326,7 +372,7 @@ export async function rate(one, index, n, mark) {
   answer.mark = mark;
   redraw();
   try {
-    await call('chat.rate', { chat: one.id, turn: index, answer: number, mark });
+    await onAnswer(one, index, number, () => call('chat.rate', { chat: one.id, turn: index, answer: number, mark }));
   } catch (fault) {
     answer.mark = was;
     redraw();

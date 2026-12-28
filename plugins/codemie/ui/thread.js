@@ -11,7 +11,7 @@ import { drawSteps, letGo, putAbove, shownOf, stay, textOf, toEnd } from './live
 import { askHtml, stepsHtml } from './steps.js';
 import { seen } from './onway.js';
 import { answerAgain, say, stopAnswer } from './send.js';
-import { answerCalls, isShown, loadEarlier, loadRest, rate, readOne } from './talk.js';
+import { answerCalls, isShown, loadEarlier, loadRest, onAnswer, rate, readOne, signAt } from './talk.js';
 import { picksOf } from './unsent.js';
 
 /** 14:20, or with its day when that isn't today. */
@@ -223,10 +223,14 @@ on('export-answer', el => openMenu(el, `<div class="pop-title">Save this answer 
 /** Connect asks where to; a Cancel there needs no words. */
 export function exportAs(args) {
   closeMenu(true);
-  return once('export', async () => { const { saved } = await call('chat.export', { chat: S.chat.one.id, ...args }); toast(`Saved as ${saved}.`); });
+  const { one } = S.chat;
+  const run = () => call('chat.export', { chat: one.id, ...args });
+  return once('export', async () => { const { saved } = await (args.answer === undefined ? run() : onAnswer(one, args.turn, args.answer, run)); toast(`Saved as ${saved}.`); });
 }
 on('export-answer-as', el => exportAs({ format: el.dataset.format, turn: Number(el.dataset.turn), answer: numberOf(turnOf(el), Number(el.dataset.n)) }));
 
+/** The answer that “What went wrong?” is about (`signAt`). */
+let about = null;
 on('rate', async el => {
   const { one } = S.chat;
   const { turn, n, mark: want } = el.dataset;
@@ -235,6 +239,7 @@ on('rate', async el => {
   // The user may have gone on meanwhile: nothing opens over another chat, page or sheet.
   if (value !== 'down' || !isShown(one) || hasSheet()) return;
   const answer = numberOf(one.turns.find(t => t.index === Number(turn)), Number(n));
+  about = signAt(one, Number(turn), answer);
   sheet('What went wrong?', '<label class="form"><span>Tell the assistant’s author, if you like</span><textarea class="field" dir="auto" rows="4" maxlength="2000" placeholder="For example: it missed two of the issues"></textarea></label>',
     { foot: btn('Skip', 'close-sheet') + btn('Send', 'send-comment', { cls: 'primary', data: { chat: one.id, turn, answer } }) });
 });
@@ -242,9 +247,17 @@ on('send-comment', el => {
   const comment = document.querySelector('.plug-sheet textarea')?.value.trim();
   const { chat, turn, answer } = el.dataset;
   if (!comment) { closeSheet(); return undefined; }
+  const { one } = S.chat;
+  const isHere = one?.id === chat;
+  const place = [Number(turn), Number(answer)];
+  const run = () => {
+    // The chat was read again under the sheet, and another answer stands there.
+    if (isHere && signAt(one, ...place) !== about) throw new Fault('not_found');
+    return call('chat.rate', { chat, turn: place[0], answer: place[1], mark: 'down', comment });
+  };
   return once('comment', async () => {
     // The words stay in the sheet until CodeMie has them.
-    await call('chat.rate', { chat, turn: Number(turn), answer: Number(answer), mark: 'down', comment });
+    await (isHere ? onAnswer(one, ...place, run) : run());
     toast('Your comment was sent.');
     if (isStill(el, { act: 'send-comment', chat, turn, answer })) closeSheet();
   });
