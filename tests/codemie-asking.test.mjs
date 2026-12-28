@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { begin, boxOf as box, choose, endAll, hint, HOSTILE, notice, open, send, sent, words } from './helpers/chat-page.mjs';
 import { settle } from './helpers/fake-frame.mjs';
+import { same } from './helpers/same.mjs';
 
 const STARTER = 'What changed this week?';
 const pressed = (frame, id, assistant = 'as-ledger') => frame.find('policy', { id, assistant }).getAttribute('aria-pressed') === 'true';
@@ -301,6 +302,87 @@ test('a policy that is fixed and that nobody knows, in a new chat that asks: the
   await toTides(frame, 'How high?');
   await frame.click('toggle-panel');
   assert.match(panel(frame), /Tide planner Connect doesn’t know whether its tools wait: they may run without asking\.$/);
+});
+
+// ---------------------------------------------------------------- before it is known who answers, or what they ask
+/** The model's button under the message box, and what a screen reader says of it. */
+const modelButton = frame => { const b = frame.doc.querySelector('.composer [data-kind=model]'); return [words(b.innerHTML).trim(), b.getAttribute('aria-label')]; };
+test('a new chat with an assistant used lately, its settings open at once: its details are being read, and nobody is to be chosen', async t => {
+  const { fake, frame } = await open(t, 'new');
+  const held = fake.hold('assistants.get');
+  await frame.click('new-with', { id: 'as-tides' });
+  await frame.click('toggle-panel');
+  assert.equal(panel(frame), 'Before a tool runs TP Tide planner Loading…');
+  assert.equal(frame.doc.querySelector('.config section p').getAttribute('role'), 'status');
+  assert.deepEqual(modelButton(frame), ['Loading…', 'Model: Loading…']);
+  assert.equal(frame.doc.querySelector('.composer [data-kind=source]').getAttribute('title'), 'Data', 'nor is it known that it has no project');
+  held.release();
+  await settle();
+  assert.match(panel(frame), /^Before a tool runs TP Tide planner Ask before every tool/);
+  assert.ok(pressed(frame, 'smart', 'as-tides'));
+  assert.deepEqual(modelButton(frame), ['Plain model', 'Model: Plain model']);
+});
+test('the settings of a chat say “Choose an assistant first.” only when none is chosen, and not while that isn’t known', async t => {
+  const none = await open(t, 'new', { before: f => { f.data.chats = []; } });
+  await none.frame.click('toggle-panel');
+  assert.equal(panel(none.frame), 'Before a tool runs Choose an assistant first.');
+  assert.deepEqual(modelButton(none.frame), ['Model', 'Model']);
+  // The one used last comes with the list of chats, and the one of a chat with the chat.
+  for (const [route, op] of [['new', 'chat.list'], ['ch-1', 'chat.get']]) {
+    let held;
+    const { frame } = await open(t, route, { before: f => { held = f.hold(op); } });
+    await frame.click('toggle-panel');
+    assert.match(panel(frame), /^Before a tool runs (LR Ledger reader )?Loading…$/, route);
+    if (route === 'new') assert.equal(modelButton(frame)[0], 'Loading…');
+    held.release();
+    await settle();
+    assert.match(panel(frame), /^Before a tool runs LR Ledger reader Ask before every tool/, route);
+    assert.equal(modelButton(frame)[0], 'Plain model', route);
+  }
+});
+test('the settings of a chat say why nothing is known of its assistant; “Try again” reads it, and the keyboard goes to the message box', async t => {
+  for (const [route, op] of [['new/as-ledger', 'assistants.get'], ['ch-1', 'chat.get']]) {
+    const { fake, frame } = await open(t, route, { before: f => f.fail(op, 'offline') });
+    await frame.click('toggle-panel');
+    assert.match(panel(frame), /^Before a tool runs LR Ledger reader Can’t reach codemie\.example\.com\. Try again$/, route);
+    if (op === 'assistants.get') assert.equal(modelButton(frame)[0], 'Model', 'nothing is on its way');
+    fake.heal(op);
+    const held = fake.hold(op);
+    const again = frame.find('who-again');
+    again.focus();
+    await frame.click('who-again');
+    assert.match(panel(frame), /Loading…$/, route);
+    if (op === 'assistants.get') assert.equal(modelButton(frame)[0], 'Loading…');
+    same(frame.doc.activeElement, box(frame));
+    held.release();
+    await settle();
+    assert.match(panel(frame), /^Before a tool runs LR Ledger reader Ask before every tool/, route);
+    assert.equal(modelButton(frame)[0], 'Plain model', route);
+  }
+});
+test('the usual assistant proved deleted: the one that takes its place is read too', async t => {
+  let held;
+  const { frame } = await open(t, 'new', { settings: { assistant: 'as-gone' }, before: f => { held = f.hold('assistants.get'); } });
+  await frame.click('toggle-panel');
+  // The list of chats is here already, and says who it is.
+  held.release();
+  await settle();
+  assert.match(panel(frame), /^Before a tool runs LR Ledger reader Ask before every tool/);
+});
+test('an assistant or a chat that is gone, and a sign-in that has ended: said in the settings of the chat, where another try is no use', async t => {
+  const { frame } = await open(t, 'new/as-gone');
+  await frame.click('toggle-panel');
+  assert.match(panel(frame), /This assistant is gone\.$/);
+  const chat = await open(t, 'ch-gone');
+  await chat.frame.click('toggle-panel');
+  assert.match(panel(chat.frame), /This chat is gone\.$/);
+  const out = await open(t, 'ch-1');
+  out.fake.data.account.state = 'expired';
+  await out.frame.click('new-with', { id: 'as-tides' });
+  await settle();
+  await out.frame.click('toggle-panel');
+  assert.match(panel(out.frame), /Tide planner Sign in to see what its tools ask\.$/);
+  assert.equal(modelButton(out.frame)[0], 'Model');
 });
 
 // ---------------------------------------------------------------- an answer under way

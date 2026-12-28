@@ -2,7 +2,7 @@
 // assistant that answers. The panel for one chat (chat-settings.js) opens the same ones.
 import { call, closeMenu, cutWords, esc, face, go, guard, isLast, item, link, on, openMenu, paintMenu, redraw, resting, ROWS, S, search, SEPARATOR, toast, UNSURE } from './kit.js';
 import { offerBox, setBox, showDraft } from './box.js';
-import { isOutside, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
+import { gap, isOutside, learn, main, modelsKey, nameOf, NEW, projectWith, takesWords } from './chat-state.js';
 import { paintSides } from './live.js';
 import { answerer, asksAll, draftOf, letGo, MOST_SKILLS, MOST_SOURCES, picksOf, takeAlong, tryAnew } from './unsent.js';
 
@@ -91,7 +91,9 @@ export const unkept = (who = answerer()) => (who && (asksAll() || ruleOf(who).po
 /** Reads the lists that what is on screen needs, once each: after a failure only a menu asks again. */
 export function wantLists() {
   if (S.account.state !== 'in') return;
-  const { lists, panel } = S.chat;
+  const { at, lists, panel } = S.chat;
+  // The one who was to answer proved deleted, and it is another one now.
+  if (!at.id && gap()?.state === 'loading') learn(main()?.id);
   if ((panel || asksAll() || draftOf().files.some(f => f.picture)) && !lists.has(modelsKey(projectOf()))) loadModels();
   if ((panel || toolsMenu) && !lists.has(makersKey())) loadMakers();
   // The project may have become known under an open menu: its rows are another list now.

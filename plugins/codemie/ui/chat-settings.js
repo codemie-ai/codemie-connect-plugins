@@ -1,11 +1,12 @@
 // The panel for one chat: who answers and what its tools ask first, the model, skills and data, how
 // much of the steps is shown, the folder and what the chat has used. The pickers are the message
 // box's own (pickers.js); what is chosen here goes with every message of this chat.
-import { btn, closeMenu, data, esc, exact, face, facts, handOn, ibtn, num, on, once, pick, redraw, S, UNSURE, usd } from './kit.js';
-import { learn, main, takesWords } from './chat-state.js';
+import { btn, closeMenu, data, esc, exact, face, facts, handOn, ibtn, link, num, on, once, pick, redraw, S, UNSURE, usd, whyOf } from './kit.js';
+import { offerBox } from './box.js';
+import { gap, learn, main, nameOf, takesWords } from './chat-state.js';
 import { holdSight, paintSides } from './live.js';
 import { asksLess, modelName, mustAsk, projectOf, tools, unasked, unkept } from './pickers.js';
-import { readTotals, setPolicy } from './talk.js';
+import { readOne, readTotals, setPolicy } from './talk.js';
 import { asksAll, draftOf, hereKey, picksOf, tryAnew } from './unsent.js';
 
 const POLICIES = [['ask', 'Ask before every tool', 'You see each call first'], ['smart', 'Ask before changes', 'Looking things up runs on its own'], ['auto', 'Never ask', 'For an assistant you trust in this chat']];
@@ -18,9 +19,17 @@ const choose = (label, act, list, value, { d = {}, off = [] } = {}) => `<div cla
 const part = (title, html) => `<section><h3>${title}</h3>${html}</section>`;
 
 const isUnsure = a => a?.policy === null;
+const whoHtml = ({ id, name }) => `<button type="button" class="who" data-act="go" data-to="assistants/${exact(id)}">${face(name, { size: 's', id })}<span class="cut">${esc(name || 'Assistant')}</span></button>`;
+/** What stands there while no rule is known: nobody is chosen, or it is being read, or that failed. */
+function gapHtml(who) {
+  const { state, fault } = gap() ?? {};
+  const words = !state ? 'Choose an assistant first.' : state === 'loading' ? 'Loading…' : state === 'out' ? 'Sign in to see what its tools ask.'
+    : fault.code === 'not_found' ? `This ${S.chat.at.id ? 'chat' : 'assistant'} is gone.` : `${esc(whyOf(fault))} ${link('Try again', 'who-again')}`;
+  return `${who ? whoHtml({ id: who.id, name: who.name || nameOf(who.id) }) : ''}<p${state ? ' role="status"' : ''}>${words}</p>`;
+}
 /** What an assistant asks before its tools run. */
 function policyHtml(a, isNew) {
-  const who = `<button type="button" class="who" data-act="go" data-to="assistants/${exact(a.id)}">${face(a.name, { size: 's', id: a.id })}<span class="cut">${esc(a.name || 'Assistant')}</span></button>`;
+  const who = whoHtml(a);
   const say = words => (words ? `<p>${words}</p>` : '');
   if (a.policyLocked || S.account.features?.approvals === false) return who + say(asksLess(a) || (isUnsure(a) ? UNSURE : 'Ask before every tool. That can’t be changed here.'));
   // A new chat can only ask for more than the assistant does by itself, and only before its first message goes.
@@ -62,7 +71,7 @@ export function settingsHtml() {
   // Another chat's field is another one, with the chat in its id: a used field keeps its own choice.
   const tool = ([key, name, words]) => `<div class="opt" id="${esc(`cm-tool-${key}-${hereKey()}`)}"><div class="grow"><b>${name}</b><p>${words}</p></div>${pick('tool', name, SETS, p[key] === null ? '' : p[key] ? 'on' : 'off', { key })}</div>`;
   return `<aside class="config" aria-label="Chat settings"><header><h2>This chat</h2>${ibtn('close', 'Close', 'toggle-panel')}</header>
-    ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || '<p>Choose an assistant first.</p>')}
+    ${part('Before a tool runs', people.map(a => policyHtml(a, isNew)).join('') || gapHtml(first))}
     ${own(part('Model', `${btn(modelName() || 'The assistant’s own', 'open-picker', { cls: 'sm wide', data: { kind: 'model' }, opens: 'dialog', end: 'chevron-down' })}`
       + `${unasked(first) && !mustAsk(first) ? '<p>Its tools run without asking.</p>' : ''}`
       + `${p.model && full?.model ? `<p>${esc(full.name)} uses ${esc(full.model)} by itself.</p>` : ''}`))}
@@ -83,6 +92,15 @@ on('toggle-panel', () => {
   // Its own Close button goes with it.
   if (S.chat.panel) { learn(main()?.id); freshTotals(); } else document.querySelector('.cmx .head-acts [data-act=toggle-panel]')?.focus({ preventScroll: true });
   redraw();
+});
+// The link goes: the keyboard goes on in the message box.
+on('who-again', async () => {
+  const { one } = S.chat;
+  offerBox();
+  if (one) await readOne(one);
+  const reading = learn(main()?.id);
+  redraw();
+  return reading;
 });
 on('show-panel', () => { closeMenu(); holdSight(); S.chat.panel = true; learn(main()?.id); freshTotals(); redraw(); });
 const freshTotals = () => { const { one } = S.chat; if (one?.state === 'ready') readTotals(one).then(paintSides, () => {}); };

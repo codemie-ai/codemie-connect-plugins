@@ -28,8 +28,8 @@ export const fresh = () => ({
   units: new Map(), aside: [], coming: [], adding: null,
   /** What is still to be said about them, once the page is on screen. */
   untold: [],
-  /** Assistants as read in full, by id: `{item, fault}`. */
-  who: new Map(),
+  /** Assistants as read in full, by id: `{item, fault}`; and why one couldn't be read the last time. */
+  who: new Map(), unknown: new Map(),
   /** Rows of steps that were opened (or, at the level Full, closed), and outputs read in full. */
   folds: new Set(), whole: new Map(), loading: null,
   /** Which variant of a turn is looked at, by `chat:turn`; without one the newest. */
@@ -121,13 +121,25 @@ export function usedLately(n, but = null) {
 export function learn(id) {
   const s = S.chat;
   if (!id || s.who.has(id)) return s.who.get(id)?.reading;
+  s.unknown.delete(id);
   const reading = call('assistants.get', { id }).then(item => ({ item }), fault => ({ fault })).then(got => {
     // A failure that may pass is asked again the next time.
-    if (got.fault && got.fault.code !== 'not_found') s.who.delete(id); else s.who.set(id, got);
+    if (got.fault && got.fault.code !== 'not_found') { s.who.delete(id); s.unknown.set(id, asFault(got.fault)); } else s.who.set(id, got);
     if (S.chat === s) redraw();
   });
   s.who.set(id, { reading });
   return reading;
+}
+/** Why nothing is known of who answers here: `{state}`, `loading` while the chat or the assistant is being read, `out`
+ *  when nobody is signed in, or `error` with its `fault`; null when it is known, and when nobody is chosen. */
+export function gap() {
+  const { at, one, who, unknown } = S.chat;
+  const first = main();
+  const isOpening = !!at.id && one?.state !== 'ready';
+  const got = who.get(first?.id);
+  if (!isOpening && (first === null || got?.item)) return null;
+  const fault = isOpening ? one?.state === 'error' && one.fault : got?.fault ?? unknown.get(first?.id);
+  return S.account.state !== 'in' ? { state: 'out' } : fault ? { state: 'error', fault } : { state: 'loading' };
 }
 const known = who => S.chat.who.get(who?.id)?.item;
 /** An assistant, as read in full, runs outside CodeMie: nothing holds its tools back. */

@@ -3,7 +3,7 @@
 import { btn, busy, esc, exact, face, ibtn, icon, link, listenTo, on, onFiles, paint, redraw, S, safe, toast, whyOf } from './kit.js';
 import { chipHtml, drop, hasPictures, MOST_FILES, paste, picking, put } from './attach.js';
 import { box, fitBox, focusBox, showDraft } from './box.js';
-import { isGoing, isOutside, lastAnswer, main, nameOf, noFiles, pageOpen, takesWords } from './chat-state.js';
+import { gap, isGoing, isOutside, lastAnswer, main, nameOf, noFiles, pageOpen, takesWords } from './chat-state.js';
 import { stay } from './live.js';
 import { seen } from './onway.js';
 import { modelName, mustAsk, openPicker, projectOf, sightless, unasked, unkept } from './pickers.js';
@@ -70,7 +70,8 @@ export function composerHtml() {
   const unit = unitOf();
   const coming = words => `<span class="file up"><span class="spin"></span><span class="cut">${words}</span></span>`;
   const chips = d.files.map(chipHtml).join('') + (awaitsNotes(unit) ? coming('Meeting notes<small>Reading…</small>') : '') + (isAdding(unit) ? coming('Adding files…') : '');
-  const model = modelName();
+  const isUnread = gap()?.state === 'loading';
+  const model = modelName() || (isUnread ? 'Loading…' : 'Model');
   // The slots are always there: Connect draws by position, and the box must stay the same element.
   return `<div class="overs">`
     + `${d.edit ? `<div class="over">${icon('edit')}<span class="grow">You are changing your last message. Sent again, it gets another answer.</span>`
@@ -84,8 +85,8 @@ export function composerHtml() {
       <div class="composer-bar">${slot(noFiles(who) ? '' : ibtn('paperclip', picking() ? 'Choosing files…' : 'Attach files, or drop them here', 'attach', { disabled: picking() }))}
         ${slot(words ? '' : choice('Tools', '', { ic: 'tools', act: 'tools-menu', on: ['web', 'code', 'images'].some(k => p[k] !== null) }))}`
         + `${slot(words ? '' : choice('Skills', 'skill', { ic: 'skill', n: p.skills.length }))}`
-        + `${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() ? 'Data' : 'Data sources belong to a project, and this chat has none' })}
-        <span class="grow"></span>${slot(words ? '' : choice(model || 'Model', 'model', { on: !!p.model, title: 'Model' }))}<span class="go-slot">${goButton()}</span></div></div>
+        + `${choice('Data', 'source', { ic: 'table', n: p.sources.length, disabled: !projectOf(), title: projectOf() || isUnread ? 'Data' : 'Data sources belong to a project, and this chat has none' })}
+        <span class="grow"></span>${slot(words ? '' : choice(model, 'model', { on: !!p.model, title: 'Model' }))}<span class="go-slot">${goButton()}</span></div></div>
     <div class="hint-slot">${hintHtml()}</div>`;
 }
 
